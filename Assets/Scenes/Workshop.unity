@@ -339,7 +339,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.GiftJudge
   toy: {fileID: 0}
-  wrapTool: {fileID: 1310980707}
   shakeSeconds: 1.5
   shakeForce: 0.45
   dropForce: 0.55
@@ -1429,7 +1428,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.NightFlow
   rounds: {fileID: 704980488}
   judge: {fileID: 84905421}
-  wrapTool: {fileID: 1310980707}
+  wrapStation: {fileID: 1255077479}
   elf: {fileID: 1351149361}
   overviewCamera: {fileID: 330585545}
   elfSpawn: {fileID: 1538166624}
@@ -1443,7 +1442,7 @@ MonoBehaviour:
   - {fileID: 6421953696594644618, guid: 9cb7bc385d29aba4494cf71ed2b9211c, type: 3}
   toyScale: 0.5
   buildSeconds: 20
-  wrapSeconds: 25
+  wrapSeconds: 40
   revealSeconds: 3
   standingsSeconds: 3.5
   reach: 3
@@ -1467,6 +1466,8 @@ MonoBehaviour:
   events: {fileID: 1828325856}
   finalRoundDouble: 1
   tv: {fileID: 1353812037}
+  carrier: {fileID: 1351149363}
+  ghostMaterial: {fileID: 2100000, guid: f557eac635ddc9f43964c0ce030b61e6, type: 2}
   elfPrefabs:
   - {fileID: 8767208013091305636, guid: d2f6816fac872d34988841032bca453a, type: 3}
   - {fileID: 3226358470371639284, guid: a3e4a024ccdf9ca4fab48fbe545f6cb8, type: 3}
@@ -2469,6 +2470,55 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1959647713}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1255077477
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1255077478}
+  - component: {fileID: 1255077479}
+  m_Layer: 0
+  m_Name: WrapStation
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1255077478
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1255077477}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1959647713}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1255077479
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1255077477}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0afbcdb5ba0f32c4993d33073ecc8bcf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.WrapStation
+  paperMaterial: {fileID: 2100000, guid: aa63186652d80334a94a22604498774f, type: 2}
+  tapeMaterial: {fileID: 2100000, guid: f557eac635ddc9f43964c0ce030b61e6, type: 2}
+  tools: {fileID: 267970227}
+  benchTop: 0.6
+  reach: 3
 --- !u!1 &1306822248
 GameObject:
   m_ObjectHideFlags: 0
@@ -2522,61 +2572,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 14, y: 0.5, z: 10}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!1 &1310980705
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1310980706}
-  - component: {fileID: 1310980707}
-  m_Layer: 0
-  m_Name: WrapTool
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1310980706
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1310980705}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1959647713}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1310980707
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1310980705}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: eb76f08196b652f4983eda050e97611a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.WrapTool
-  cam: {fileID: 466815569}
-  paperMaterial: {fileID: 2100000, guid: aa63186652d80334a94a22604498774f, type: 2}
-  tapeMaterial: {fileID: 2100000, guid: f557eac635ddc9f43964c0ce030b61e6, type: 2}
-  tools: {fileID: 267970227}
-  sprayInterval: 0.16
-  tapeInterval: 0.3
-  launchDistance: 0.35
-  launchSpeed: 2.2
-  paperSize: {x: 0.22, y: 0.34}
-  tapeSize: {x: 0.05, y: 0.32}
-  maxSheets: 150
 --- !u!1001 &1338545959
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2827,6 +2822,7 @@ GameObject:
   - component: {fileID: 1351149360}
   - component: {fileID: 1351149362}
   - component: {fileID: 1351149361}
+  - component: {fileID: 1351149363}
   m_Layer: 0
   m_Name: Elf
   m_TagString: Untagged
@@ -2893,6 +2889,23 @@ CharacterController:
   m_SkinWidth: 0.08
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 0.55, z: 0}
+--- !u!114 &1351149363
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1351149359}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d18553031eb4d04ea9e472f3c8bfc5c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.PartCarrier
+  elf: {fileID: 1351149361}
+  holdDistance: 0.75
+  holdDrop: 0.15
+  stiffness: 14
+  maxSpeed: 6
 --- !u!1001 &1353812036
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3782,7 +3795,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1306822249}
-  - {fileID: 1310980706}
   - {fileID: 84905420}
   - {fileID: 719192354}
   - {fileID: 704980489}
@@ -3794,6 +3806,7 @@ Transform:
   - {fileID: 1207509533}
   - {fileID: 76380150}
   - {fileID: 1828325855}
+  - {fileID: 1255077478}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1978119620

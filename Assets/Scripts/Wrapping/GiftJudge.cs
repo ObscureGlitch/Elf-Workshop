@@ -11,7 +11,6 @@ namespace ElfWorkshop
     public class GiftJudge : MonoBehaviour
     {
         [SerializeField] Wrappable toy;
-        [SerializeField] WrapTool wrapTool;
         [SerializeField] float shakeSeconds = 1.5f;      // the shaking part of Game art's ShakeCurve
         [SerializeField] float shakeForce = 0.45f;       // rips sheets with Glue below this at full shake
         [SerializeField] float dropForce = 0.55f;        // rips sheets with Glue below this on landing
@@ -34,8 +33,6 @@ namespace ElfWorkshop
         IEnumerator Run(float buildShortfall, float multiplier)
         {
             Judging = true;
-            bool toolWasOn = wrapTool.enabled;
-            wrapTool.enabled = false;
             var t = toy.transform;
             var rb = t.GetComponent<Rigidbody>();
             Vector3 home = t.position;
@@ -79,17 +76,16 @@ namespace ElfWorkshop
             Debug.Log($"Santa's verdict: {LastScore} / {ScoreCalculator.MaxScore}  (coverage {result.coverage:P0}, integrity {result.integrity:P0}, {result.pieceCount} pieces)");
             Judged?.Invoke(result, LastScore);
 
-            wrapTool.enabled = toolWasOn;
             Judging = false;
         }
 
-        readonly List<PaperSheet> sheetsOnToy = new List<PaperSheet>(); // filled once per test, no per-step GC
+        readonly List<IWrapPiece> sheetsOnToy = new List<IWrapPiece>(); // flaps, tape, sheets: filled once per test, no per-step GC
 
         void RipWeakerThan(float force, Transform t, Vector3 fling)
         {
             foreach (var s in sheetsOnToy)
             {
-                if (!s) continue;
+                if ((s as UnityEngine.Object) == null) continue;
                 if (!s.Stuck || s.Glue >= force || !s.transform.IsChildOf(t)) continue;
                 var outward = (s.transform.position - t.position).normalized;
                 s.Detach(fling + outward * 2f + UnityEngine.Random.insideUnitSphere);

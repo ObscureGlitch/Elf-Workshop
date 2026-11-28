@@ -19,7 +19,7 @@ namespace ElfWorkshop
                 var origin = bounds.center + dir * radius;
                 if (!Physics.Raycast(origin, -dir, out var hit, radius * 2f)) continue;
                 if (!hit.collider.transform.IsChildOf(toy)) continue;
-                if (hit.collider.GetComponent<PaperSheet>()) paper++; else bare++;
+                if (hit.collider.GetComponent<IWrapPiece>() != null) paper++; else bare++;
             }
             return paper + bare == 0 ? 0f : (float)paper / (paper + bare);
         }
@@ -28,7 +28,7 @@ namespace ElfWorkshop
         public static int StuckSheets(Transform toy)
         {
             int n = 0;
-            foreach (var s in toy.GetComponentsInChildren<PaperSheet>()) if (s.Stuck) n++;
+            foreach (var s in toy.GetComponentsInChildren<IWrapPiece>()) if (s.Stuck) n++;
             return n;
         }
 
@@ -39,7 +39,7 @@ namespace ElfWorkshop
             bool any = false;
             foreach (var c in toy.GetComponentsInChildren<Collider>())
             {
-                if (c.GetComponent<PaperSheet>()) continue;
+                if (c.GetComponent<IWrapPiece>() != null) continue;
                 if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds);
             }
             return any;

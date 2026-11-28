@@ -18,7 +18,7 @@ namespace ElfWorkshop
         [Header("Game")]
         [SerializeField] RoundManager rounds;
         [SerializeField] GiftJudge judge;
-        [SerializeField] WrapTool wrapTool;
+        [SerializeField] WrapStation wrapStation;         // flat sheet with flaps + tape roller
         [SerializeField] ElfController elf;
         [SerializeField] Camera overviewCamera;          // top-down rig for title, standings and finale
         [SerializeField] Transform elfSpawn;             // where the elf starts each turn (its forward = facing)
@@ -55,6 +55,9 @@ namespace ElfWorkshop
         [SerializeField] EventDirector events;           // belt jams / pile-ups from round 2
         [SerializeField] bool finalRoundDouble = true;   // round 5 counts double
         [SerializeField] TvScreen tv;                    // Game art's order TV: shows the wanted toy and the scores
+        [SerializeField] PartCarrier carrier;            // carries a toy part in front of the elf
+        [SerializeField] Material ghostMaterial;         // see-through toy that shows where the next part goes
+        const float SnapRadius = 0.3f;
 
         [Header("Finale")]
         [SerializeField] ElfLook[] elfPrefabs;           // Elf_P1..P4
@@ -259,44 +262,65 @@ namespace ElfWorkshop
 
             if (tools) tools.Show(ViewModelTools.Tool.Hands);
             // Build: look at a part on the bench, E / right-click to attach it. Bottom part first.
+            // Build (vault/Design/Building.md): grab the next part off the belt (E), carry it on a spring,
+            // and bring it to the one glowing ghost slot on the bench; it snaps in by itself.
             for (float left = buildSeconds; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
-                hintText.text = CaptureHint + $"BUILD   ·   next: <b>{currentToy.NextPartName}</b>   ·   look at it, <b>E</b> / right-click";
-                var part = LookedAtPart();
-                ShowPrompt(part ? $"<b>[E]</b> attach {part.name}" : null);
-                if (part && InteractPressed())
+                var held = carrier && carrier.Held ? carrier.Held.transform : null;
+                hintText.text = CaptureHint + (held
+                    ? $"BUILD   ·   bring the <b>{held.name}</b> to the glowing spot on the bench"
+                    : $"BUILD   ·   next: <b>{currentToy.NextPartName}</b>   ·   grab it off the belt with <b>E</b>");
+                if (held)
                 {
-                    if (currentToy.TryPlace(part)) Sfx.Play("sfx_pop", part.position);
-                    else { Sfx.Play("sfx_bonk", part.position); StartCoroutine(Flash("Not that one yet!")); }
+                    ShowPrompt(null);
+                    if (currentToy.IsNext(held) && NearSlot(held))
+                    {
+                        carrier.Release();
+                        currentToy.TryPlace(held);
+                        Sfx.Play("sfx_pop", held.position, 1f, 0f);
+                        if (tv) tv.Flash($"{currentToy.Placed} of {currentToy.Required}");
+                    }
+                    else if (InteractPressed() || Clicked()) { carrier.Drop(); Sfx.Play("sfx_bonk", held.position, 0.6f); }
+                }
+                else
+                {
+                    var part = LookedAtPart();
+                    bool next = part && currentToy.IsNext(part);
+                    ShowPrompt(part ? (next ? $"<b>[E]</b> pick up {part.name}" : $"{part.name}: not yet") : null);
+                    if (next && InteractPressed() && part.TryGetComponent<Rigidbody>(out var rb)) carrier.Grab(rb);
                 }
                 yield return null;
             }
+            if (carrier) carrier.Drop();
             ShowPrompt(null);
 
-            // Wrap: hold left click to spray paper at the crosshair. Look at the gift + E (or Enter) hands it in.
-            wrapTool.Clear();
-            wrapTool.enabled = true;
-            if (tools) tools.Show(ViewModelTools.Tool.Spray);
+            // Wrap (vault/Design/Wrapping.md): fold the four flaps of the sheet over the toy, tape them down.
+            // Look at the gift + E (or Enter) hands it in.
+            wrapStation.Begin(currentToy.transform);
             if (events) events.BeginRound(round, nightSeed);
             TakeConfirm();
             for (float left = wrapSeconds; left > 0f; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
                 if (events) events.Tick(elf.AimRay);
-                bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the gun
+                bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
                 elf.CanMove = !panel;
-                wrapTool.enabled = !panel;
+                string prompt = panel ? null : wrapStation.Tick(elf.AimRay);
+                ShowPrompt(prompt);
                 bool blocked = events && events.Blocking;
                 hintText.text = CaptureHint + (blocked
                     ? $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "")
-                    : "WRAP   ·   hold <b>left click</b> paper   ·   <b>right click</b> / <b>T</b> tape   ·   look at the gift + <b>E</b> to hand it in");
-                bool handIn = TakeConfirm() || (InteractPressed() && LookingAtGift());
+                    : (wrapStation.TapeEquipped
+                        ? $"TAPE   ·   hold <b>click</b> and drag across the gift   ·   <b>T</b> / right click: back to folding   ·   tape left: {wrapStation.TapeLeft}"
+                        : $"WRAP   ·   <b>click</b> a flap to fold it ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> / right click: tape   ·   look at the gift + <b>E</b> to hand it in"));
+                bool handIn = TakeConfirm() || (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame && LookingAtGift());
                 if (handIn && blocked) StartCoroutine(Flash("Fix the emergency first!"));
                 else if (handIn) break;
                 yield return null;
             }
-            wrapTool.enabled = false;
+            wrapStation.End();
+            ShowPrompt(null);
             bool unfixed = events && events.Blocking;
             if (events) events.EndRound();
             timerText.text = hintText.text = "";
@@ -314,8 +338,7 @@ namespace ElfWorkshop
             yield return new WaitForSeconds(revealSeconds);
             scoreText.text = detailText.text = "";
 
-            wrapTool.Clear();
-            Destroy(currentToy.gameObject);
+            Destroy(currentToy.gameObject); // flaps and tape are children of the toy
         }
 
         IEnumerator Finale()
@@ -393,9 +416,21 @@ namespace ElfWorkshop
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.Interpolate; // the shaken toy was the main jitter source
             currentToy =toy.gameObject.AddComponent<ToyAssembly>();
-            if (inBelt && partsDrop) StartCoroutine(currentToy.DeliverOnBelt(partsDrop.position, 1.0f, () => inBelt.Running));
+            if (ghostMaterial) currentToy.MakeGhost(prefab.gameObject, ghostMaterial);
+            if (inBelt && partsDrop) StartCoroutine(currentToy.DeliverOnBelt(partsDrop.position, 1.5f, () => inBelt.Running));
             else currentToy.Disassemble(partsRow.position, partsRow.right * 0.4f, partsRow.position.y);
             judge.SetToy(toy);
+        }
+
+        // A carried part snaps in when it reaches its slot, or when the crosshair points at the glowing slot.
+        bool NearSlot(Transform part)
+        {
+            var slot = currentToy.SlotPosition(part);
+            if ((part.position - slot).sqrMagnitude < SnapRadius * SnapRadius) return true;
+            var aim = elf.AimRay;
+            var toSlot = slot - aim.origin;
+            return toSlot.magnitude < reach && Vector3.Dot(toSlot, aim.direction) > 0f
+                && Vector3.Cross(aim.direction, toSlot).magnitude < SnapRadius * 0.8f;
         }
 
         bool LookingAtGift() =>
@@ -460,7 +495,7 @@ namespace ElfWorkshop
             if (elf.Eye.TryGetComponent<AudioListener>(out var b)) b.enabled = !overview;
             elf.CanMove = !overview;
             if (crosshairRing) crosshairRing.transform.parent.gameObject.SetActive(!overview);
-            wrapTool.enabled = false; // only the wrap phase turns it on
+            if (wrapStation) wrapStation.End();
             if (overview) ElfController.SetPointerLocked(false);
         }
 
@@ -536,7 +571,7 @@ namespace ElfWorkshop
         static string Title(GiftResult r)
         {
             if (r.pieceCount == 0) return "Forgot the Paper";
-            if (r.pieceCount > 50) return "Paper Goblin";
+            if (r.pieceCount > 20) return "Paper Goblin";
             if (r.buildShortfall >= 0.5f) return "Some Assembly Required";
             if (r.integrity >= 0.95f && r.coverage >= 0.6f) return "Neat Freak";
             if (r.integrity < 0.5f) return "Paper Pirate";

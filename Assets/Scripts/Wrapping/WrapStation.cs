@@ -1,0 +1,163 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ElfWorkshop
+{
+    // The wrap phase at the bench (vault/Design/Wrapping.md), replacing the paper gun:
+    //   - one sheet lies under the toy with four flaps; left click a flap to fold it up and over (again to unfold)
+    //   - T / right click equips the tape roller: hold left click where the strip starts, drag across the gift,
+    //     release to cut (min 0.1 m, auto-cut at 0.6 m, right click cancels a strip, 12 strips max).
+    //     Tape holds the flaps it crosses, so taped flaps survive Santa's shake.
+    public class WrapStation : MonoBehaviour
+    {
+        [SerializeField] Material paperMaterial;
+        [SerializeField] Material tapeMaterial;
+        [SerializeField] ViewModelTools tools;
+        [SerializeField] float benchTop = 0.6f;
+        [SerializeField] float reach = 3f;
+        const float MinTape = 0.1f, MaxTape = 0.6f, TapeStep = 0.02f, TapeBoost = 0.5f;
+        const int MaxStrips = 12;
+
+        readonly List<PaperFlap> flaps = new List<PaperFlap>();
+        readonly List<TapeStrip> strips = new List<TapeStrip>();
+        Transform toy;
+        Collider[] toyParts;
+        bool taping;
+        TapeStrip drawing;
+        Vector3 startPoint, startNormal;
+        readonly List<Vector3> pts = new List<Vector3>(), nrm = new List<Vector3>();
+
+        public bool TapeEquipped => taping;
+        public int Pieces { get { int n = strips.Count; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
+        public int FlapsFolded { get { int n = 0; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
+        public int FlapCount => flaps.Count;
+        public int TapeLeft => MaxStrips - strips.Count;
+
+        // Lay the sheet under the finished (or half-built) toy: four flaps hinged at its footprint.
+        public void Begin(Transform toyRoot)
+        {
+            End();
+            flaps.Clear(); strips.Clear();
+            toy = toyRoot;
+            var list = new List<Collider>();
+            foreach (var c in toy.GetComponentsInChildren<Collider>()) if (c.GetComponent<IWrapPiece>() == null) list.Add(c);
+            toyParts = list.ToArray();
+            // Nothing built? Still give a small sheet to wrap (the build penalty already applies).
+            var b = toyParts.Length > 0 ? toyParts[0].bounds : new Bounds(toy.position + Vector3.up * 0.15f, Vector3.one * 0.3f);
+            foreach (var c in toyParts) b.Encapsulate(c.bounds);
+            const float margin = 0.03f;
+            float height = b.max.y - benchTop + 0.01f;
+            var centre = new Vector3(b.center.x, benchTop + 0.002f, b.center.z);
+            var dirs = new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+            for (int i = 0; i < 4; i++)
+            {
+                var u = dirs[i];
+                float along = Mathf.Abs(Vector3.Dot(b.extents, u)) + margin;                     // centre -> edge
+                float across = Mathf.Abs(Vector3.Dot(b.extents, Vector3.Cross(Vector3.up, u))) * 2f + margin * 2f + 0.04f;
+                var flap = new GameObject("Flap", typeof(MeshFilter), typeof(MeshRenderer)).AddComponent<PaperFlap>();
+                flap.Build(toy, centre + u * along, u, across, height + along + 0.03f, height, i, paperMaterial);
+                flaps.Add(flap);
+            }
+            Sfx.Play("sfx_crinkle", centre, 0.7f);
+        }
+
+        public void End()
+        {
+            if (drawing) Destroy(drawing.gameObject);
+            drawing = null;
+            SetTaping(false);
+        }
+
+        void SetTaping(bool on)
+        {
+            taping = on;
+            if (tools) tools.Show(on ? ViewModelTools.Tool.Tape : ViewModelTools.Tool.Hands);
+        }
+
+        // Called every frame of the wrap phase. Returns the crosshair prompt (or null).
+        public string Tick(Ray aim)
+        {
+            var mouse = Mouse.current; var kb = Keyboard.current;
+            bool toggle = (kb != null && kb.tKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame && !drawing);
+            if (toggle) SetTaping(!taping);
+            bool down = mouse != null && mouse.leftButton.wasPressedThisFrame && ElfController.PointerLocked;
+            bool held = mouse != null && mouse.leftButton.isPressed;
+
+            if (!taping)
+            {
+                var flap = LookedAtFlap(aim);
+                if (flap && down) flap.Toggle();
+                return flap ? (flap.Folded ? "<b>[Click]</b> unfold" : "<b>[Click]</b> fold this flap") : null;
+            }
+
+            // Tape roller.
+            if (drawing)
+            {
+                if (mouse != null && mouse.rightButton.wasPressedThisFrame) { Destroy(drawing.gameObject); drawing = null; return "cancelled"; }
+                if (Physics.Raycast(aim, out var hit, reach) && hit.collider.transform.IsChildOf(toy)) Stretch(hit.point);
+                if (!held || drawing.Length >= MaxTape) Cut();
+                return $"pulling tape   {drawing?.Length ?? 0f:0.00} m";
+            }
+            if (strips.Count >= MaxStrips) return "out of tape!";
+            if (Physics.Raycast(aim, out var h, reach) && h.collider.transform.IsChildOf(toy))
+            {
+                if (down)
+                {
+                    startPoint = h.point; startNormal = h.normal;
+                    drawing = new GameObject("Tape", typeof(MeshFilter), typeof(MeshRenderer)).AddComponent<TapeStrip>();
+                    drawing.transform.SetParent(toy, false);
+                    drawing.Init(tapeMaterial ? tapeMaterial : paperMaterial);
+                    Stretch(h.point);
+                    if (tools) tools.Fire();
+                }
+                return "<b>[Hold click]</b> pull tape across";
+            }
+            return null;
+        }
+
+        // A straight pull from the start point to the crosshair, pressed onto the surface along the way.
+        void Stretch(Vector3 end)
+        {
+            var span = end - startPoint;
+            float len = Mathf.Min(span.magnitude, MaxTape);
+            var dir = span.sqrMagnitude > 1e-6f ? span.normalized : Vector3.zero;
+            pts.Clear(); nrm.Clear();
+            int steps = Mathf.Max(1, Mathf.CeilToInt(len / TapeStep));
+            for (int i = 0; i <= steps; i++)
+            {
+                var p = startPoint + dir * (len * i / steps);
+                var n = startNormal;
+                var ray = new Ray(p + n * 0.15f, -n);
+                float best = 0.4f; Vector3 q = p; Vector3 qn = n;
+                foreach (var c in toy.GetComponentsInChildren<Collider>())
+                    if (c.Raycast(ray, out var hit, best)) { best = hit.distance; q = hit.point; qn = hit.normal; }
+                pts.Add(q + qn * 0.004f); nrm.Add(qn);
+            }
+            drawing.Set(pts, nrm);
+        }
+
+        void Cut()
+        {
+            var strip = drawing; drawing = null;
+            if (strip.Length < MinTape) { Destroy(strip.gameObject); return; }
+            strips.Add(strip);
+            Sfx.Play("sfx_tape_rip", strip.Points[strip.Points.Count - 1]);
+            if (tools) tools.Fire();
+            // Hold down every folded flap the strip crosses.
+            foreach (var f in flaps)
+            {
+                if (!f || !f.Folded) continue;
+                foreach (var p in strip.Points)
+                    if (f.IsNear(p, 0.04f)) { f.Reinforce(TapeBoost); break; }
+            }
+        }
+
+        PaperFlap LookedAtFlap(Ray aim)
+        {
+            if (!Physics.Raycast(aim, out var hit, reach)) return null;
+            var f = hit.collider.GetComponent<PaperFlap>();
+            return f && flaps.Contains(f) ? f : null;
+        }
+    }
+}

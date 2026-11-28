@@ -22,6 +22,7 @@ namespace ElfWorkshop
         public Camera Eye => eye;
         public bool CanMove { get; set; } = true;
         public static bool PointerLocked => Cursor.lockState == CursorLockMode.Locked;
+        public bool Carrying { get; set; }            // holding a toy part (PartCarrier sets it; Netcode syncs it)
 
         // Centre-of-screen ray, for aiming tools and picking parts.
         public Ray AimRay => eye.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
