@@ -33,13 +33,13 @@ MonoBehaviour:
     m_Value: {r: 1, g: 0.88, b: 0.7, a: 1}
   highQualityFiltering:
     m_OverrideState: 1
-    m_Value: 1
+    m_Value: 0
   filter:
     m_OverrideState: 0
     m_Value: 0
   downscale:
-    m_OverrideState: 0
-    m_Value: 0
+    m_OverrideState: 1
+    m_Value: 1
   maxIterations:
     m_OverrideState: 0
     m_Value: 6
@@ -94,8 +94,6 @@ MonoBehaviour:
   - {fileID: 849379129802519247}
   - {fileID: -7893295128165547882}
   - {fileID: -3357603926938260329}
-  - {fileID: 0}
-  - {fileID: 0}
 --- !u!114 &849379129802519247
 MonoBehaviour:
   m_ObjectHideFlags: 3

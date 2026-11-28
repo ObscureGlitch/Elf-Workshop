@@ -11,7 +11,7 @@ namespace ElfWorkshop
 {
     // Runs a night: title -> 5 rounds -> Golden Hat / Coal Elf -> title.
     // Each round Santa posts one toy. Every elf, in turn, builds it from parts on the bench, wraps it
-    // in first person, and hands it in; then Santa shakes and scores it.
+    // in first person, and hands it in; then it is scored on the spot.
     // shortcut: hot-seat turns with one elf body and one mouse (split screen is cut).
     public class NightFlow : MonoBehaviour
     {
@@ -289,7 +289,7 @@ namespace ElfWorkshop
                     var elfCount = titleMenu.transform.Find("ElfCount");
                     if (elfCount) elfCount.GetComponent<TMP_Text>().text = (players == 1 ? "1 elf" : $"{players} elves") + "  <size=70%>(keys 1-4)</size>";
                     hintText.text = (elfCount ? "" : $"Elves on this computer: <b>{players}</b> (keys 1-4)") + (busy ? "Connecting..." : "") + error;
-                    bool typing = codeField && codeField.isFocused;
+                    bool typing = codeField && (codeField.isFocused || codeField.text.Trim().Length >= 4); // TMP drops focus on Enter before we look
                     if (typing && TakeConfirm() && !busy && online && codeField.text.Trim().Length >= 4) StartCoroutine(Await(online.Join(codeField.text.Trim().ToUpperInvariant())));
                     else if (!typing && !busy && online && kb != null && kb.hKey.wasPressedThisFrame) StartCoroutine(Await(online.Host()));
                     else if (!typing && !busy && online && kb != null && kb.jKey.wasPressedThisFrame && codeField) codeField.ActivateInputField();
@@ -385,7 +385,7 @@ namespace ElfWorkshop
             // Build (vault/Design/Building.md): grab the next part off the belt (E), carry it on a spring,
             // and bring it to the one glowing ghost slot on the bench; it snaps in by itself.
             // One round timer (Building.md): 75 s + 5 s per part covers hunt, build, wrap and hand-in.
-            float left = scavenging ? 75f + 5f * currentToy.Required : buildSeconds; // +10 s for the bigger map
+            float left = scavenging ? (night == 1 && round == 1 ? 110f : 75f) + 5f * currentToy.Required : buildSeconds; // first round: time to learn the map
             float buildStart = Time.time;
             if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
             for (; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
@@ -429,7 +429,7 @@ namespace ElfWorkshop
             }
             if (carrier) carrier.Drop();
             statBuild[curPlayer] += Time.time - buildStart;
-            if (currentToy.Complete) yield return new WaitForSeconds(0.3f); // let the last part glide in: the sheet is sized from the toy
+            if (currentToy.Complete) yield return new WaitForSeconds(0.45f); // let the last part glide in: the sheet is sized from the toy
             Physics.SyncTransforms();
             bag.Clear();
             if (inventory) inventory.gameObject.SetActive(false);
@@ -458,7 +458,7 @@ namespace ElfWorkshop
                     ? $"<color=#{PropsHex}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "") + glue
                     : (wrapStation.TapeEquipped
                         ? $"TAPE   ·   hold <b>click</b> and drag across the gift   ·   <b>T</b> / right click: back to folding   ·   tape left: {wrapStation.TapeLeft}"
-                        : $"WRAP   ·   <b>click</b> a flap to fold it ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> / right click: tape   ·   done? look at the gift + <b>E</b> to pick it up"));
+                        : $"WRAP   ·   <b>click</b> flaps ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> tape   ·   <b>E</b> carry to belt   ·   <b>Enter</b> quick send"));
                 // Hand-in: pick the gift up (E), carry it to your outgoing belt, drop it on (E). Enter = quick hand-in.
                 bool e = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
                 if (carryingGift)
@@ -485,21 +485,18 @@ namespace ElfWorkshop
             timerText.text = hintText.text = ""; shownSecond = -1;
 
             // Off it goes on the outgoing belt, then Santa's test.
-            yield return RideOutBelt();
+            // Scored the moment it's handed in (no shake, no wait); it rides off through the hatch while the score shows.
             bool doubled = finalRoundDouble && round == rounds.RoundsPerNight;
             scoreNotes = (unfixed ? $"   ·   Emergency not fixed ×{EventDirector.UnfixedMultiplier:0.00}" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
-            bannerText.text = "Through the hatch it goes... Santa is shaking it!";
-            if (tv) tv.Flash("Santa is testing...");
             lastScore = 0;
             judge.Judge(currentToy.Shortfall, (unfixed ? EventDirector.UnfixedMultiplier : 1f) * (doubled ? 2f : 1f));
-            yield return null;
-            while (judge.Judging) yield return null;
-            bannerText.text = "";
+            var ride = StartCoroutine(RideOutBelt());
             if (tv) tv.Flash($"Santa says: {lastScore}!");
             if (quotaBar && !Online) quotaBar.Set(TeamCoins() + Coins(turnRound - 1, lastScore), quota, $"Team: {TeamCoins() + Coins(turnRound - 1, lastScore)} of {quota} coins");
             yield return new WaitForSeconds(revealSeconds);
             scoreText.text = detailText.text = "";
 
+            StopCoroutine(ride); // it may still be riding; it goes with the toy
             Destroy(currentToy.gameObject); // flaps and tape are children of the toy
         }
 
@@ -628,10 +625,17 @@ namespace ElfWorkshop
         int shownSecond = -1;
         void SetTimer(float left) { int sec = Mathf.CeilToInt(left); if (sec != shownSecond) { shownSecond = sec; timerText.text = sec.ToString(); } }
 
+        bool quotaOutlined;
         void UpdateQuotaBar()
         {
             if (!quotaBar) return;
             quotaBar.gameObject.SetActive(true);
+            if (!quotaOutlined) // readable over the gold fill
+            {
+                quotaOutlined = true;
+                var label = quotaBar.GetComponentInChildren<TMP_Text>(true);
+                if (label) { label.outlineWidth = 0.2f; label.outlineColor = new Color32(0x3B, 0x22, 0x14, 0xFF); }
+            }
             int c = TeamCoins();
             quotaBar.Set(c, quota, $"Team: {c} of {quota} coins");
         }
@@ -910,8 +914,8 @@ namespace ElfWorkshop
             if (!inventory) { sb = new StringBuilder("BAG  "); for (int i = 0; i < bagSlots; i++) sb.Append(i < bag.Count && bag[i] ? $"[{bag[i].name}]  " : "[  ]  "); }
             int found = currentToy.Placed + bag.Count;
             hintText.text = CaptureHint + (found < currentToy.Required
-                ? $"Find the parts!   {found} of {currentToy.Required} parts found   ·   <b>E</b> to pick up   ·   hold <b>SHIFT</b> to run\n"
-                : "Build it at your bench!   look at a glowing slot + <b>E</b>\n") + (inventory ? "" : sb.ToString()); // the strip shows the bag
+                ? $"Follow the arrow and beams: {found}/{currentToy.Required} parts   ·   <b>E</b> pick up   ·   <b>Shift</b> run\n"
+                : "All parts found! Back to your bench   ·   look at the ghost + <b>E</b>\n") + (inventory ? "" : sb.ToString()); // the strip shows the bag
         }
 
         // Big map (Game art's Env_Workshop): Station_N roots with Spawn, ToySpot, PartsDrop, InBelt, OutBelt, FixPanel.

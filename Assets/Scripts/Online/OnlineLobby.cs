@@ -87,7 +87,8 @@ namespace ElfWorkshop
             host.IsLocked = true;
             host.SetProperty(SeedKey, new SessionProperty(UnityEngine.Random.Range(1, int.MaxValue).ToString(), VisibilityPropertyOptions.Member));
             host.SetProperty(StateKey, new SessionProperty("playing", VisibilityPropertyOptions.Member));
-            await host.SavePropertiesAsync();
+            try { await host.SavePropertiesAsync(); }
+            catch (System.Exception e) { Error = "Couldn't start the night: " + e.Message; Debug.LogWarning(e); return; }
             _ = StartNetwork(host); // netcode hook
         }
 

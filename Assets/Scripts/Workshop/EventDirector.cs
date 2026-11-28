@@ -99,7 +99,7 @@ namespace ElfWorkshop
             if (siren) siren.SetOn(k != Kind.None);
             Prompt = k switch
             {
-                Kind.BeltJam => "BELT JAM!  Go to the fix station and press <b>E</b>",
+                Kind.BeltJam => "BELT JAM!  Run to the Fix panel (repair corner) + <b>E</b>",
                 Kind.PileUp => "GIFT PILE-UP!  Look at each box and hold <b>E</b> to bin it",
                 _ => "",
             };
