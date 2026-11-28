@@ -56,7 +56,7 @@ namespace ElfWorkshop
                     float k = (time - ShakeCurve.ShakeStart) / shakeSeconds;
                     RipWeakerThan(shakeForce * k, t, new Vector3(Mathf.Sign(offset.x), 0.5f, 0f) * 3f);
                 }
-                if (!landed && time >= landAt) { landed = true; RipWeakerThan(dropForce, t, Vector3.up * 2.5f); }
+                if (!landed && time >= landAt) { landed = true; Juice.Landed(t); RipWeakerThan(dropForce, t, Vector3.up * 2.5f); }
                 yield return new WaitForFixedUpdate();
             }
             rb.MovePosition(home);

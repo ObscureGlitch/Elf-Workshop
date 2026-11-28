@@ -12,7 +12,7 @@ namespace ElfWorkshop
     {
         [SerializeField] Image[] icons = new Image[5];
         [SerializeField] Image[] checks = new Image[5];
-        static readonly Color Missing = new Color(0.25f, 0.2f, 0.18f, 0.35f);
+        static readonly Color Missing = Palette.SlotMissing;
         readonly float[] pop = { 1, 1, 1, 1, 1 };
 
         public void Show(Sprite[] parts)

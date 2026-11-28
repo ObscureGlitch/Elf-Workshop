@@ -14,7 +14,7 @@ namespace ElfWorkshop
         [SerializeField] Sprite starSprite;
         [SerializeField] float bigSize = 110f, smallSize = 40f, popGap = 0.22f, popSeconds = 0.25f;
 
-        static readonly Color Empty = new(0.45f, 0.45f, 0.45f, 0.35f);
+        static readonly Color Empty = Palette.StarEmpty;
         Image[] big, small;
         TMP_Text bestLabel;
         int earned;
@@ -48,7 +48,8 @@ namespace ElfWorkshop
                 if (before < start && clock >= start)
                     Sfx.Play(i == 2 ? "sfx_score_great" : "sfx_pop", null, 0.8f, 0f, 1f + 0.15f * i); // rising pops, a fanfare on 3
                 float x = Mathf.Clamp01((clock - start) / popSeconds);
-                big[i].rectTransform.localScale = Vector3.one * BackOut(x);
+                big[i].rectTransform.localScale = clock < start ? Vector3.zero : Vector3.one * Stamp(x);
+                if (before < start + popSeconds * 0.5f && clock >= start + popSeconds * 0.5f) Juice.Kick(0.25f);
             }
             if (clock > earned * popGap + popSeconds) clock = -1f;
         }
@@ -90,11 +91,11 @@ namespace ElfWorkshop
             return rt;
         }
 
-        static float BackOut(float t)
+        // Stamp: comes down from 1.8x, hits 1 at half time, squashes to 0.9 and springs back to 1.
+        static float Stamp(float t)
         {
-            const float s = 1.70158f;
-            t -= 1f;
-            return t * t * ((s + 1f) * t + s) + 1f;
+            if (t < 0.5f) { float k = t / 0.5f; return Mathf.Lerp(1.8f, 1f, k * k); }
+            return 1f - 0.1f * Mathf.Sin((t - 0.5f) / 0.5f * Mathf.PI);
         }
     }
 }

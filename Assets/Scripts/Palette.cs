@@ -34,5 +34,14 @@ public static class Palette
     public static readonly Color AmbientGround = Hex("#3B2A20");
     public static readonly Color Backdrop = Hex("#232B42");
 
+    // FX and UI states (#RRGGBBAA where see-through). Same values the scripts used as literals before.
+    public static readonly Color Highlight = Hex("#FFF6E0");      // warm white: sparkles, flashes
+    public static readonly Color Dust = Hex("#C9B89E");           // landing and footstep puffs
+    public static readonly Color SlotMissing = Hex("#40332E59");  // inventory: part not found yet
+    public static readonly Color StarEmpty = Hex("#73737359");    // finale: star not earned
+    public static readonly Color GhostMissing = Hex("#BFBFCC38"), GhostMissingGlow = Hex("#1A1A1F");
+    public static readonly Color GhostHave = Hex("#73FF8C73"), GhostHaveGlow = Hex("#40E659");
+    public static readonly Color GhostNext = Hex("#FFD97380"), GhostNextGlow = Hex("#FFBF4D");
+
     static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out var c) ? c : Color.magenta;
 }

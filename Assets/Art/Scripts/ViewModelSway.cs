@@ -13,6 +13,10 @@ namespace ElfWorkshop
         [SerializeField] float walkSpeed = 3f;        // m/s that counts as full walk speed
         [SerializeField] float stiffness = 12f;       // how fast it springs back
 
+        // Juice.Kick: a tiny dip-and-push of the hands on big moments (snap, landing). Decays in ~0.15 s.
+        static float kick;
+        public static void Kick(float amount) => kick = Mathf.Min(1f, kick + amount);
+
         Vector3 basePos;
         Quaternion baseRot;
         Quaternion lastCamRot;
@@ -50,8 +54,9 @@ namespace ElfWorkshop
             bobPhase += bobRate * speed01 * dt;
             var bob = new Vector3(Mathf.Cos(bobPhase) * bobHeight * 0.5f, -Mathf.Abs(Mathf.Sin(bobPhase)) * bobHeight, 0f) * bobAmount;
 
-            transform.localPosition = basePos + bob;
-            transform.localRotation = baseRot * Quaternion.Euler(sway.x, sway.y, sway.y * 0.3f);
+            kick *= Mathf.Exp(-20f * dt);
+            transform.localPosition = basePos + bob + new Vector3(0f, -0.012f, -0.018f) * kick;
+            transform.localRotation = baseRot * Quaternion.Euler(sway.x + 4f * kick, sway.y, sway.y * 0.3f);
             lastCamRot = cam.rotation;
             lastCamPos = cam.position;
         }

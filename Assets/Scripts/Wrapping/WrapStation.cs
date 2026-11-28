@@ -154,6 +154,7 @@ namespace ElfWorkshop
             if (strip.Length < MinTape) { Destroy(strip.gameObject); return; }
             strips.Add(strip);
             Sfx.Play("sfx_tape_rip", strip.Points[strip.Points.Count - 1]);
+            Juice.TapeCut(strip.Points[strip.Points.Count - 1]);
             if (tools) tools.Fire();
             // Hold down every folded flap the strip crosses.
             foreach (var f in flaps)

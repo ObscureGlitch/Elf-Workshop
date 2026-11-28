@@ -15,6 +15,7 @@ namespace ElfWorkshop
         [SerializeField] float popSeconds = 0.35f;
 
         static readonly int GreatScore = Mathf.RoundToInt(ScoreCalculator.MaxScore * 0.8f);
+        const float BadIntegrity = 0.5f;   // under half the paper left after the test: burst
 
         Color baseColor;
         Vector3 baseScale;
@@ -42,6 +43,9 @@ namespace ElfWorkshop
             if (running != null) StopCoroutine(running);
             bool great = score >= GreatScore;
             Sfx.Play(great ? "sfx_score_great" : "sfx_score_ding");
+            var gift = judge.Toy ? judge.Toy.transform.position : judge.transform.position;
+            if (result.integrity < BadIntegrity) Juice.Burst(gift);      // a bad wrap falls apart, cartoon style
+            Juice.Coins(gift + Vector3.up * 0.15f, score / 40);           // up to ~25 coins at a full 1000
             running = StartCoroutine(Pop(score, great));
         }
 
@@ -51,10 +55,10 @@ namespace ElfWorkshop
             rt.localRotation = Quaternion.identity;
             text.color = baseColor;
 
-            if (confettiPrefab)
+            if (confettiPrefab && Juice.ScoreFx)
             {
                 var fx = Instantiate(confettiPrefab, judge.transform.position + Vector3.up * 0.5f, Quaternion.identity);
-                if (great) fx.emission.SetBurst(0, new ParticleSystem.Burst(0f, 120)); // twice the normal burst
+                if (great) fx.emission.SetBurst(0, new ParticleSystem.Burst(0f, 120)); // twice the normal burst (prefab max 200)
                 fx.Play();
                 Destroy(fx.gameObject, 3f);
             }
@@ -71,13 +75,14 @@ namespace ElfWorkshop
 
             if (great)
             {
-                // Gold only means "good" (ART_DIRECTION.md §3): three quick flashes, then the number stays gold.
-                for (int i = 0; i < 3; i++)
+                // Gold only means "good" (ART_DIRECTION.md §3): three flashes at under 3 per second
+                // (0.34 s each), then the number stays gold. Reduce motion skips the flashing.
+                for (int i = 0; i < 3 && !Juice.ReduceMotion; i++)
                 {
                     text.color = Palette.Accent; rt.localScale = baseScale * 1.15f;
-                    yield return new WaitForSeconds(0.08f);
-                    text.color = Color.white; rt.localScale = baseScale;
-                    yield return new WaitForSeconds(0.08f);
+                    yield return new WaitForSeconds(0.17f);
+                    text.color = Palette.Highlight; rt.localScale = baseScale;
+                    yield return new WaitForSeconds(0.17f);
                 }
                 text.color = Palette.Accent;
             }

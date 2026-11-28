@@ -17,7 +17,7 @@ namespace ElfWorkshop
         {
             on = value;
             if (spin) spin.enabled = on;
-            if (on) Sfx.Play("sfx_windup", transform.position, 0.7f);
+            // no siren sound: the user wants emergencies silent (red light and TV alert stay)
         }
 
         void Update()

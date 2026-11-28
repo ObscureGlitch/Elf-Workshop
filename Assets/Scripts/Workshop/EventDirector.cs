@@ -86,6 +86,7 @@ namespace ElfWorkshop
             yield return new WaitForSeconds(delay);
             schedule = null; // netcode hook: started, so a remote start won't start it twice
             SetActive(kind);
+            if (kind == Kind.BeltJam && fixStation) FxPool.Play("FX_Sparks", fixStation.position + Vector3.up * 0.8f);
             Changed?.Invoke(round, kind); // netcode hook
             if (kind == Kind.BeltJam) { if (outBelt) outBelt.Running = false; }
             else SpawnPile();
@@ -107,6 +108,7 @@ namespace ElfWorkshop
         void Solved()
         {
             if (Active != Kind.BeltJam) return;
+            if (fixStation) FxPool.Play("FX_StarShine", fixStation.position + Vector3.up * 1f);
             PanelOpen = false;
             Sfx.Play("sfx_pop");
             if (outBelt) outBelt.Running = true;
@@ -139,6 +141,7 @@ namespace ElfWorkshop
         public void ForceFix()
         {
             if (Active == Kind.None) return;
+            if (fixStation) FxPool.Play("FX_StarShine", fixStation.position + Vector3.up * 1f);
             ClosePanels();
             foreach (var b in boxes) if (b) Destroy(b);
             boxes.Clear();
@@ -202,7 +205,7 @@ namespace ElfWorkshop
                 {
                     Sfx.Play("sfx_pop", box.transform.position);
                     boxes.Remove(box); Destroy(box); FixProgress = 0f;
-                    if (boxes.Count == 0) { SetActive(Kind.None); Changed?.Invoke(round, Kind.None); } // netcode hook
+                    if (boxes.Count == 0) { FxPool.Play("FX_StarShine", box.transform.position + Vector3.up * 0.3f); SetActive(Kind.None); Changed?.Invoke(round, Kind.None); } // netcode hook
                 }
             }
         }

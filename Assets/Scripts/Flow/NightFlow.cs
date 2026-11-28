@@ -157,6 +157,21 @@ namespace ElfWorkshop
             busy = false;
         }
 
+        AudioSource festiveMusic, emergencyMusic;
+        const float MusicVolume = 0.35f;
+
+        // During an emergency the festive loop fades out and the emergency loop fades in (about half a second), then back.
+        void LateUpdate()
+        {
+            if (!emergencyMusic || !festiveMusic) return;
+            bool alarm = events && events.Blocking;
+            float step = Time.unscaledDeltaTime * MusicVolume * 2f;
+            emergencyMusic.volume = Mathf.MoveTowards(emergencyMusic.volume, alarm ? MusicVolume : 0f, step);
+            festiveMusic.volume = Mathf.MoveTowards(festiveMusic.volume, alarm ? 0f : MusicVolume, step);
+            if (alarm && !emergencyMusic.isPlaying) emergencyMusic.Play();
+            if (!alarm && emergencyMusic.isPlaying && emergencyMusic.volume <= 0f) emergencyMusic.Stop();
+        }
+
         bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
         static bool Clicked() => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
@@ -189,8 +204,15 @@ namespace ElfWorkshop
             if (music)
             {
                 var src = gameObject.AddComponent<AudioSource>();
-                src.clip = music; src.loop = true; src.volume = 0.35f; src.spatialBlend = 0f; src.playOnAwake = false;
+                src.clip = music; src.loop = true; src.volume = MusicVolume; src.spatialBlend = 0f; src.playOnAwake = false;
                 src.Play();
+                festiveMusic = src;
+            }
+            var alarm = Resources.Load<AudioClip>("music_emergency"); // Sound Designer's emergency loop, if it shipped
+            if (alarm)
+            {
+                emergencyMusic = gameObject.AddComponent<AudioSource>();
+                emergencyMusic.clip = alarm; emergencyMusic.loop = true; emergencyMusic.volume = 0f; emergencyMusic.spatialBlend = 0f; emergencyMusic.playOnAwake = false;
             }
             StartCoroutine(Loop());
         }
@@ -863,7 +885,7 @@ namespace ElfWorkshop
                 ShowPrompt(full ? "Bag full: build at your bench first" : $"<b>[E]</b> pick up {part.name}");
                 if (!full && InteractPressed())
                 {
-                    bag.Add(part); part.gameObject.SetActive(false); Sfx.Play("sfx_pop", part.position, 0.7f);
+                    bag.Add(part); Juice.PickedUp(part); part.gameObject.SetActive(false); Sfx.Play("sfx_pop", part.position, 0.7f);
                     if (inventory) inventory.SetHave(stripParts.IndexOf(part), true);
                 }
             }
@@ -988,6 +1010,7 @@ namespace ElfWorkshop
                 yield return new WaitForFixedUpdate();
             }
             body.MovePosition(to);
+            FxPool.Play("FX_Puff", to); // into the To Santa hatch
             yield return new WaitForFixedUpdate();
             judge.transform.position = to; // confetti bursts where the gift is
             foreach (var r in currentToy.GetComponentsInChildren<Renderer>()) r.enabled = false; // behind the hatch now

@@ -16,8 +16,8 @@ namespace ElfWorkshop
         [SerializeField] float nextScale = 0.06f;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int Emission = Shader.PropertyToID("_EmissionColor");
-        static readonly Color MissingCol = new Color(0.75f, 0.75f, 0.8f, 0.22f), HaveCol = new Color(0.45f, 1f, 0.55f, 0.45f), NextCol = new Color(1f, 0.85f, 0.45f, 0.5f);
-        static readonly Color MissingEm = new Color(0.1f, 0.1f, 0.12f), HaveEm = new Color(0.25f, 0.9f, 0.35f), NextEm = new Color(1f, 0.75f, 0.3f);
+        static readonly Color MissingCol = Palette.GhostMissing, HaveCol = Palette.GhostHave, NextCol = Palette.GhostNext;
+        static readonly Color MissingEm = Palette.GhostMissingGlow, HaveEm = Palette.GhostHaveGlow, NextEm = Palette.GhostNextGlow;
 
         Renderer[] renderers;
         Transform[] owners;      // which part each renderer belongs to (direct child of the ghost root)
