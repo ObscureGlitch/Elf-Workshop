@@ -6,13 +6,14 @@ namespace ElfWorkshop
 {
     // The elf's wrapping gun, aimed at the crosshair (screen centre):
     //   hold left click            -> paper sheets that flutter over and fold onto the toy
-    //   right click (mouse locked) or T -> tape strips that wrap across the paper and reinforce it
+    //   right click or T             -> tape strips that wrap across the paper and reinforce it
     // shortcut: mouse/keyboard only; a gamepad would call Spray() with its own ray.
     public class WrapTool : MonoBehaviour
     {
         [SerializeField] Camera cam;
         [SerializeField] Material paperMaterial;
         [SerializeField] Material tapeMaterial;
+        [SerializeField] ViewModelTools tools;              // Game art's view-models: swap + recoil, plays the shot sound
         [SerializeField] float sprayInterval = 0.16f;
         [SerializeField] float tapeInterval = 0.3f;
         [SerializeField] float launchDistance = 0.35f;
@@ -39,8 +40,7 @@ namespace ElfWorkshop
                 nextPaper = Time.time + sprayInterval;
                 Spray(aim, false);
             }
-            // Right mouse doubles as drag-look when the browser refuses pointer lock, so it tapes only when locked.
-            bool tapeHeld = (kb != null && kb.tKey.isPressed) || (mouse != null && mouse.rightButton.isPressed && ElfController.PointerLocked);
+            bool tapeHeld = (kb != null && kb.tKey.isPressed) || (mouse != null && mouse.rightButton.isPressed);
             if (tapeHeld && Time.time >= nextTape)
             {
                 nextTape = Time.time + tapeInterval;
@@ -84,7 +84,7 @@ namespace ElfWorkshop
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.linearVelocity = velocity;
 
-            if (tape) Sfx.Play("sfx_tape_rip", hit.collider ? hit.point : pos);
+            if (tools) { tools.Show(tape ? ViewModelTools.Tool.Tape : ViewModelTools.Tool.Spray); tools.Fire(); }
             sheets.Add(sheet);
             SheetCount++;
             return sheet;

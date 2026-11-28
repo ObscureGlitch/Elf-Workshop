@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using TMPro;
+using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -43,6 +44,12 @@ namespace ElfWorkshop
         [SerializeField] GameObject crosshairPrompt;     // UI_Crosshair/Prompt
         [SerializeField] TMP_Text crosshairLabel;        // UI_Crosshair/Prompt/Label
         [SerializeField] StarsView starsView;            // Game art's 0-3 star row on the finale
+        [SerializeField] ViewModelTools tools;           // Game art's first-person hands / sprayer / tape
+
+        [Header("Finale")]
+        [SerializeField] ElfLook[] elfPrefabs;           // Elf_P1..P4
+        [SerializeField] Transform podium;               // where the elves line up for the finale (faces the overview camera)
+        [SerializeField] CinemachineTargetGroup overviewGroup; // the overview camera frames this group
 
         [Header("Online")]
         [SerializeField] OnlineLobby online;              // host / join by code; null = local only
@@ -145,6 +152,7 @@ namespace ElfWorkshop
             UseOverview(true);
             SetHud("", "", "", "", "", "");
             if (starsView) starsView.Hide();
+            ClearPodium();
             Sfx.Play("sfx_jingle");
             TakeConfirm();
             typingCode = false; code = "";
@@ -170,7 +178,7 @@ namespace ElfWorkshop
                 {
                     bannerText.text = "<size=160%><b>ELF WORKSHOP</b></size>\nBuild and wrap Santa's toys before the timer runs out!\n\n"
                                     + "<b>WASD</b> move   <b>Mouse</b> look   <b>Space</b> jump   <b>E</b> / right-click attach part\n"
-                                    + "<b>Left click</b> spray paper   <b>Enter</b> hand it in   <b>Esc</b> free the mouse\n\n"
+                                    + "<b>Left click</b> paper   <b>Right click</b> / <b>T</b> tape   <b>Enter</b> hand it in   <b>Esc</b> free the mouse\n\n"
                                     + $"Here: <b>{players}</b> elf/elves (1-4, take turns)   <b>Click</b> to start\n"
                                     + (online ? "Online: <b>H</b> host a game   ·   <b>J</b> join with a code" : "") + (busy ? "\nConnecting..." : "") + error;
                     if (!busy && online && kb != null && kb.hKey.wasPressedThisFrame) StartCoroutine(Await(online.Host()));
@@ -230,6 +238,7 @@ namespace ElfWorkshop
             yield return new WaitForSeconds(1.5f);
             bannerText.text = "";
 
+            if (tools) tools.Show(ViewModelTools.Tool.Hands);
             // Build: look at a part on the bench, E / right-click to attach it. Bottom part first.
             for (float left = buildSeconds; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
             {
@@ -249,6 +258,7 @@ namespace ElfWorkshop
             // Wrap: hold left click to spray paper at the crosshair. Enter hands it in.
             wrapTool.Clear();
             wrapTool.enabled = true;
+            if (tools) tools.Show(ViewModelTools.Tool.Spray);
             TakeConfirm();
             for (float left = wrapSeconds; left > 0f; left -= Time.deltaTime)
             {
@@ -312,6 +322,7 @@ namespace ElfWorkshop
             int toNext = Progression.ToNextStar(team, quota);
             string starLine = toNext > 0 ? $"\n<size=70%>{toNext} points from the next star!</size>" : "";
             if (starsView) starsView.Show(stars, bestStars);
+            FillPodium(elves, elves > 1 ? goldenHat : (stars >= 3 ? 0 : -1), elves > 1 ? coalElf : -1);
 
             bannerText.text = (elves == 1
                 ? $"Night over: <b>{mine}</b> points\n<size=70%>{bestLine}</size>"
@@ -388,6 +399,33 @@ namespace ElfWorkshop
             if (overview) ElfController.SetPointerLocked(false);
         }
 
+        readonly List<ElfLook> podiumElves = new List<ElfLook>();
+
+        // The finale payoff: Game art's elves line up, the winner raised in the Golden Hat, the Coal Elf slumped.
+        void FillPodium(int count, int golden, int coal)
+        {
+            ClearPodium();
+            if (!podium || elfPrefabs == null || elfPrefabs.Length == 0) return;
+            for (int i = 0; i < count; i++)
+            {
+                var pos = podium.position + podium.right * ((i - (count - 1) * 0.5f) * 0.9f);
+                if (i == golden) pos += Vector3.up * 0.35f;
+                var rot = podium.rotation * (i == coal && coal != golden ? Quaternion.Euler(0f, 0f, 25f) : Quaternion.identity);
+                var elf = Instantiate(elfPrefabs[i % elfPrefabs.Length], pos, rot);
+                elf.SetGolden(i == golden);
+                elf.SetCoal(i == coal && coal != golden);
+                podiumElves.Add(elf);
+                if (overviewGroup) overviewGroup.AddMember(elf.transform, 1f, 0.7f);
+            }
+        }
+
+        void ClearPodium()
+        {
+            foreach (var e in podiumElves)
+                if (e) { if (overviewGroup) overviewGroup.RemoveMember(e.transform); Destroy(e.gameObject); }
+            podiumElves.Clear();
+        }
+
         void ShowScores()
         {
             var totals = rounds.Totals;
@@ -443,7 +481,7 @@ namespace ElfWorkshop
 
         // Cream Elf's colour would vanish on the cream banner tag, so it uses the leather brown.
         static string Elf(int p) => p < 0 ? "Nobody" : $"<color=#{Hex(p == 2 ? Palette.ElfLeather : Palette.Players[p])}>{ElfNames[p]}</color>";
-        static string CaptureHint => ElfController.PointerLocked ? "" : "<b>Click</b> to capture the mouse   ·   or hold <b>right mouse</b> / <b>arrow keys</b> to look\n";
+        static string CaptureHint => ElfController.PointerLocked ? "" : "<b>Click</b> to capture the mouse   ·   or hold <b>middle mouse</b> / <b>arrow keys</b> to look\n";
         static int Max(int[] a) { int m = 0; foreach (var v in a) m = Mathf.Max(m, v); return m; }
         bool AllOnlineDone() { foreach (var s in online.Standings) if (!s.done) return false; return online.Standings.Count > 0; }
         static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);

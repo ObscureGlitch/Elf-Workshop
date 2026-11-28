@@ -37,9 +37,9 @@ namespace ElfWorkshop
             if (kb != null && kb.escapeKey.wasPressedThisFrame) SetPointerLocked(false);
 
             // Look: mouse when the pointer is locked. If the browser refuses the lock (itch iframes can),
-            // hold right mouse to drag-look; arrow keys always work.
+            // hold middle mouse to drag-look; arrow keys always work (right click is attach / tape).
             Vector2 look = Vector2.zero;
-            if (CanMove && mouse != null && (PointerLocked || mouse.rightButton.isPressed))
+            if (CanMove && mouse != null && (PointerLocked || mouse.middleButton.isPressed))
                 look = mouse.delta.ReadValue() * lookSensitivity;
             if (CanMove && kb != null)
                 look += new Vector2((kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0),
