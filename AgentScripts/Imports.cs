@@ -232,7 +232,9 @@ public static class Imports
         {
             string n = r.gameObject.name + " " + r.transform.parent?.name;
             bool shell = n.Contains("Walls") || n.Contains("Timber") || n.Contains("Outside") || n.Contains("Window") || n.Contains("Floor");
-            r.shadowCastingMode = shell ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            // WebGL: only the big furniture casts the key light's shadow; decor, lights and gifts don't (halves the shadow pass).
+            bool big = n.Contains("Bench") || n.Contains("Tree") || n.Contains("Sofa") || n.Contains("Fireplace") || n.Contains("Boiler") || n.Contains("TV") || n.Contains("Repair");
+            r.shadowCastingMode = !shell && big ? ShadowCastingMode.On : ShadowCastingMode.Off;
             r.gameObject.isStatic = true;
         }
 

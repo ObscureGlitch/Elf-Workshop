@@ -885,6 +885,7 @@ GameObject:
   - component: {fileID: 7577499904588819650}
   - component: {fileID: 9047863783582094578}
   - component: {fileID: 4651200229859602840}
+  - component: {fileID: 5333447103801377085}
   m_Layer: 0
   m_Name: UI_MiniScoreboard
   m_TagString: Untagged
@@ -953,6 +954,21 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &5333447103801377085
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4860935442290907718}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfabb0440166ab443bba8876756fdfa9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Shadow
+  m_EffectColor: {r: 0.2901961, g: 0.3529412, b: 0.47843137, a: 0.45}
+  m_EffectDistance: {x: 0, y: -8}
+  m_UseGraphicAlpha: 1
 --- !u!1 &5087970724150973234
 GameObject:
   m_ObjectHideFlags: 0

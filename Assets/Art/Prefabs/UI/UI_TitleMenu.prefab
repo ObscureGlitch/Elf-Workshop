@@ -335,6 +335,7 @@ GameObject:
   - component: {fileID: 5945691969883179509}
   - component: {fileID: 5773720624019325813}
   - component: {fileID: 7202778466961448304}
+  - component: {fileID: 1785979299860474814}
   m_Layer: 0
   m_Name: Input_Code
   m_TagString: Untagged
@@ -501,6 +502,21 @@ MonoBehaviour:
   isAlert: 0
   m_InputValidator: {fileID: 0}
   m_ShouldActivateOnSelect: 1
+--- !u!114 &1785979299860474814
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 944021498208844543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfabb0440166ab443bba8876756fdfa9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Shadow
+  m_EffectColor: {r: 0.2901961, g: 0.3529412, b: 0.47843137, a: 0.45}
+  m_EffectDistance: {x: 0, y: -8}
+  m_UseGraphicAlpha: 1
 --- !u!1 &1128117002727537082
 GameObject:
   m_ObjectHideFlags: 0
