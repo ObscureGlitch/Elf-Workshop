@@ -12,7 +12,7 @@ namespace ElfWorkshop
     // the host creates a game with a join code and starts it with a seed (same toys for everyone);
     // each device plays its own 5 rounds and posts its round scores; everyone reads everyone's
     // totals, and the finale waits until all players are done.
-    // Uses a session as a lobby only (no network handler): no realtime netcode is needed.
+    // The session also carries a Relay network (Net/NetBootstrap) so elves see each other and share emergencies.
     public class OnlineLobby : MonoBehaviour
     {
         const string StateKey = "state", SeedKey = "seed", ScoresKey = "scores", NameKey = "name";
@@ -55,7 +55,8 @@ namespace ElfWorkshop
             if (!await SignIn()) return false;
             try
             {
-                session = await MultiplayerService.Instance.CreateSessionAsync(new SessionOptions { MaxPlayers = 4, IsPrivate = true });
+                session = await MultiplayerService.Instance.CreateSessionAsync(new SessionOptions { MaxPlayers = 4, IsPrivate = true }
+                    .WithRelayNetwork()); // netcode hook: Net/ElfSync + EmergencySync ride on this (browsers get wss by default)
                 var host = session.AsHost();
                 host.SetProperty(StateKey, new SessionProperty("lobby", VisibilityPropertyOptions.Member));
                 await host.SavePropertiesAsync();

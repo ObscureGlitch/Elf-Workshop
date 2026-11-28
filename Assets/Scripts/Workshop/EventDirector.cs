@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace ElfWorkshop
 {
     // Among Us-style emergencies (vault/Design/Emergencies.md): one per round from round 2, picked from the
-    // night's shared seed so every device gets the same one. Each elf fixes their own; nothing is synced.
+    // night's shared seed so every device gets the same one. Online, Net/EmergencySync shares it: whoever fixes it fixes it for all.
     //   Belt Jam: the outgoing belt stops, so the gift can't be handed in, until you fix it at the station
     //             (E opens Game art's gears or rewire mini-game; holding E 3 s is the fallback).
     //   Pile-Up:  six spare gifts tumble onto the hand-in; hold E on each to bin it.
@@ -34,6 +34,10 @@ namespace ElfWorkshop
         public float FixProgress { get; private set; }   // 0..1 while holding E on the thing being fixed
         public string Prompt { get; private set; } = "";  // what the HUD should tell the player
 
+        // Netcode hook (Net/EmergencySync): fired when this device starts or fixes the round's emergency.
+        public static event System.Action<int, Kind> Changed;
+        int round;
+
         readonly List<GameObject> boxes = new List<GameObject>();
         Coroutine schedule;
         bool useGears;
@@ -48,6 +52,7 @@ namespace ElfWorkshop
         public void BeginRound(int round, int seed)
         {
             EndRound();
+            this.round = round; // netcode hook
             if (round < 2) return;
             var kind = (((seed & 1) + round) & 1) == 0 ? Kind.BeltJam : Kind.PileUp;
             float start = 8 + new System.Random(seed * 31 + round).Next(0, 7);
@@ -70,7 +75,9 @@ namespace ElfWorkshop
         IEnumerator Trigger(Kind kind, float delay)
         {
             yield return new WaitForSeconds(delay);
+            schedule = null; // netcode hook: started, so a remote start won't start it twice
             SetActive(kind);
+            Changed?.Invoke(round, kind); // netcode hook
             if (kind == Kind.BeltJam) { if (outBelt) outBelt.Running = false; }
             else SpawnPile();
         }
@@ -94,6 +101,28 @@ namespace ElfWorkshop
             PanelOpen = false;
             Sfx.Play("sfx_pop");
             if (outBelt) outBelt.Running = true;
+            SetActive(Kind.None);
+            Changed?.Invoke(round, Kind.None); // netcode hook
+        }
+
+        // Netcode hook: another elf started or fixed this round's emergency, so it's the same here.
+        public void ApplyRemote(int remoteRound, Kind kind)
+        {
+            if (remoteRound != round) return;
+            if (kind != Kind.None)
+            {
+                if (schedule == null || Active != Kind.None) return; // already started (or fixed) here
+                StopCoroutine(schedule);
+                schedule = StartCoroutine(Trigger(kind, 0f));
+                return;
+            }
+            if (schedule != null) { StopCoroutine(schedule); schedule = null; } // fixed before it reached us
+            if (Active == Kind.None) return;
+            ClosePanels();
+            foreach (var b in boxes) if (b) Destroy(b);
+            boxes.Clear();
+            if (outBelt) outBelt.Running = true;
+            Sfx.Play("sfx_pop");
             SetActive(Kind.None);
         }
 
@@ -151,7 +180,7 @@ namespace ElfWorkshop
                 {
                     Sfx.Play("sfx_pop", box.transform.position);
                     boxes.Remove(box); Destroy(box); FixProgress = 0f;
-                    if (boxes.Count == 0) SetActive(Kind.None);
+                    if (boxes.Count == 0) { SetActive(Kind.None); Changed?.Invoke(round, Kind.None); } // netcode hook
                 }
             }
         }
