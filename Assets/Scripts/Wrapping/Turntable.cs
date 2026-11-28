@@ -15,6 +15,8 @@ namespace ElfWorkshop
 
         void Awake() => body = GetComponent<Rigidbody>();
 
+        public void Init(GiftJudge giftJudge) => judge = giftJudge;
+
         void FixedUpdate()
         {
             var kb = Keyboard.current;

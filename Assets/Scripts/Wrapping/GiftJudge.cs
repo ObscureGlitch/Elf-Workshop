@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ElfWorkshop
 {
@@ -24,23 +23,19 @@ namespace ElfWorkshop
         public int LastScore { get; private set; }
         public event Action<GiftResult, int> Judged;
 
-        // shortcut: Space judges and R clears paper; the round flow will call Judge() and WrapTool.Clear() instead.
-        void Update()
-        {
-            var kb = Keyboard.current;
-            if (kb == null || Judging) return;
-            if (kb.spaceKey.wasPressedThisFrame) Judge();
-            if (kb.rKey.wasPressedThisFrame) wrapTool.Clear();
-        }
+        public Wrappable Toy => toy;
+        public void SetToy(Wrappable newToy) => toy = newToy;
 
+        // NightFlow calls this when a turn ends.
         public void Judge()
         {
-            if (!Judging) StartCoroutine(Run());
+            if (!Judging && toy) StartCoroutine(Run());
         }
 
         IEnumerator Run()
         {
             Judging = true;
+            bool toolWasOn = wrapTool.enabled;
             wrapTool.enabled = false;
             var t = toy.transform;
             var rb = t.GetComponent<Rigidbody>();
@@ -85,7 +80,7 @@ namespace ElfWorkshop
             Debug.Log($"Santa's verdict: {LastScore} / {ScoreCalculator.MaxScore}  (coverage {result.coverage:P0}, integrity {result.integrity:P0}, {result.pieceCount} pieces)");
             Judged?.Invoke(result, LastScore);
 
-            wrapTool.enabled = true;
+            wrapTool.enabled = toolWasOn;
             Judging = false;
         }
 

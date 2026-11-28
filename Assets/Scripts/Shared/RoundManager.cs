@@ -16,11 +16,19 @@ namespace ElfWorkshop
 
         public int CurrentRound { get; private set; }           // 1-based, 0 before StartNight
         public int PlayerCount => playerCount;
+        public int RoundsPerNight => roundsPerNight;
         public int[] Totals => (int[])totals.Clone();
 
         public event Action<int> RoundStarted;                   // round number
         public event Action<int[]> RoundEnded;                   // each player's score for that round
         public event Action<int, int> NightEnded;                // goldenHatPlayer, coalElfPlayer
+
+        // Player count is picked on the title screen, so it can't only come from the Inspector.
+        public void StartNight(int players)
+        {
+            playerCount = Mathf.Clamp(players, 2, 4);
+            StartNight();
+        }
 
         public void StartNight()
         {

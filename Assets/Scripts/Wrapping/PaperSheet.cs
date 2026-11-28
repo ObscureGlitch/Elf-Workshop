@@ -25,7 +25,8 @@ namespace ElfWorkshop
 
             var hitSheet = c.collider.GetComponent<PaperSheet>();
             bool ontoPaper = hitSheet != null && hitSheet.Stuck;
-            if (!ontoPaper && c.collider.GetComponentInParent<Wrappable>() == null) return;
+            var toy = c.collider.GetComponentInParent<Wrappable>();
+            if (!ontoPaper && toy == null) return;
 
             var contact = c.GetContact(0); // normal points from the surface toward this sheet
             float halfThickness = GetComponent<BoxCollider>().size.y * 0.5f;
@@ -34,7 +35,8 @@ namespace ElfWorkshop
 
             // Becomes part of the toy's compound collider: no joint jitter, cheap on WebGL.
             Destroy(GetComponent<Rigidbody>());
-            transform.SetParent(c.collider.transform, true);
+            // Parent to the toy root, not the part: toy parts are scaled non-uniformly and would shear the sheet.
+            transform.SetParent(ontoPaper ? hitSheet.transform : toy.transform, true);
             gameObject.layer = 0; // now aimable, so players can paper over paper
             Depth = ontoPaper ? hitSheet.Depth + 1 : 0;
             Glue = Random.Range(MinGlue, MaxGlue) * Mathf.Pow(LayerFalloff, Depth);
