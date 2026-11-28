@@ -60,6 +60,7 @@ namespace ElfWorkshop
         [SerializeField] InventoryStrip inventory;       // Game art's UI_Inventory: the toy's parts, lit when found
         [SerializeField] QuotaBar quotaBar;              // Game art's UI_QuotaBar: team coins vs the night's quota
         [SerializeField] Sprite[] partIcons;             // T_Part_<ToyPrefab>_<PartName>
+        [SerializeField] GameObject titleMenu;           // Game art's UI_TitleMenu: logo, control icons, Solo / Host / Join
         [SerializeField] GameObject shopUI;              // Game art's UI_Shop (inactive under the HUD)
         [SerializeField] GameObject cancelledUI;         // Game art's UI_Cancelled
         [SerializeField] GameObject partBeam;            // Game art's FX_PartBeam: a light column over each scattered part
@@ -126,7 +127,7 @@ namespace ElfWorkshop
                 if (kb.backspaceKey.wasPressedThisFrame && code.Length > 0) code = code.Substring(0, code.Length - 1);
                 if (kb.escapeKey.wasPressedThisFrame) { typingCode = false; code = ""; }
             }
-            else if (!Online)
+            else if (!Online && !TypingInField())
             {
                 if (kb.digit1Key.wasPressedThisFrame) SetPlayers(1);
                 if (kb.digit2Key.wasPressedThisFrame) SetPlayers(2);
@@ -134,6 +135,13 @@ namespace ElfWorkshop
                 if (kb.digit4Key.wasPressedThisFrame) SetPlayers(4);
             }
             if (Online && online.Started && Time.frameCount % 30 == 0) ShowScores(); // live totals from every device, twice a second
+        }
+
+        static bool TypingInField()
+        {
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            var sel = es ? es.currentSelectedGameObject : null;
+            return sel && sel.TryGetComponent<TMPro.TMP_InputField>(out var f) && f.isFocused;
         }
 
         void OnText(char c)
@@ -176,6 +184,13 @@ namespace ElfWorkshop
             rounds.NightEnded += (best, worst) => { goldenHat = best; coalElf = worst; };
             shop = ShopState.Deserialize(PlayerPrefs.GetString(ShopKey, ""));
             var santa = GameObject.Find("Santa"); if (santa) santa.SetActive(false); // players never see Santa
+            var music = Resources.Load<AudioClip>("music_festive"); // Game art's loop: quiet, all night long
+            if (music)
+            {
+                var src = gameObject.AddComponent<AudioSource>();
+                src.clip = music; src.loop = true; src.volume = 0.35f; src.spatialBlend = 0f; src.playOnAwake = false;
+                src.Play();
+            }
             StartCoroutine(Loop());
         }
 
@@ -201,9 +216,34 @@ namespace ElfWorkshop
             Sfx.Play("sfx_jingle");
             TakeConfirm();
             typingCode = false; code = "";
+            bool soloClicked = false;
+            TMPro.TMP_InputField codeField = null;
+            var menuButtons = new List<UnityEngine.UI.Button>();
+            if (titleMenu)
+            {
+                UnityEngine.UI.Button Btn(string n) { var t = titleMenu.transform.Find(n); return t ? t.GetComponent<UnityEngine.UI.Button>() : null; }
+                var f = titleMenu.transform.Find("Input_Code"); if (f) codeField = f.GetComponent<TMPro.TMP_InputField>();
+                foreach (var label in titleMenu.GetComponentsInChildren<TMP_Text>(true)) { if (label.text == "spray") label.text = "fold"; else if (label.text == "start") label.text = "jump"; } // left click folds, Space jumps
+                var solo = Btn("Btn_Solo"); if (solo) { solo.onClick.AddListener(() => soloClicked = true); menuButtons.Add(solo); }
+                var host = Btn("Btn_Host"); if (host) { host.onClick.AddListener(() => { if (!busy && online) StartCoroutine(Await(online.Host())); }); menuButtons.Add(host); }
+                var join = Btn("Btn_Join");
+                if (join)
+                {
+                    join.onClick.AddListener(() =>
+                    {
+                        string c = codeField ? codeField.text.Trim().ToUpperInvariant() : "";
+                        if (!busy && online && c.Length >= 4) StartCoroutine(Await(online.Join(c)));
+                        else if (codeField) codeField.ActivateInputField();
+                        else { typingCode = true; code = ""; }
+                    });
+                    menuButtons.Add(join);
+                }
+            }
             while (true)
             {
                 var kb = Keyboard.current;
+                bool menu = titleMenu && !Online && !typingCode;
+                if (titleMenu) titleMenu.SetActive(menu);
                 string error = online && online.Error.Length > 0 ? $"\n<size=70%>{online.Error}</size>" : "";
                 if (Online)
                 {
@@ -219,6 +259,19 @@ namespace ElfWorkshop
                                     + "<b>Enter</b> join   ·   <b>Esc</b> cancel" + (busy ? "\nJoining..." : "") + error;
                     if (!busy && TakeConfirm() && code.Length >= 4) StartCoroutine(Await(online.Join(code)));
                 }
+                else if (menu)
+                {
+                    // Game art's menu does the talking; just the elf count and any status underneath.
+                    bannerText.text = "";
+                    var elfCount = titleMenu.transform.Find("ElfCount");
+                    if (elfCount) elfCount.GetComponent<TMP_Text>().text = (players == 1 ? "1 elf" : $"{players} elves") + "  <size=70%>(keys 1-4)</size>";
+                    hintText.text = (elfCount ? "" : $"Elves on this computer: <b>{players}</b> (keys 1-4)") + (busy ? "Connecting..." : "") + error;
+                    bool typing = codeField && codeField.isFocused;
+                    if (typing && TakeConfirm() && !busy && online && codeField.text.Trim().Length >= 4) StartCoroutine(Await(online.Join(codeField.text.Trim().ToUpperInvariant())));
+                    else if (!typing && !busy && online && kb != null && kb.hKey.wasPressedThisFrame) StartCoroutine(Await(online.Host()));
+                    else if (!typing && !busy && online && kb != null && kb.jKey.wasPressedThisFrame && codeField) codeField.ActivateInputField();
+                    else if (!busy && (soloClicked || (!typing && TakeConfirm()))) break;
+                }
                 else
                 {
                     bannerText.text = "<size=160%><b>ELF WORKSHOP</b></size>\nFind the parts, build the toy, wrap it, send it to Santa!\n\n"
@@ -233,6 +286,9 @@ namespace ElfWorkshop
                 yield return null;
             }
             typingCode = false;
+            foreach (var b in menuButtons) b.onClick.RemoveAllListeners();
+            if (titleMenu) titleMenu.SetActive(false);
+            hintText.text = "";
             yield return null;
         }
 
