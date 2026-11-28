@@ -241,6 +241,7 @@ namespace ElfWorkshop
         {
             var toy = Instantiate(prefab, toySpot.position, toySpot.rotation);
             toy.transform.localScale = Vector3.one * toyScale;
+            Physics.SyncTransforms();
             float bottom = float.MaxValue; // sit the finished toy on the bench by its lowest part
             foreach (var c in toy.GetComponentsInChildren<Collider>()) bottom = Mathf.Min(bottom, c.bounds.min.y);
             if (bottom < float.MaxValue) toy.transform.position += Vector3.up * (toySpot.position.y - bottom);

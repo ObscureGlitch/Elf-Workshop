@@ -40,6 +40,7 @@ namespace ElfWorkshop
                 var t = order[i].t;
                 t.SetParent(null, true);
                 t.position = rowStart + rowStep * i;
+                Physics.SyncTransforms(); // collider bounds lag the transform until physics syncs
                 float bottom = t.GetComponent<Collider>().bounds.min.y;
                 t.position += Vector3.up * (benchTop - bottom);
             }
