@@ -11,6 +11,11 @@ public static class Palette
     public static readonly Color Shadow = Hex("#4A5A7A");         // twilight blue
     public static readonly Color Accent = Hex("#F5C542");         // gold star, score
 
+    // Toy bodies. Kept away from player colors and gold so toys never read as a player or a reward.
+    public static readonly Color ToyYellow = Hex("#FFE15A");      // toy blocks
+    public static readonly Color ToyBrown = Hex("#A8693A");       // teddy, train chimney
+    public static readonly Color ToyMetal = Hex("#9FB4C2");       // tin robot, train boiler
+
     // Player hat + ground ring, index = player number. Hat tip shape also differs so color isn't the only cue.
     public static readonly Color[] Players = { Hex("#3A86FF"), Hex("#FF9F1C"), Hex("#FF5DA2"), Hex("#F7F7F2") };
 

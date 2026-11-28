@@ -40,6 +40,7 @@ Base palette (already in `Palette.cs`):
 | Shadow tint | twilight blue | `#4A5A7A` |
 | Accent (stars, score, UI highlights) | gold | `#F5C542` |
 | Backdrop (windows, outside) | night navy | `#232B42` |
+| Toys | block yellow / teddy brown / tin metal (plus candy red) | `#FFE15A` `#A8693A` `#9FB4C2` |
 
 **Player colors** (`Palette.Players[0..3]`) go on the **hat** and on a **ground ring** under each elf, the way Overcooked marks its chefs:
 
@@ -102,7 +103,21 @@ This is the part of the art direction that matters most. Spend polish time here 
 - Score numbers are gold with a dark outline, and they bounce when they change.
 - Keep the in-round HUD to the corners: a timer and the player scores, nothing else.
 
-## 8. Don't
+## 8. Tools for the game dev
+
+**Blender for all models.** The primitives in the scene are only placeholders.
+- Keep models low-poly and chunky, with every edge beveled. If a shape can't be described as "a bean with a hat", it's too detailed.
+- Don't texture or paint in Blender. Assign the matching `Assets/Art/Materials/M_<hex>.mat` material in Unity, and give each color part its own material slot.
+- Export as FBX with Apply Scale set to "FBX All", Forward set to -Z and Up set to Y, and apply all transforms before exporting. An elf should come in about 1 unit tall.
+- Model the pivot at the bottom center, so objects sit on the floor at y = 0.
+
+**ChatGPT / Codex for art and everything else.** Use them for:
+- Concept sketches and variations (toys, hat tips, workshop props) before you model anything. Paste sections 2 and 3 of this guide into the prompt so the results stay on style.
+- The gift-paper pattern textures (stripes, dots, stars) in the palette colors.
+- Scripts for the juice in section 6 (spring wobble, squash and stretch, particles), Blender helper scripts, and general code help.
+- Check every result against this guide. If it adds detail, outlines or off-palette colors, tone it down.
+
+## 9. Don't
 
 - Realistic textures, normal maps or PBR detail.
 - Thin props such as needles or string. Everything must be readable at the game camera's distance.
