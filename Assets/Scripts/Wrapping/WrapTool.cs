@@ -16,6 +16,9 @@ namespace ElfWorkshop
         // shortcut: hard cap keeps WebGL physics cheap; raise it after profiling a web build.
         [SerializeField] int maxSheets = 150;
 
+        static Mesh cubeMesh;
+        static Mesh CubeMesh => cubeMesh ? cubeMesh : cubeMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+
         public int SheetCount { get; private set; }
         float nextSprayTime;
 
@@ -55,6 +58,13 @@ namespace ElfWorkshop
             return sheet;
         }
 
+        // Remove every sheet, stuck or loose, for a fresh wrap.
+        public void Clear()
+        {
+            foreach (var s in FindObjectsByType<PaperSheet>()) Destroy(s.gameObject);
+            SheetCount = 0;
+        }
+
         PaperSheet BuildSheet(Vector3 pos, Quaternion rot, float size)
         {
             // Root stays unit scale so sheets glued onto sheets never shear.
@@ -67,11 +77,11 @@ namespace ElfWorkshop
             rb.mass = 0.02f;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
-            var visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(visual.GetComponent<Collider>()); // deferred to end of frame...
-            visual.layer = 2;                          // ...so keep it out of aim rays until then
+            // Mesh only, no collider: a primitive's own collider would linger a frame and catch aim rays.
+            var visual = new GameObject("Visual", typeof(MeshFilter), typeof(MeshRenderer));
             visual.transform.SetParent(root.transform, false);
             visual.transform.localScale = col.size;
+            visual.GetComponent<MeshFilter>().sharedMesh = CubeMesh;
             visual.GetComponent<MeshRenderer>().sharedMaterial = paperMaterial;
 
             return root.AddComponent<PaperSheet>();

@@ -1,0 +1,63 @@
+using System;
+
+namespace ElfWorkshop
+{
+    [Serializable]
+    public struct ScoreWeights
+    {
+        public float coverage;
+        public float integrity;
+        public float absurdity;
+
+        // Santa's mood swaps these (tidy = more coverage, weird = more absurdity).
+        public static ScoreWeights Default => new ScoreWeights { coverage = 0.4f, integrity = 0.4f, absurdity = 0.2f };
+    }
+
+    public struct GiftResult
+    {
+        public float coverage;     // 0..1 share of the toy hidden by paper
+        public float integrity;    // 0..1 share of paper and tape still attached after the test
+        public int pieceCount;     // paper + tape + ribbon pieces used
+        public float buildShortfall; // 0..1, 0 = every part correct (the default), 1 = nothing right; missing or wrong parts raise it
+    }
+
+    // Plain static class, no Unity types: the physics side measures a GiftResult, this turns it into points.
+    public static class ScoreCalculator
+    {
+        public const int MaxScore = 1000;
+        const float AbsurdityScale = 40f;   // pieces at which absurdity reaches about 63%
+        const float MaxBuildPenalty = 0.4f; // a toy with every part wrong keeps 60% of its score
+
+        // Diminishing returns: 40 pieces ~0.63, 100 ~0.92, so spamming pieces can't farm points.
+        public static float Absurdity01(int pieceCount) =>
+            1f - (float)Math.Exp(-Math.Max(0, pieceCount) / AbsurdityScale);
+
+        public static int Score(GiftResult r, ScoreWeights w)
+        {
+            float sum = w.coverage + w.integrity + w.absurdity;
+            if (sum <= 0f) throw new ArgumentException("Score weights must add up to more than zero.", nameof(w));
+
+            float weighted = w.coverage * Clamp01(r.coverage)
+                           + w.integrity * Clamp01(r.integrity)
+                           + w.absurdity * Absurdity01(r.pieceCount);
+            float buildFactor = 1f - MaxBuildPenalty * Clamp01(r.buildShortfall);
+            return (int)Math.Round(MaxScore * weighted / sum * buildFactor);
+        }
+
+        static float Clamp01(float v) => Math.Max(0f, Math.Min(1f, v));
+
+        // Call once from a test or a debug button: throws if the balance rules above ever break.
+        public static void SelfCheck()
+        {
+            var w = ScoreWeights.Default;
+            int clean = Score(new GiftResult { coverage = 1f, integrity = 1f, pieceCount = 0 }, w);
+            int spam = Score(new GiftResult { coverage = 0f, integrity = 0f, pieceCount = 10000 }, w);
+            if (clean != 800) throw new InvalidOperationException($"clean wrap should score 800, got {clean}");
+            int lopsided = Score(new GiftResult { coverage = 1f, integrity = 1f, pieceCount = 0, buildShortfall = 1f }, w);
+            if (spam >= clean) throw new InvalidOperationException("piece spam must not beat a clean wrap");
+            int half = Score(new GiftResult { coverage = 1f, integrity = 1f, pieceCount = 0, buildShortfall = 0.5f }, w);
+            if (!(clean > half && half > lopsided)) throw new InvalidOperationException("a complete build must beat a half-built one, which must beat a fully wrong one");
+            if (lopsided != 480) throw new InvalidOperationException($"a fully wrong build should keep 60% (480), got {lopsided}");
+        }
+    }
+}

@@ -119,6 +119,58 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &84905419
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 84905420}
+  - component: {fileID: 84905421}
+  m_Layer: 0
+  m_Name: GiftJudge
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &84905420
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 84905419}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1959647713}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &84905421
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 84905419}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 997bda207418a3846ba93d2395083747, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.GiftJudge
+  toy: {fileID: 1839718065}
+  wrapTool: {fileID: 1310980707}
+  shakeSeconds: 1.5
+  shakeAmplitude: 0.12
+  shakeFrequency: 9
+  shakeForce: 0.45
+  dropHeight: 0.4
+  dropForce: 0.55
 --- !u!1 &96811169
 GameObject:
   m_ObjectHideFlags: 0
@@ -4243,6 +4295,7 @@ GameObject:
   - component: {fileID: 1839718064}
   - component: {fileID: 1839718066}
   - component: {fileID: 1839718065}
+  - component: {fileID: 1839718067}
   m_Layer: 0
   m_Name: Toy_Teddy (placeholder)
   m_TagString: Untagged
@@ -4308,6 +4361,20 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!114 &1839718067
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1839718063}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a94befc633b4d634c9df23a5799cf11a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.Turntable
+  judge: {fileID: 84905421}
+  degreesPerSecond: 120
 --- !u!1 &1840211246
 GameObject:
   m_ObjectHideFlags: 0
@@ -4899,6 +4966,7 @@ Transform:
   - {fileID: 956375973}
   - {fileID: 1839718064}
   - {fileID: 1310980706}
+  - {fileID: 84905420}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1986976497

@@ -9,12 +9,19 @@ namespace ElfWorkshop
     [RequireComponent(typeof(BoxCollider))]
     public class PaperSheet : MonoBehaviour
     {
+        // Glue on bare toy is strongest; every layer of paper-on-paper holds a bit less.
+        // Tuned with GiftJudge's forces: paper on bare toy always holds; only tall piles (~8+ deep) rip
+        // off. Gentle falloff because a ripped sheet takes its whole stack with it.
+        const float MinGlue = 0.6f, MaxGlue = 1.2f, LayerFalloff = 0.95f;
+
         public bool Stuck { get; private set; }
-        public int Depth { get; private set; } // 0 = on the toy, 1 = on a sheet on the toy, ...
+        public bool Torn { get; private set; }  // ripped off by the shake test; never re-sticks
+        public int Depth { get; private set; }  // 0 = on the toy, 1 = on a sheet on the toy, ...
+        public float Glue { get; private set; } // the shake test rips the sheet off when its force beats this
 
         void OnCollisionEnter(Collision c)
         {
-            if (Stuck) return;
+            if (Stuck || Torn) return;
 
             var hitSheet = c.collider.GetComponent<PaperSheet>();
             bool ontoPaper = hitSheet != null && hitSheet.Stuck;
@@ -30,7 +37,22 @@ namespace ElfWorkshop
             transform.SetParent(c.collider.transform, true);
             gameObject.layer = 0; // now aimable, so players can paper over paper
             Depth = ontoPaper ? hitSheet.Depth + 1 : 0;
+            Glue = Random.Range(MinGlue, MaxGlue) * Mathf.Pow(LayerFalloff, Depth);
             Stuck = true;
+        }
+
+        // Rip off the toy. Sheets glued on top of this one stay parented and fly off with it.
+        public void Detach(Vector3 velocity)
+        {
+            if (!Stuck) return;
+            Stuck = false;
+            Torn = true;
+            transform.SetParent(null, true);
+            gameObject.layer = 2;
+            var rb = gameObject.AddComponent<Rigidbody>();
+            rb.mass = 0.02f * (1 + GetComponentsInChildren<PaperSheet>().Length);
+            rb.linearVelocity = velocity;
+            rb.angularVelocity = Random.insideUnitSphere * 10f;
         }
     }
 }
