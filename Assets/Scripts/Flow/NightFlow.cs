@@ -43,7 +43,17 @@ namespace ElfWorkshop
         [SerializeField] GameObject crosshairPrompt;     // UI_Crosshair/Prompt
         [SerializeField] TMP_Text crosshairLabel;        // UI_Crosshair/Prompt/Label
 
+        [Header("Online")]
+        [SerializeField] OnlineLobby online;              // host / join by code; null = local only
+        [SerializeField] float waitForOthersSeconds = 120f;
+
         const string BestKey = "ElfWorkshop.BestNight";
+        static readonly string[] ElfNames = { "Gold Elf", "Red Elf", "Cream Elf", "Blue Elf" };
+
+        bool Online => online && online.InSession;
+        bool typingCode, busy;
+        string code = "";
+        readonly List<int> myRounds = new List<int>();
 
         int players = 1;
         bool confirmPressed;
@@ -62,17 +72,47 @@ namespace ElfWorkshop
             var kb = Keyboard.current;
             if (kb == null) return;
             if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) Confirm();
-            if (kb.digit1Key.wasPressedThisFrame) SetPlayers(1);
-            if (kb.digit2Key.wasPressedThisFrame) SetPlayers(2);
-            if (kb.digit3Key.wasPressedThisFrame) SetPlayers(3);
-            if (kb.digit4Key.wasPressedThisFrame) SetPlayers(4);
+            if (typingCode)
+            {
+                if (kb.backspaceKey.wasPressedThisFrame && code.Length > 0) code = code.Substring(0, code.Length - 1);
+                if (kb.escapeKey.wasPressedThisFrame) { typingCode = false; code = ""; }
+            }
+            else if (!Online)
+            {
+                if (kb.digit1Key.wasPressedThisFrame) SetPlayers(1);
+                if (kb.digit2Key.wasPressedThisFrame) SetPlayers(2);
+                if (kb.digit3Key.wasPressedThisFrame) SetPlayers(3);
+                if (kb.digit4Key.wasPressedThisFrame) SetPlayers(4);
+            }
+            if (Online && online.Started) ShowScores(); // live totals from every device
+        }
+
+        void OnText(char c)
+        {
+            if (typingCode && char.IsLetterOrDigit(c) && code.Length < 8) code += char.ToUpperInvariant(c);
+        }
+
+        IEnumerator Await(System.Threading.Tasks.Task t)
+        {
+            busy = true;
+            while (!t.IsCompleted) yield return null;
+            busy = false;
         }
 
         bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
         static bool Clicked() => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
-        void OnEnable() => judge.Judged += OnJudged;
-        void OnDisable() => judge.Judged -= OnJudged;
+        void OnEnable()
+        {
+            judge.Judged += OnJudged;
+            if (Keyboard.current != null) Keyboard.current.onTextInput += OnText;
+        }
+
+        void OnDisable()
+        {
+            judge.Judged -= OnJudged;
+            if (Keyboard.current != null) Keyboard.current.onTextInput -= OnText;
+        }
 
         void OnJudged(GiftResult r, int score)
         {
@@ -105,21 +145,47 @@ namespace ElfWorkshop
             SetHud("", "", "", "", "", "");
             Sfx.Play("sfx_jingle");
             TakeConfirm();
+            typingCode = false; code = "";
             while (true)
             {
-                bannerText.text = "<size=160%><b>ELF WORKSHOP</b></size>\nBuild and wrap Santa's toys before the timer runs out!\n\n"
-                                + "<b>WASD</b> move   <b>Mouse</b> look   <b>Space</b> jump   <b>E</b> / right-click attach part\n"
-                                + "<b>Left click</b> spray paper   <b>Enter</b> hand it in   <b>Esc</b> free the mouse\n\n"
-                                + $"Elves: <b>{players}</b> (press 1-4, take turns)   <b>Click</b> to start";
-                if (TakeConfirm() || Clicked()) break;
+                var kb = Keyboard.current;
+                string error = online && online.Error.Length > 0 ? $"\n<size=70%>{online.Error}</size>" : "";
+                if (Online)
+                {
+                    if (online.Started) break; // the host started the night: everyone goes
+                    bannerText.text = $"<size=140%><b>ELF WORKSHOP</b></size>\nJoin code: <b>{online.Code}</b>\n"
+                                    + $"Elves here: <b>{online.PlayerCount}</b> / 4\n\n"
+                                    + (online.IsHost ? "<b>Click</b> to start when everyone's in" : "Waiting for the host to start...") + error;
+                    if (online.IsHost && !busy && (TakeConfirm() || Clicked())) StartCoroutine(Await(online.StartNight()));
+                }
+                else if (typingCode)
+                {
+                    bannerText.text = $"<size=140%><b>ELF WORKSHOP</b></size>\nType the join code:\n<size=150%><b>{code}_</b></size>\n\n"
+                                    + "<b>Enter</b> join   ·   <b>Esc</b> cancel" + (busy ? "\nJoining..." : "") + error;
+                    if (!busy && TakeConfirm() && code.Length >= 4) StartCoroutine(Await(online.Join(code)));
+                }
+                else
+                {
+                    bannerText.text = "<size=160%><b>ELF WORKSHOP</b></size>\nBuild and wrap Santa's toys before the timer runs out!\n\n"
+                                    + "<b>WASD</b> move   <b>Mouse</b> look   <b>Space</b> jump   <b>E</b> / right-click attach part\n"
+                                    + "<b>Left click</b> spray paper   <b>Enter</b> hand it in   <b>Esc</b> free the mouse\n\n"
+                                    + $"Here: <b>{players}</b> elf/elves (1-4, take turns)   <b>Click</b> to start\n"
+                                    + (online ? "Online: <b>H</b> host a game   ·   <b>J</b> join with a code" : "") + (busy ? "\nConnecting..." : "") + error;
+                    if (!busy && online && kb != null && kb.hKey.wasPressedThisFrame) StartCoroutine(Await(online.Host()));
+                    else if (!busy && online && kb != null && kb.jKey.wasPressedThisFrame) { typingCode = true; code = ""; }
+                    else if (!busy && (TakeConfirm() || Clicked())) break;
+                }
                 yield return null;
             }
+            typingCode = false;
             yield return null;
         }
 
         IEnumerator Night()
         {
             goldenHat = coalElf = -1;
+            myRounds.Clear();
+            if (Online) { players = 1; Random.InitState(online.Seed); } // same toy order on every device
             PickNightToys();
             rounds.StartNight(players);
             bool nightOver = false;
@@ -138,6 +204,7 @@ namespace ElfWorkshop
                     roundScores[p] = lastScore;
                 }
                 rounds.EndRound(); // adds to totals; starts the next round or ends the night
+                if (Online) { myRounds.Add(roundScores[0]); StartCoroutine(Await(online.PostScores(myRounds, nightOver))); }
                 ShowScores();
                 if (players > 1 && !nightOver)
                 {
@@ -210,19 +277,38 @@ namespace ElfWorkshop
             UseOverview(true);
             roundText.text = timerText.text = hintText.text = "";
             var totals = rounds.Totals;
-            int best = 0; foreach (var t in totals) best = Mathf.Max(best, t);
-            int oldBest = PlayerPrefs.GetInt(BestKey, 0);
-            bool newBest = best > oldBest;
-            if (newBest) { PlayerPrefs.SetInt(BestKey, best); PlayerPrefs.Save(); }
-            string bestLine = newBest ? $"Best night: {best}   ·   <color=#{Hex(Palette.Accent)}>NEW BEST!</color>" : $"Best night: {oldBest}";
+            int elves = players;
 
-            bannerText.text = players == 1
-                ? $"Night over: <b>{best}</b> points\n<size=70%>{bestLine}</size>\n\n<size=70%>Click to play again</size>"
-                : $"P{goldenHat + 1} wins the <color=#{Hex(Palette.Accent)}>Golden Hat</color>!\n"
-                + $"P{coalElf + 1} gets a lump of coal.\n<size=70%>{bestLine}</size>\n\n<size=70%>Click to play again</size>";
+            if (Online)
+            {
+                // Everyone plays at their own pace; wait (capped) until every device has posted its last round.
+                for (float waited = 0f; waited < waitForOthersSeconds && !AllOnlineDone(); waited += Time.deltaTime)
+                {
+                    int done = 0; foreach (var s in online.Standings) if (s.done) done++;
+                    bannerText.text = $"Done! Waiting for the other elves...\n<size=70%>{done} / {online.Standings.Count} finished</size>";
+                    yield return null;
+                }
+                elves = online.Standings.Count;
+                totals = new int[elves];
+                for (int i = 0; i < elves; i++) totals[i] = OnlineLobby.Total(online.Standings[i]);
+                goldenHat = coalElf = 0; // same rule as RoundManager: ties go to the lowest index
+                for (int i = 1; i < elves; i++) { if (totals[i] > totals[goldenHat]) goldenHat = i; if (totals[i] < totals[coalElf]) coalElf = i; }
+            }
+
+            int mine = Online ? totals[Mathf.Max(0, online.LocalIndex)] : Max(totals);
+            int oldBest = PlayerPrefs.GetInt(BestKey, 0);
+            bool newBest = mine > oldBest;
+            if (newBest) { PlayerPrefs.SetInt(BestKey, mine); PlayerPrefs.Save(); }
+            string bestLine = newBest ? $"Best night: {mine}   ·   <color=#{Hex(Palette.Accent)}>NEW BEST!</color>" : $"Best night: {oldBest}";
+
+            bannerText.text = elves == 1
+                ? $"Night over: <b>{mine}</b> points\n<size=70%>{bestLine}</size>\n\n<size=70%>Click to play again</size>"
+                : $"{Elf(goldenHat)} wins the <color=#{Hex(Palette.Accent)}>Golden Hat</color>!\n"
+                + $"{Elf(coalElf)} gets a lump of <b>coal</b>.\n<size=70%>{bestLine}</size>\n\n<size=70%>Click to play again</size>";
             yield return new WaitForSeconds(0.5f);
             TakeConfirm();
             while (!(TakeConfirm() || Clicked())) yield return null;
+            if (Online) StartCoroutine(Await(online.Leave()));
             yield return null;
         }
 
@@ -292,7 +378,15 @@ namespace ElfWorkshop
         {
             var totals = rounds.Totals;
             var sb = new StringBuilder();
-            for (int p = 0; p < totals.Length; p++) sb.Append($"{Elf(p)}  {totals[p]}\n");
+            if (Online)
+            {
+                for (int i = 0; i < online.Standings.Count; i++)
+                {
+                    var s = online.Standings[i];
+                    sb.Append($"{Elf(i)}  {OnlineLobby.Total(s)}  <size=70%>r{s.rounds.Length}{(s.done ? " done" : "")}{(i == online.LocalIndex ? "  (you)" : "")}</size>\n");
+                }
+            }
+            else for (int p = 0; p < totals.Length; p++) sb.Append($"{Elf(p)}  {totals[p]}\n");
             scoresText.text = sb.ToString();
         }
 
@@ -333,7 +427,10 @@ namespace ElfWorkshop
             bannerText.text = t[3]; scoreText.text = t[4]; detailText.text = t[5]; hintText.text = "";
         }
 
-        static string Elf(int p) => p < 0 ? "Nobody" : $"<color=#{Hex(Palette.Players[p])}>P{p + 1}</color>";
+        // Cream Elf's colour would vanish on the cream banner tag, so it uses the leather brown.
+        static string Elf(int p) => p < 0 ? "Nobody" : $"<color=#{Hex(p == 2 ? Palette.ElfLeather : Palette.Players[p])}>{ElfNames[p]}</color>";
+        static int Max(int[] a) { int m = 0; foreach (var v in a) m = Mathf.Max(m, v); return m; }
+        bool AllOnlineDone() { foreach (var s in online.Standings) if (!s.done) return false; return online.Standings.Count > 0; }
         static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
         static string Nice(string prefabName) => Regex.Replace(prefabName.Replace("Toy_", ""), "(?<=[a-z])(?=[A-Z])", " ").ToLower();
     }
