@@ -215,10 +215,10 @@ namespace ElfWorkshop
                 }
                 else
                 {
-                    bannerText.text = "<size=160%><b>ELF WORKSHOP</b></size>\nBuild and wrap Santa's toys before the timer runs out!\n\n"
-                                    + "<b>WASD</b> move   <b>Mouse</b> look   <b>Space</b> jump   <b>E</b> / right-click attach part\n"
-                                    + "<b>Left click</b> paper   <b>Right click</b> / <b>T</b> tape   <b>Enter</b> hand it in   <b>Esc</b> free the mouse\n\n"
-                                    + $"Here: <b>{players}</b> elf/elves (1-4, take turns)   <b>Click</b> to start\n"
+                    bannerText.text = "<size=160%><b>ELF WORKSHOP</b></size>\nFind the parts, build the toy, wrap it, send it to Santa!\n\n"
+                                    + "<size=80%><b>WASD</b> move  <b>Shift</b> run  <b>Mouse</b> look  <b>E</b> pick up / place\n"
+                                    + "<b>Click</b> fold paper  <b>T</b> tape  <b>Esc</b> free the mouse</size>\n\n"
+                                    + $"Elves here: <b>{players}</b> (keys 1-4, take turns)   <b>Click</b> to start\n"
                                     + (online ? "Online: <b>H</b> host a game   ·   <b>J</b> join with a code" : "") + (busy ? "\nConnecting..." : "") + error;
                     if (!busy && online && kb != null && kb.hKey.wasPressedThisFrame) StartCoroutine(Await(online.Host()));
                     else if (!busy && online && kb != null && kb.jKey.wasPressedThisFrame) { typingCode = true; code = ""; }
@@ -290,7 +290,7 @@ namespace ElfWorkshop
                 tv.ShowOrder(prefab.name, -1, round, rounds.RoundsPerNight);
                 if (finalRoundDouble && round == rounds.RoundsPerNight) tv.Flash("FINAL ROUND: double points!");
             }
-            bannerText.text = tv ? $"New order: <b>{Nice(prefab.name)}</b>!" : $"Santa wants a <b>{Nice(prefab.name)}</b>!";
+            bannerText.text = scavenging ? "<b>Find the parts!</b>" : $"New order: <b>{Nice(prefab.name)}</b>!"; // the TV shows the wanted toy
             yield return new WaitForSeconds(1.5f);
             bannerText.text = "";
 
