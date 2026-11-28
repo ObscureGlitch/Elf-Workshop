@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -22,7 +23,9 @@ namespace ElfWorkshop
         // 0 = perfect build, 1 = nothing right. A wrong click costs half a part.
         public float Shortfall => parts.Count == 0 ? 0f : Mathf.Clamp01((parts.Count - placed + 0.5f * Mistakes) / parts.Count);
 
-        public void Disassemble(Vector3 rowStart, Vector3 rowStep, float benchTop)
+        public int Delivered { get; private set; } // parts the incoming belt has dropped so far
+
+        void Collect()
         {
             foreach (Transform child in transform)
             {
@@ -31,10 +34,44 @@ namespace ElfWorkshop
             }
             parts.Sort((a, b) => a.localPos.y.CompareTo(b.localPos.y)); // build from the bottom up
             foreach (var d in decorations) d.SetActive(false);           // eyes etc. appear when the toy is whole
+        }
 
-            // Lay the parts out in a shuffled row, each resting on the bench.
+        List<Part> Shuffled()
+        {
             var order = new List<Part>(parts);
             for (int i = order.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (order[i], order[j]) = (order[j], order[i]); }
+            return order;
+        }
+
+        // Conveyor version: parts drop one by one onto the incoming belt, which carries them to the bench.
+        // Waits while the belt is stopped (a belt jam), so a jam really holds up the build.
+        public IEnumerator DeliverOnBelt(Vector3 drop, float interval, System.Func<bool> beltRunning)
+        {
+            Collect();
+            foreach (var p in Shuffled())
+            {
+                while (!beltRunning()) yield return null;
+                var t = p.t;
+                if (!t) yield break;
+                t.SetParent(null, true);
+                t.SetPositionAndRotation(drop, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+                var rb = t.gameObject.AddComponent<Rigidbody>();
+                rb.mass = 0.3f;
+                rb.interpolation = RigidbodyInterpolation.Interpolate;
+                rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                rb.maxDepenetrationVelocity = 1f;
+                Delivered++;
+                Sfx.Play("sfx_bonk", drop, 0.5f);
+                yield return new WaitForSeconds(interval);
+            }
+        }
+
+        // Bench version (no belt): lay the parts out in a shuffled row, each resting on the bench.
+        public void Disassemble(Vector3 rowStart, Vector3 rowStep, float benchTop)
+        {
+            Collect();
+            var order = Shuffled();
+            Delivered = order.Count;
             for (int i = 0; i < order.Count; i++)
             {
                 var t = order[i].t;
@@ -57,6 +94,8 @@ namespace ElfWorkshop
         {
             if (Complete || !IsLoosePart(t)) return false;
             if (parts[placed].t != t) { Mistakes++; return false; }
+            var rb = t.GetComponent<Rigidbody>();
+            if (rb) DestroyImmediate(rb); // it rode the belt; now it joins the toy's kinematic body
             t.SetParent(transform, true);
             Juice.GlideTo(t, parts[placed].localPos, parts[placed].localRot); // eases in with a small bump, no teleport
             placed++;

@@ -46,6 +46,16 @@ namespace ElfWorkshop
         [SerializeField] StarsView starsView;            // Game art's 0-3 star row on the finale
         [SerializeField] ViewModelTools tools;           // Game art's first-person hands / sprayer / tape
 
+        [Header("Workshop")]
+        [SerializeField] ConveyorBelt inBelt;            // brings the toy's parts to the bench (null = parts laid on the bench)
+        [SerializeField] Transform partsDrop;            // where parts drop onto the incoming belt
+        [SerializeField] ConveyorBelt outBelt;           // takes the finished gift away to Santa
+        [SerializeField] float handInTravel = 1.8f;      // metres the gift rides the outgoing belt before Santa tests it
+        [SerializeField] float outBeltTop = 0.75f;       // height of the outgoing belt surface
+        [SerializeField] EventDirector events;           // belt jams / pile-ups from round 2
+        [SerializeField] bool finalRoundDouble = true;   // round 5 counts double
+        [SerializeField] TvScreen tv;                    // Game art's order TV: shows the wanted toy and the scores
+
         [Header("Finale")]
         [SerializeField] ElfLook[] elfPrefabs;           // Elf_P1..P4
         [SerializeField] Transform podium;               // where the elves line up for the finale (faces the overview camera)
@@ -64,9 +74,11 @@ namespace ElfWorkshop
         readonly List<int> myRounds = new List<int>();
 
         int players = 1;
+        int nightSeed;                                   // emergencies come from this, same on every device online
         bool confirmPressed;
         ToyAssembly currentToy;
         int lastScore;
+        string scoreNotes = "";
         int[] roundScores = new int[0];
         int goldenHat = -1, coalElf = -1;
         readonly List<Wrappable> nightToys = new List<Wrappable>();
@@ -126,7 +138,7 @@ namespace ElfWorkshop
         {
             lastScore = score;
             scoreText.text = score.ToString();
-            detailText.text = $"<size=120%><b>{Title(r)}</b></size>\n{Breakdown(r)}";
+            detailText.text = $"<size=120%><b>{Title(r)}</b></size>\n{Breakdown(r)}{scoreNotes}";
         }
 
         void Start()
@@ -153,6 +165,7 @@ namespace ElfWorkshop
             SetHud("", "", "", "", "", "");
             if (starsView) starsView.Hide();
             ClearPodium();
+            if (tv) tv.Clear();
             Sfx.Play("sfx_jingle");
             TakeConfirm();
             typingCode = false; code = "";
@@ -195,6 +208,7 @@ namespace ElfWorkshop
         {
             goldenHat = coalElf = -1;
             myRounds.Clear();
+            nightSeed = Online ? online.Seed : Random.Range(1, int.MaxValue);
             if (Online) { players = 1; Random.InitState(online.Seed); } // same toy order on every device
             PickNightToys();
             rounds.StartNight(players);
@@ -234,7 +248,12 @@ namespace ElfWorkshop
             SpawnToy(prefab);
             roundText.text = $"Round {round} / {rounds.RoundsPerNight}" + (players > 1 ? $"   ·   {Elf(player)}'s turn" : "");
             Sfx.Play("sfx_jingle");
-            bannerText.text = $"Santa wants a <b>{Nice(prefab.name)}</b>!";
+            if (tv)
+            {
+                tv.ShowOrder(prefab.name, -1, round, rounds.RoundsPerNight);
+                if (finalRoundDouble && round == rounds.RoundsPerNight) tv.Flash("FINAL ROUND: double points!");
+            }
+            bannerText.text = tv ? $"New order: <b>{Nice(prefab.name)}</b>!" : $"Santa wants a <b>{Nice(prefab.name)}</b>!";
             yield return new WaitForSeconds(1.5f);
             bannerText.text = "";
 
@@ -255,25 +274,40 @@ namespace ElfWorkshop
             }
             ShowPrompt(null);
 
-            // Wrap: hold left click to spray paper at the crosshair. Enter hands it in.
+            // Wrap: hold left click to spray paper at the crosshair. Look at the gift + E (or Enter) hands it in.
             wrapTool.Clear();
             wrapTool.enabled = true;
             if (tools) tools.Show(ViewModelTools.Tool.Spray);
+            if (events) events.BeginRound(round, nightSeed);
             TakeConfirm();
             for (float left = wrapSeconds; left > 0f; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
-                hintText.text = CaptureHint + "WRAP   ·   hold <b>left click</b> paper   ·   <b>right click</b> / <b>T</b> tape   ·   walk around it   ·   <b>Enter</b> hand it in";
-                if (TakeConfirm()) break;
+                if (events) events.Tick(elf.AimRay);
+                bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the gun
+                elf.CanMove = !panel;
+                wrapTool.enabled = !panel;
+                bool blocked = events && events.Blocking;
+                hintText.text = CaptureHint + (blocked
+                    ? $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "")
+                    : "WRAP   ·   hold <b>left click</b> paper   ·   <b>right click</b> / <b>T</b> tape   ·   look at the gift + <b>E</b> to hand it in");
+                bool handIn = TakeConfirm() || (InteractPressed() && LookingAtGift());
+                if (handIn && blocked) StartCoroutine(Flash("Fix the emergency first!"));
+                else if (handIn) break;
                 yield return null;
             }
             wrapTool.enabled = false;
+            bool unfixed = events && events.Blocking;
+            if (events) events.EndRound();
             timerText.text = hintText.text = "";
 
-            // Santa's test.
+            // Off it goes on the outgoing belt, then Santa's test.
+            yield return RideOutBelt();
+            bool doubled = finalRoundDouble && round == rounds.RoundsPerNight;
+            scoreNotes = (unfixed ? $"   ·   Emergency not fixed ×{EventDirector.UnfixedMultiplier:0.00}" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
             bannerText.text = "Santa shakes it...";
             lastScore = 0;
-            judge.Judge(currentToy.Shortfall);
+            judge.Judge(currentToy.Shortfall, (unfixed ? EventDirector.UnfixedMultiplier : 1f) * (doubled ? 2f : 1f));
             yield return null;
             while (judge.Judging) yield return null;
             bannerText.text = "";
@@ -315,7 +349,7 @@ namespace ElfWorkshop
 
             // Team stars: everyone's points together against a quota for this many elves (solo: just yours).
             int team = 0; foreach (var v in totals) team += v;
-            int quota = Progression.Quota(elves, rounds.RoundsPerNight);
+            int quota = Progression.Quota(elves, rounds.RoundsPerNight, finalRoundDouble);
             int stars = Progression.Stars(team, quota);
             int bestStars = Progression.BestStars(PlayerPrefs.GetInt(BestStarsKey, 0), stars);
             PlayerPrefs.SetInt(BestStarsKey, bestStars); PlayerPrefs.Save();
@@ -359,8 +393,39 @@ namespace ElfWorkshop
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.Interpolate; // the shaken toy was the main jitter source
             currentToy =toy.gameObject.AddComponent<ToyAssembly>();
-            currentToy.Disassemble(partsRow.position, partsRow.right * 0.4f, partsRow.position.y);
+            if (inBelt && partsDrop) StartCoroutine(currentToy.DeliverOnBelt(partsDrop.position, 1.0f, () => inBelt.Running));
+            else currentToy.Disassemble(partsRow.position, partsRow.right * 0.4f, partsRow.position.y);
             judge.SetToy(toy);
+        }
+
+        bool LookingAtGift() =>
+            Physics.Raycast(elf.AimRay, out var hit, reach) && hit.collider.transform.IsChildOf(currentToy.transform);
+
+        // The finished gift slides onto the outgoing belt and rides toward Santa; the shake happens there.
+        IEnumerator RideOutBelt()
+        {
+            if (!outBelt) yield break;
+            var body = currentToy.GetComponent<Rigidbody>();
+            // Hop from the bench onto the near end of the outgoing belt (top ~0.15 m above the bench)...
+            var belt = outBelt.transform;
+            Vector3 beltStart = belt.position - belt.forward * 1.7f + Vector3.up * (outBeltTop - toySpot.position.y);
+            Vector3 from = body.position, onBelt = new Vector3(beltStart.x, from.y + beltStart.y, beltStart.z);
+            for (float t = 0f; t < 1f; t += Time.fixedDeltaTime / 0.5f)
+            {
+                float k = t * t * (3f - 2f * t);
+                body.MovePosition(Vector3.Lerp(from, onBelt, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.25f);
+                yield return new WaitForFixedUpdate();
+            }
+            // ...then ride it away toward the chute.
+            Vector3 to = onBelt + belt.forward * handInTravel;
+            for (float t = 0f; t < 1f; t += Time.fixedDeltaTime / 1.6f)
+            {
+                body.MovePosition(Vector3.Lerp(onBelt, to, t));
+                yield return new WaitForFixedUpdate();
+            }
+            body.MovePosition(to);
+            yield return new WaitForFixedUpdate();
+            judge.transform.position = to; // confetti bursts where the gift is
         }
 
         Transform LookedAtPart()
@@ -440,6 +505,12 @@ namespace ElfWorkshop
             }
             else for (int p = 0; p < totals.Length; p++) sb.Append($"{Elf(p)}  {totals[p]}\n");
             scoresText.text = sb.ToString();
+            if (tv)
+                for (int i = 0; i < 4; i++)
+                {
+                    if (Online) { bool here = i < online.Standings.Count; tv.SetPlayer(i, here, here ? OnlineLobby.Total(online.Standings[i]) : 0, here && online.Standings[i].done); }
+                    else tv.SetPlayer(i, i < totals.Length, i < totals.Length ? totals[i] : 0, false);
+                }
         }
 
         string Standings(int round)

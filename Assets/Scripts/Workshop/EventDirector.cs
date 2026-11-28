@@ -1,0 +1,159 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ElfWorkshop
+{
+    // Among Us-style emergencies (vault/Design/Emergencies.md): one per round from round 2, picked from the
+    // night's shared seed so every device gets the same one. Each elf fixes their own; nothing is synced.
+    //   Belt Jam: the outgoing belt stops, so the gift can't be handed in, until you fix it at the station
+    //             (E opens Game art's gears or rewire mini-game; holding E 3 s is the fallback).
+    //   Pile-Up:  six spare gifts tumble onto the hand-in; hold E on each to bin it.
+    // The wrap timer is the hard stop: an unfixed emergency at hand-in costs x0.85, so nobody gets trapped.
+    public class EventDirector : MonoBehaviour
+    {
+        public enum Kind { None, BeltJam, PileUp }
+
+        [SerializeField] ConveyorBelt outBelt;
+        [SerializeField] Transform fixStation;         // walk here and press E to fix a belt jam
+        [SerializeField] Transform pileDrop;           // spare gifts tumble out here, onto the hand-in
+        [SerializeField] SirenLight siren;
+        [SerializeField] GameObject[] spareGifts;      // Gift_Spare_* prefabs
+        [SerializeField] GearsPanel gears;
+        [SerializeField] RewirePanel rewire;
+        [SerializeField] float jamHoldSeconds = 3f;    // fallback if no mini-game panel is wired
+        [SerializeField] float boxHoldSeconds = 0.4f;
+        [SerializeField] int pileBoxes = 6;
+        [SerializeField] float reach = 3f;
+        public const float UnfixedMultiplier = 0.85f;
+
+        public Kind Active { get; private set; }
+        public bool Blocking => Active != Kind.None;
+        public bool PanelOpen { get; private set; }      // a mini-game has the mouse
+        public float FixProgress { get; private set; }   // 0..1 while holding E on the thing being fixed
+        public string Prompt { get; private set; } = "";  // what the HUD should tell the player
+
+        readonly List<GameObject> boxes = new List<GameObject>();
+        Coroutine schedule;
+        bool useGears;
+
+        void Awake()
+        {
+            if (gears) gears.Solved += Solved;
+            if (rewire) rewire.Solved += Solved;
+        }
+
+        // Called at the start of each wrap phase.
+        public void BeginRound(int round, int seed)
+        {
+            EndRound();
+            if (round < 2) return;
+            var kind = (((seed & 1) + round) & 1) == 0 ? Kind.BeltJam : Kind.PileUp;
+            float start = 8 + new System.Random(seed * 31 + round).Next(0, 7);
+            useGears = ((seed >> 1) + round) % 2 == 0;
+            schedule = StartCoroutine(Trigger(kind, start));
+        }
+
+        // Called when the wrap phase ends (handed in or timed out): clear everything up.
+        public void EndRound()
+        {
+            if (schedule != null) StopCoroutine(schedule);
+            schedule = null;
+            ClosePanels();
+            foreach (var b in boxes) if (b) Destroy(b);
+            boxes.Clear();
+            if (outBelt) outBelt.Running = true;
+            SetActive(Kind.None);
+        }
+
+        IEnumerator Trigger(Kind kind, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            SetActive(kind);
+            if (kind == Kind.BeltJam) { if (outBelt) outBelt.Running = false; }
+            else SpawnPile();
+        }
+
+        void SetActive(Kind k)
+        {
+            Active = k;
+            FixProgress = 0f;
+            if (siren) siren.SetOn(k != Kind.None);
+            Prompt = k switch
+            {
+                Kind.BeltJam => "BELT JAM!  Go to the fix station and press <b>E</b>",
+                Kind.PileUp => "GIFT PILE-UP!  Look at each box and hold <b>E</b> to bin it",
+                _ => "",
+            };
+        }
+
+        void Solved()
+        {
+            if (Active != Kind.BeltJam) return;
+            PanelOpen = false;
+            Sfx.Play("sfx_pop");
+            if (outBelt) outBelt.Running = true;
+            SetActive(Kind.None);
+        }
+
+        void ClosePanels()
+        {
+            if (gears && gears.gameObject.activeSelf) gears.Close();
+            if (rewire && rewire.IsOpen) rewire.Close();
+            PanelOpen = false;
+        }
+
+        void SpawnPile()
+        {
+            for (int i = 0; i < pileBoxes; i++)
+            {
+                var pos = pileDrop.position + Random.insideUnitSphere * 0.25f + Vector3.up * (0.3f + i * 0.15f);
+                GameObject box;
+                if (spareGifts != null && spareGifts.Length > 0) box = Instantiate(spareGifts[i % spareGifts.Length], pos, Random.rotation);
+                else { box = GameObject.CreatePrimitive(PrimitiveType.Cube); box.transform.SetPositionAndRotation(pos, Random.rotation); box.transform.localScale = Vector3.one * 0.22f; }
+                var rb = box.AddComponent<Rigidbody>();
+                rb.mass = 0.5f;
+                rb.interpolation = RigidbodyInterpolation.Interpolate;
+                rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                boxes.Add(box);
+            }
+        }
+
+        // NightFlow calls this every frame of the wrap phase with the elf's aim ray.
+        public void Tick(Ray aim)
+        {
+            if (Active == Kind.None || PanelOpen) return;
+
+            var kb = Keyboard.current;
+            bool holding = kb != null && kb.eKey.isPressed;
+            Physics.Raycast(aim, out var hit, reach);
+            if (Active == Kind.BeltJam)
+            {
+                bool atStation = hit.collider && fixStation && hit.collider.transform.IsChildOf(fixStation);
+                var panel = useGears ? (MonoBehaviour)gears : rewire;
+                if (atStation && panel && kb != null && kb.eKey.wasPressedThisFrame)
+                {
+                    PanelOpen = true;
+                    if (useGears) gears.Open(); else rewire.Open();
+                    return;
+                }
+                if (panel) return; // the mini-game is the fix; no hold fallback needed
+                FixProgress = atStation && holding ? FixProgress + Time.deltaTime / jamHoldSeconds : (atStation ? FixProgress : 0f);
+                if (FixProgress >= 1f) Solved();
+            }
+            else
+            {
+                var box = hit.collider ? hit.collider.attachedRigidbody ? hit.collider.attachedRigidbody.gameObject : hit.collider.gameObject : null;
+                bool onBox = box && boxes.Contains(box);
+                FixProgress = onBox && holding ? FixProgress + Time.deltaTime / boxHoldSeconds : 0f;
+                if (FixProgress >= 1f)
+                {
+                    Sfx.Play("sfx_pop", box.transform.position);
+                    boxes.Remove(box); Destroy(box); FixProgress = 0f;
+                    if (boxes.Count == 0) SetActive(Kind.None);
+                }
+            }
+        }
+    }
+}

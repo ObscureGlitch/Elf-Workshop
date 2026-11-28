@@ -32,7 +32,7 @@ namespace ElfWorkshop
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
+            if (CanMove && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) // not while a mini-game has the mouse
                 SetPointerLocked(true);
             if (kb != null && kb.escapeKey.wasPressedThisFrame) SetPointerLocked(false);
 

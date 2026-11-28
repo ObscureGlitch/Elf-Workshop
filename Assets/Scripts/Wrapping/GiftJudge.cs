@@ -25,12 +25,13 @@ namespace ElfWorkshop
         public void SetToy(Wrappable newToy) => toy = newToy;
 
         // NightFlow calls this when a turn ends.
-        public void Judge(float buildShortfall = 0f)
+        // multiplier: game-flow modifiers applied after ScoreCalculator (unfixed emergency, final round).
+        public void Judge(float buildShortfall = 0f, float multiplier = 1f)
         {
-            if (!Judging && toy) StartCoroutine(Run(buildShortfall));
+            if (!Judging && toy) StartCoroutine(Run(buildShortfall, multiplier));
         }
 
-        IEnumerator Run(float buildShortfall)
+        IEnumerator Run(float buildShortfall, float multiplier)
         {
             Judging = true;
             bool toolWasOn = wrapTool.enabled;
@@ -74,7 +75,7 @@ namespace ElfWorkshop
                 buildShortfall = buildShortfall,
             };
             LastResult = result;
-            LastScore = ScoreCalculator.Score(result, ScoreWeights.Default);
+            LastScore = Mathf.RoundToInt(ScoreCalculator.Score(result, ScoreWeights.Default) * multiplier);
             Debug.Log($"Santa's verdict: {LastScore} / {ScoreCalculator.MaxScore}  (coverage {result.coverage:P0}, integrity {result.integrity:P0}, {result.pieceCount} pieces)");
             Judged?.Invoke(result, LastScore);
 
