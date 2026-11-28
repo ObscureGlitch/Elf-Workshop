@@ -38,7 +38,7 @@ namespace ElfWorkshop
         void LateUpdate()
         {
             if (text.text != shown) Changed(text.text);
-            if (!panel.gameObject.activeSelf) return;
+            if (!panel.gameObject.activeSelf || popT >= 1f) return;   // settled: nothing to animate or re-size until the text changes
 
             popT = Mathf.Min(1f, popT + Time.deltaTime / popSeconds);
             float s = BackOut(popT);

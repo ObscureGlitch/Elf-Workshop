@@ -51,12 +51,15 @@ namespace ElfWorkshop
             t.transform.localPosition = Vector3.up * 1.7f;
         }
 
+        int lastFlags = -1; // rebuild the name tag only when fixing/carrying changes
+
         public void SetPose(Vector3 pos, float yaw, byte flags, byte emote)
         {
-            if (tag) tag.text = label + ((flags & Fixing) != 0 ? "\n<size=36>fixing!</size>" : "");
+            if (tag && flags != lastFlags) tag.text = label + ((flags & Fixing) != 0 ? "\n<size=36>fixing!</size>" : "");
             if (gestures) gestures.Carrying = (flags & Carrying) != 0;
             if (emote != lastEmote && emote != 0 && gestures) gestures.Play(emote); // a new gesture started over there
             lastEmote = emote;
+            lastFlags = flags;
             targetPos = pos;
             targetYaw = yaw;
             LastHeard = Time.unscaledTime;

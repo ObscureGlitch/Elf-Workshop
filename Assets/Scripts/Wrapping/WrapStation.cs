@@ -25,6 +25,7 @@ namespace ElfWorkshop
         public bool ShowWeakSpots { get; set; }       // Stress Scanner: weak folded flaps glow red
         const float WeakGlue = 0.8f;                   // untaped flaps (0.35-0.75) are weak; one strip of tape fixes it
         MaterialPropertyBlock tint;
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         readonly List<PaperFlap> flaps = new List<PaperFlap>();
         readonly List<TapeStrip> strips = new List<TapeStrip>();
@@ -133,13 +134,14 @@ namespace ElfWorkshop
             var dir = span.sqrMagnitude > 1e-6f ? span.normalized : Vector3.zero;
             pts.Clear(); nrm.Clear();
             int steps = Mathf.Max(1, Mathf.CeilToInt(len / TapeStep));
+            var cols = toy.GetComponentsInChildren<Collider>(); // once per stretch, not per step
             for (int i = 0; i <= steps; i++)
             {
                 var p = startPoint + dir * (len * i / steps);
                 var n = startNormal;
                 var ray = new Ray(p + n * 0.15f, -n);
                 float best = 0.4f; Vector3 q = p; Vector3 qn = n;
-                foreach (var c in toy.GetComponentsInChildren<Collider>())
+                foreach (var c in cols)
                     if (c.Raycast(ray, out var hit, best)) { best = hit.distance; q = hit.point; qn = hit.normal; }
                 pts.Add(q + qn * 0.004f); nrm.Add(qn);
             }
@@ -171,7 +173,7 @@ namespace ElfWorkshop
                 var r = f.GetComponent<Renderer>();
                 bool weak = f.Folded && f.Glue < WeakGlue;
                 r.GetPropertyBlock(tint);
-                tint.SetColor("_BaseColor", weak ? new Color(1f, 0.55f, 0.55f) : Color.white);
+                tint.SetColor(BaseColorId, weak ? new Color(1f, 0.55f, 0.55f) : Color.white);
                 r.SetPropertyBlock(tint);
             }
         }

@@ -133,7 +133,7 @@ namespace ElfWorkshop
                 if (kb.digit3Key.wasPressedThisFrame) SetPlayers(3);
                 if (kb.digit4Key.wasPressedThisFrame) SetPlayers(4);
             }
-            if (Online && online.Started) ShowScores(); // live totals from every device
+            if (Online && online.Started && Time.frameCount % 30 == 0) ShowScores(); // live totals from every device, twice a second
         }
 
         void OnText(char c)
@@ -311,7 +311,7 @@ namespace ElfWorkshop
             if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
             for (; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
             {
-                timerText.text = Mathf.CeilToInt(left).ToString();
+                SetTimer(left);
                 if (scavenging)
                 {
                     bool was = events && events.Blocking;
@@ -319,7 +319,8 @@ namespace ElfWorkshop
                     CountFix(was);
                     elf.CanMove = !(events && events.PanelOpen);
                     ScavengeTick();
-                    if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + HotGlue();
+                    string glue = HotGlue(); // reads the G key: always runs, whatever the hint shows
+                    if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{PropsHex}><b>{events.Prompt}</b></color>" + glue;
                     yield return null; continue;
                 }
                 var held = carrier && carrier.Held ? carrier.Held.transform : null;
@@ -362,7 +363,7 @@ namespace ElfWorkshop
             TakeConfirm();
             for (; left > 0f; left -= Time.deltaTime)
             {
-                timerText.text = Mathf.CeilToInt(left).ToString();
+                SetTimer(left);
                 bool was = events && events.Blocking;
                 if (events) events.Tick(elf.AimRay);
                 string glue = HotGlue();
@@ -374,7 +375,7 @@ namespace ElfWorkshop
                 ShowPrompt(prompt);
                 bool blocked = events && events.Blocking;
                 hintText.text = CaptureHint + (blocked
-                    ? $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "") + glue
+                    ? $"<color=#{PropsHex}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "") + glue
                     : (wrapStation.TapeEquipped
                         ? $"TAPE   ·   hold <b>click</b> and drag across the gift   ·   <b>T</b> / right click: back to folding   ·   tape left: {wrapStation.TapeLeft}"
                         : $"WRAP   ·   <b>click</b> a flap to fold it ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> / right click: tape   ·   done? look at the gift + <b>E</b> to pick it up"));
@@ -385,7 +386,7 @@ namespace ElfWorkshop
                     CarryGift();
                     ShowPrompt(OverOutBelt() ? "<b>[E]</b> put it on the belt" : "<b>[E]</b> put it down");
                     hintText.text = CaptureHint + (blocked
-                        ? $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>"
+                        ? $"<color=#{PropsHex}><b>{events.Prompt}</b></color>"
                         : "Carry the gift to <b>your outgoing belt</b> (belt room) and press <b>E</b> on it");
                     if (e && OverOutBelt() && blocked) StartCoroutine(Flash("Fix the emergency first!"));
                     else if (e && OverOutBelt()) break;
@@ -401,7 +402,7 @@ namespace ElfWorkshop
             ShowPrompt(null);
             bool unfixed = events && events.Blocking;
             if (events) events.EndRound();
-            timerText.text = hintText.text = "";
+            timerText.text = hintText.text = ""; shownSecond = -1;
 
             // Off it goes on the outgoing belt, then Santa's test.
             yield return RideOutBelt();
@@ -544,6 +545,8 @@ namespace ElfWorkshop
             Physics.Raycast(elf.AimRay, out var hit, reach) && hit.collider.transform.IsChildOf(currentToy.transform);
 
         bool carryingGift;
+        int shownSecond = -1;
+        void SetTimer(float left) { int sec = Mathf.CeilToInt(left); if (sec != shownSecond) { shownSecond = sec; timerText.text = sec.ToString(); } }
 
         void UpdateQuotaBar()
         {
@@ -749,8 +752,8 @@ namespace ElfWorkshop
             }
             else ShowPrompt(atBench ? "<color=#AAAAAA>You don't have these parts yet</color>" : null);
 
-            var sb = new StringBuilder("BAG  ");
-            for (int i = 0; i < bagSlots; i++) sb.Append(i < bag.Count && bag[i] ? $"[{bag[i].name}]  " : "[  ]  ");
+            StringBuilder sb = null;
+            if (!inventory) { sb = new StringBuilder("BAG  "); for (int i = 0; i < bagSlots; i++) sb.Append(i < bag.Count && bag[i] ? $"[{bag[i].name}]  " : "[  ]  "); }
             int found = currentToy.Placed + bag.Count;
             hintText.text = CaptureHint + (found < currentToy.Required
                 ? $"Find the parts!   {found} of {currentToy.Required} parts found   ·   <b>E</b> to pick up   ·   hold <b>SHIFT</b> to run\n"
@@ -988,6 +991,7 @@ namespace ElfWorkshop
         static int Max(int[] a) { int m = 0; foreach (var v in a) m = Mathf.Max(m, v); return m; }
         bool AllOnlineDone() { foreach (var s in online.Standings) if (!s.done) return false; return online.Standings.Count > 0; }
         static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+        static readonly string PropsHex = Hex(Palette.Props); // per-frame HUD lines
         static string Nice(string prefabName) => Regex.Replace(prefabName.Replace("Toy_", ""), "(?<=[a-z])(?=[A-Z])", " ").ToLower();
     }
 }
