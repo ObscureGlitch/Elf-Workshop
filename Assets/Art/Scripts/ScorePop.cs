@@ -40,7 +40,9 @@ namespace ElfWorkshop
         void OnJudged(GiftResult result, int score)
         {
             if (running != null) StopCoroutine(running);
-            running = StartCoroutine(Pop(score, score >= GreatScore));
+            bool great = score >= GreatScore;
+            Sfx.Play(great ? "sfx_score_great" : "sfx_score_ding");
+            running = StartCoroutine(Pop(score, great));
         }
 
         IEnumerator Pop(int score, bool great)

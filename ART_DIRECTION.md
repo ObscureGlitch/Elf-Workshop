@@ -1,8 +1,13 @@
 # Elf Workshop: Art Direction
 
-**One line:** a chunky toy diorama of Santa's workshop on Christmas Eve, where clumsy bean-shaped elves wrap gifts badly, and the physics is the joke.
+**One line:** a cozy toy workshop on Christmas Eve, seen through the eyes of a clumsy little elf who wraps gifts badly, and the physics is the joke.
 
-References: **Overcooked** (readable couch-co-op camera, saturated toy kitchen, chaos you can read at a glance) and **PEAK** (dead-simple characters with dot faces, floppy physics that makes failure funny).
+**View:** first person, single player first, split screen later. You see your own mitten hands and tools, the bench and the toy in front of you, and the other elves around the workshop.
+
+References:
+- **PEAK**: the first-person feel, simple characters and floppy physics that makes failure funny.
+- **Overcooked**: the saturated toy-kitchen look and chaos you can read at a glance.
+- **The user's elf reference sheet** ("Elf Workshop: Player Elf", front, side, back and P1-P4) is the source of truth for the elves; see §2. Keep a copy at `Assets/Art/Reference/elf_reference.png`.
 
 All colors come from `Assets/Scripts/Palette.cs`. If a color isn't in there, add it there first.
 
@@ -10,7 +15,7 @@ All colors come from `Assets/Scripts/Palette.cs`. If a color isn't in there, add
 
 ## 1. The three rules
 
-1. **Read it from the couch.** At the game camera, on a TV, every player should spot their elf, the gift and the tape within half a second. Shape and color come first, detail never.
+1. **Read it at a glance, up close.** In first person, the player should tell the toy, the paper, the tape and what they're holding within half a second, and spot another elf across the room by its hat. Shape and color come first, detail never.
 2. **Simple shapes, big motion.** Models stay simple enough to build from Unity primitives. The fun comes from how things move: wobble, squash, tumble, flop.
 3. **Failure looks funny, not punishing.** A gift falling apart should look like a cartoon, with paper flying and the elf flopping over, never like an error state.
 
@@ -18,13 +23,17 @@ All colors come from `Assets/Scripts/Palette.cs`. If a color isn't in there, add
 
 | Thing | Shape | Notes |
 |---|---|---|
-| Elves | Capsule body (the head is the top of the bean), cone hat with a pom-pom, two black dot eyes. Stubby mitten hands, no fingers, no legs, or tiny stub feet. | PEAK-style faces: eyes plus an optional small mouth. Eyes blink and go `> <` on a hit. |
-| Toys to wrap | Awkward silhouettes: rocking horse, rubber duck, teddy, robot, trumpet. Every toy is made of 2 to 5 primitives. | Awkward shapes are the challenge. A plain box is too easy. |
-| Wrapping paper | Flat sheets that bend in only 2 or 3 places, so they look crumpled without cloth simulation. | Use a Props color plus a stripe or dot. A small tiling texture is OK for this, the only texture in the game. |
-| Tape and ribbon | Oversized. A tape roll is as big as an elf's head. | Oversized props are funnier and easier to read. |
+| Elves | **Follow the user's reference sheet.** Chibi build: a big round head (about 40% of the height), pointy ears, dot eyes, a rosy nose and a small smile. Green felt tunic with a jagged hem, cream scalloped collar and cuffs, brown belt with a gold buckle, green leggings, brown mittens and chunky brown boots. A green felt hat with a cream brim and a drooping tip with a gold bell. | Soft, felt-toy look. No fingers. Eyes blink and go `> <` on a hit. |
+| First-person hands | The same elf arm from the camera: a green sleeve, a cream fur cuff and a chunky brown mitten with a thumb. | Big and close to the camera, kept to the lower corners so they never cover the toy. |
+| Held tools | A cream tape roll with a caramel core. A candy-red "paper cannon" with a striped gift-paper roll loaded on top. | Toy-like and chunky, not realistic. Each tool must be recognizable from its silhouette alone. |
+| Toys to wrap | Block Tower, Toy Train, Teddy Bear, Rocket, Robot (see the vault's Toy Recipes). Every toy is made of 3 to 5 primitives. | Awkward shapes are the challenge. A plain box is too easy. |
+| Wrapping paper | Flat sheets that stick at slightly different angles. | Candy-red with cream stripes, the only texture in the game. |
 | Workshop | Rounded blocks: benches, conveyor belts, chimney, tree. Bevel or round every edge. | No sharp corners anywhere. |
 
-**Scale:** props are about 1.5× real-world size compared to the elves. Elves are about 1 m tall in Unity units.
+**Scale (first person):**
+- Elves are about 1.3 m tall with the hat, and the first-person eye height is about 1.0 m.
+- Workbenches are about 0.6 m tall: waist height for an elf. The old 0.9 m bench is at eye level and blocks the view.
+- Toys should fit on the bench and stay below eye level, so you look down at the gift you're wrapping. Check with `ArtReview.EyeLevel`.
 
 ## 3. Color
 
@@ -34,25 +43,30 @@ Base palette (already in `Palette.cs`):
 |---|---|---|
 | Floor | walnut planks | `#7A4E32` |
 | Walls | gingerbread cream | `#F1E3C8` |
-| Elf body | pine green | `#2F8F5B` |
-| Elf trim / face | felt cream | `#EBCB9F` |
+| Elf felt (tunic, leggings, hat) | felt green | `#2E7D3E` |
+| Elf trim (collar, cuffs, hat brim) | felt cream | `#EBCB9F` |
+| Elf leather (mittens, boots, belt) | chocolate | `#6B3E26` |
+| Elf nose | rosy | `#E8907A` |
 | Props, gift paper | candy red | `#D2393D` |
 | Shadow tint | twilight blue | `#4A5A7A` |
 | Accent (stars, score, UI highlights) | gold | `#F5C542` |
 | Backdrop (windows, outside) | night navy | `#232B42` |
 | Toys | block yellow / teddy caramel / tin metal (plus candy red) | `#FFE15A` `#D08F4E` `#9FB4C2` |
 
-**Player colors** (`Palette.Players[0..3]`) go on the **hat** and on a **ground ring** under each elf, the way Overcooked marks its chefs:
+**Players**, from the reference sheet. Everyone wears the same green outfit; you tell players apart by the hat band color (`Palette.Players`), the hat shape, and hair and skin (`Palette.Hair`, `Palette.Skin`):
 
-| P1 | P2 | P3 | P4 |
-|---|---|---|---|
-| Blue `#3A86FF` | Orange `#FF9F1C` | Pink `#FF5DA2` | Snow white `#F7F7F2` |
+| | P1 | P2 | P3 | P4 |
+|---|---|---|---|---|
+| Hat band | gold `#E8B23A` | red `#C8423F` | cream `#EBCB9F` | blue `#5868C0` |
+| Hat shape | drooping, gold bell | drooping, gold bell | upright, cream pom-pom | two-pointed jester, two bells |
+| Hair | ginger curls `#C0562B` | dark brown `#4A2C1E` | very dark curls `#3A2418` | blonde `#E3A845` |
+| Skin | light `#F4C8A4` | light | deep `#9C6644` | light |
 
-Don't rely on color alone: each player's hat also gets a different tip (pom-pom, bell, star, curl), so players can be told apart without seeing color.
+The hat shape is the cue that doesn't rely on color. P1 and P2 share a shape, so their band colors (gold and red) must stay strongly different.
 
 **Rules:**
-- Only the toys, paper and player hats are saturated. The room stays warm and mid-toned, so the playable things stand out.
-- Gold is only for good things: score, a perfect wrap, Santa's approval. Don't use it as decoration.
+- Only the toys, paper and player details are saturated. The room stays warm and mid-toned, so the playable things stand out.
+- Gold means good things: score, a perfect wrap, Santa's approval. The one exception is small gold trim on the elves (bells and buckles), as on the reference sheet. Don't add gold anywhere else.
 - No pure black except the elves' eyes. Shadows are tinted twilight blue.
 
 ## 4. Materials and rendering (URP)
@@ -72,11 +86,13 @@ Don't rely on color alone: each player's hat also gets a different tip (pom-pom,
 - Color Adjustments: Saturation +10, Contrast +5.
 - Vignette: 0.2. Depth of field: off, because it hurts readability.
 
-## 5. Camera
+## 5. Camera (first person)
 
-- Overcooked framing: a fixed camera tilted 50 to 60° down that looks at the whole workbench area.
-- A **narrow FOV (30 to 35°)**, pulled back far. It flattens the scene into a toy diorama.
-- Use a Cinemachine Group Framing camera on all elves, with slow, damped zoom. Never cut away mid-round.
+- **Main view:** first person at about 1.0 m eye height, with a vertical FOV of about 70°. Near clip 0.05 m, so the hands don't get cut off.
+- **View-models** (`Assets/Art/Prefabs/VM_*`) are parented to the camera, with their local transform reset. Use one at a time: `VM_Hands` when empty-handed, `VM_Tape` and `VM_PaperSpray` for the tools. They have shadows turned off.
+- Add a small bob while walking and a short squash or kick when using a tool (§6). Never use a big head bob, because it hurts readability and can cause motion sickness.
+- **Split screen later:** each player gets the same view. Their own hat isn't visible in first person, so their name and HUD accents use their `Players` color.
+- The top-down camera rig from the first look pass (fixed tilt, narrow FOV) can stay as the end-of-round scoreboard and Golden Hat shot.
 
 ## 6. Juice: making physics look fun
 
@@ -102,13 +118,15 @@ This is the part of the art direction that matters most. Spend polish time here 
 - Panels are cream (`Walls`) with a thick rounded border, like gift tags.
 - Score numbers are gold with a dark outline, and they bounce when they change.
 - Keep the in-round HUD to the corners: a timer and the player scores, nothing else.
+- **Crosshair** (`UI_Crosshair`): a small cream dot with a chocolate outline. It turns into a ring when you look at something you can use. Never use a gun-style cross.
+- **Interact prompt:** a cream gift-tag pill under the crosshair with chocolate text, such as "**[E]** Pick up". Use short verbs: Pick up, Place, Tape, Spray, Judge.
 
 ## 8. Tools for the game dev
 
 **Blender for all models.** The primitives in the scene are only placeholders.
-- Keep models low-poly and chunky, with every edge beveled. If a shape can't be described as "a bean with a hat", it's too detailed.
+- Keep models low-poly and chunky, with every edge beveled. Match the reference sheet's chunky, felt-toy proportions; no fingers or fine detail.
 - Don't texture or paint in Blender. Assign the matching `Assets/Art/Materials/M_<hex>.mat` material in Unity, and give each color part its own material slot.
-- Export as FBX with Apply Scale set to "FBX All", Forward set to -Z and Up set to Y, and apply all transforms before exporting. An elf should come in about 1 unit tall.
+- Export as FBX with Apply Scale set to "FBX All", Forward set to -Z and Up set to Y, and apply all transforms before exporting. An elf should come in about 1.3 units tall, including the hat.
 - Model the pivot at the bottom center, so objects sit on the floor at y = 0.
 
 **ChatGPT / Codex for art and everything else.** Use them for:
@@ -120,7 +138,7 @@ This is the part of the art direction that matters most. Spend polish time here 
 ## 9. Don't
 
 - Realistic textures, normal maps or PBR detail.
-- Thin props such as needles or string. Everything must be readable at the game camera's distance.
+- Thin props such as needles or string. Everything must be readable in first person, from across the workshop.
 - Sharp corners on anything.
 - Dark, desaturated or "gritty" scenes. It's Christmas Eve and it's cozy.
 - Hand-animating anything a spring could do.

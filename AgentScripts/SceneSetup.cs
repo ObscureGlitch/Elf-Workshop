@@ -130,7 +130,7 @@ public static class SceneSetup
                 var elf = Elf(null, i);
                 elf.name = $"Elf_P{i + 1}";
                 var col = elf.gameObject.AddComponent<CapsuleCollider>(); // one simple collider; Game Dev adds the Rigidbody
-                col.center = new Vector3(0, 0.5f, 0); col.radius = 0.35f; col.height = 1f;
+                col.center = new Vector3(0, 0.65f, 0); col.radius = 0.28f; col.height = 1.3f;
                 Save(elf);
             }
             Save(BlockTower()); Save(Train()); Save(Teddy()); Save(Rocket()); Save(Robot());
@@ -140,33 +140,68 @@ public static class SceneSetup
         return string.Join("\n", made);
     }
 
-    // Faces +Z, pivot at the feet. Player color on the hat and ground ring; hat tip shape differs per player.
+    // Primitive stand-in for the user's elf reference sheet (ART_DIRECTION.md §2): chibi, about 1.3 m with the hat.
+    // Faces +Z, pivot at the feet. Per player: hat band color, hair, skin, and hat style
+    // (P1/P2 drooping hat with a gold bell, P3 upright hat with a pom-pom, P4 two-pointed jester hat).
     static Transform Elf(Transform parent, int player)
     {
         var elf = new GameObject($"Elf P{player + 1}").transform;
         elf.SetParent(parent, false);
-        var c = Palette.Players[player];
-        var tip = player == 3 ? Palette.Props : Palette.Walls; // white hat needs a colored tip
+        Color green = Palette.ElfPrimary, cream = Palette.ElfSecondary, leather = Palette.ElfLeather;
+        Color skin = Palette.Skin[player], hair = Palette.Hair[player];
 
-        Prim(elf, PrimitiveType.Cylinder, "Ground Ring", c, new Vector3(0, 0.01f, 0), new Vector3(1.1f, 0.01f, 1.1f));
-        Prim(elf, PrimitiveType.Capsule, "Body", Palette.ElfPrimary, new Vector3(0, 0.5f, 0), new Vector3(0.7f, 0.5f, 0.7f));
-        Prim(elf, PrimitiveType.Cylinder, "Hat Brim", Palette.ElfSecondary, new Vector3(0, 0.98f, 0), new Vector3(0.62f, 0.05f, 0.62f));
-        // Stepped cone that leans back a little, so it reads as a floppy elf hat.
-        Prim(elf, PrimitiveType.Cylinder, "Hat", c, new Vector3(0, 1.1f, 0), new Vector3(0.5f, 0.1f, 0.5f));
-        Prim(elf, PrimitiveType.Cylinder, "Hat Mid", c, new Vector3(0, 1.28f, -0.03f), new Vector3(0.34f, 0.09f, 0.34f));
-        Prim(elf, PrimitiveType.Cylinder, "Hat Top", c, new Vector3(0, 1.43f, -0.08f), new Vector3(0.2f, 0.08f, 0.2f));
-        var at = new Vector3(0, 1.58f, -0.12f);
+        // Body
+        Prim(elf, PrimitiveType.Capsule, "Tunic", green, new Vector3(0, 0.48f, 0), new Vector3(0.44f, 0.2f, 0.38f));
+        Prim(elf, PrimitiveType.Cylinder, "Tunic Hem", green, new Vector3(0, 0.33f, 0), new Vector3(0.48f, 0.04f, 0.42f));
+        Prim(elf, PrimitiveType.Cylinder, "Belt", leather, new Vector3(0, 0.42f, 0), new Vector3(0.45f, 0.03f, 0.39f));
+        Prim(elf, PrimitiveType.Cube, "Buckle", Palette.Accent, new Vector3(0, 0.42f, 0.205f), new Vector3(0.1f, 0.07f, 0.03f));
+        Prim(elf, PrimitiveType.Cylinder, "Collar", cream, new Vector3(0, 0.66f, 0), new Vector3(0.36f, 0.03f, 0.32f));
+        foreach (var s in new[] { -1f, 1f })
+        {
+            string side = s < 0 ? " L" : " R";
+            var armTilt = Quaternion.Euler(0, 0, 30f * s); // arms hang slightly out from the body
+            Prim(elf, PrimitiveType.Sphere, "Boot" + side, leather, new Vector3(0.1f * s, 0.07f, 0.03f), new Vector3(0.17f, 0.14f, 0.26f));
+            Prim(elf, PrimitiveType.Cylinder, "Boot Cuff" + side, leather, new Vector3(0.1f * s, 0.14f, 0), new Vector3(0.17f, 0.03f, 0.17f));
+            Prim(elf, PrimitiveType.Capsule, "Leg" + side, green, new Vector3(0.09f * s, 0.22f, 0), new Vector3(0.13f, 0.1f, 0.13f));
+            Prim(elf, PrimitiveType.Capsule, "Arm" + side, green, new Vector3(0.26f * s, 0.52f, 0), new Vector3(0.12f, 0.13f, 0.12f), armTilt);
+            Prim(elf, PrimitiveType.Cylinder, "Cuff" + side, cream, new Vector3(0.33f * s, 0.4f, 0), new Vector3(0.14f, 0.03f, 0.14f), armTilt);
+            Prim(elf, PrimitiveType.Sphere, "Mitten" + side, leather, new Vector3(0.36f * s, 0.32f, 0.01f), new Vector3(0.15f, 0.16f, 0.13f));
+            Prim(elf, PrimitiveType.Sphere, "Thumb" + side, leather, new Vector3(0.3f * s, 0.35f, 0.06f), Vector3.one * 0.06f);
+        }
+
+        // Head: big round head, pointy ears, rosy nose, dot eyes, a small smile.
+        Prim(elf, PrimitiveType.Sphere, "Head", skin, new Vector3(0, 0.88f, 0), Vector3.one * 0.5f);
+        foreach (var s in new[] { -1f, 1f })
+        {
+            Prim(elf, PrimitiveType.Capsule, s < 0 ? "Ear L" : "Ear R", skin, new Vector3(0.26f * s, 0.9f, -0.02f),
+                 new Vector3(0.07f, 0.1f, 0.04f), Quaternion.Euler(0, 0, -55f * s));
+            Prim(elf, PrimitiveType.Sphere, "Eye", Color.black, new Vector3(0.09f * s, 0.9f, 0.225f), new Vector3(0.06f, 0.08f, 0.04f));
+        }
+        Prim(elf, PrimitiveType.Sphere, "Nose", Palette.ElfNose, new Vector3(0, 0.85f, 0.25f), Vector3.one * 0.07f);
+        Prim(elf, PrimitiveType.Capsule, "Smile", leather, new Vector3(0, 0.79f, 0.232f), new Vector3(0.025f, 0.04f, 0.02f), Quaternion.Euler(0, 0, 90));
+        Prim(elf, PrimitiveType.Sphere, "Hair", hair, new Vector3(0, 0.95f, -0.05f), new Vector3(0.54f, 0.4f, 0.52f));
+        Prim(elf, PrimitiveType.Sphere, "Fringe", hair, new Vector3(0, 1.04f, 0.15f), new Vector3(0.42f, 0.12f, 0.16f));
+
+        // Hat: band in the player's color, green felt stepped cone, gold bells.
+        Prim(elf, PrimitiveType.Cylinder, "Hat Band", Palette.Players[player], new Vector3(0, 1.07f, -0.02f), new Vector3(0.56f, 0.05f, 0.54f));
+        Prim(elf, PrimitiveType.Cylinder, "Hat", green, new Vector3(0, 1.15f, -0.03f), new Vector3(0.48f, 0.07f, 0.46f));
+        void Droop(float s, string side)
+        {
+            Prim(elf, PrimitiveType.Cylinder, "Hat Mid" + side, green, new Vector3(0.04f * s, 1.26f, -0.05f), new Vector3(0.36f, 0.07f, 0.34f), Quaternion.Euler(0, 0, -10f * s));
+            Prim(elf, PrimitiveType.Cylinder, "Hat Top" + side, green, new Vector3(0.12f * s, 1.34f, -0.07f), new Vector3(0.24f, 0.06f, 0.22f), Quaternion.Euler(0, 0, -30f * s));
+            Prim(elf, PrimitiveType.Cylinder, "Hat Tip" + side, green, new Vector3(0.22f * s, 1.36f, -0.08f), new Vector3(0.14f, 0.05f, 0.13f), Quaternion.Euler(0, 0, -60f * s));
+            Prim(elf, PrimitiveType.Sphere, "Bell" + side, Palette.Accent, new Vector3(0.29f * s, 1.31f, -0.08f), Vector3.one * 0.1f);
+        }
         switch (player)
         {
-            case 0: Prim(elf, PrimitiveType.Sphere, "Tip Pom", tip, at, Vector3.one * 0.22f); break;
-            case 1: Prim(elf, PrimitiveType.Cylinder, "Tip Bell", tip, at, new Vector3(0.26f, 0.07f, 0.26f)); break;
-            case 2: Prim(elf, PrimitiveType.Cube, "Tip Star", tip, at, new Vector3(0.2f, 0.2f, 0.06f), Quaternion.Euler(0, 0, 45)); break;
-            default: Prim(elf, PrimitiveType.Capsule, "Tip Curl", tip, at + new Vector3(0.08f, -0.03f, 0), new Vector3(0.11f, 0.12f, 0.11f), Quaternion.Euler(0, 0, -70)); break;
+            case 2: // upright hat with a pom-pom
+                Prim(elf, PrimitiveType.Cylinder, "Hat Mid", green, new Vector3(0, 1.26f, -0.03f), new Vector3(0.36f, 0.07f, 0.34f));
+                Prim(elf, PrimitiveType.Cylinder, "Hat Top", green, new Vector3(0, 1.35f, -0.03f), new Vector3(0.22f, 0.05f, 0.21f));
+                Prim(elf, PrimitiveType.Sphere, "Pom", cream, new Vector3(0, 1.45f, -0.03f), Vector3.one * 0.18f);
+                break;
+            case 3: Droop(-1f, " L"); Droop(1f, " R"); break; // jester: two points
+            default: Droop(1f, ""); break;
         }
-        foreach (var x in new[] { -0.12f, 0.12f })
-            Prim(elf, PrimitiveType.Sphere, "Eye", Color.black, new Vector3(x, 0.78f, 0.33f), new Vector3(0.08f, 0.12f, 0.04f));
-        foreach (var x in new[] { -0.42f, 0.42f })
-            Prim(elf, PrimitiveType.Sphere, "Mitten", Palette.ElfSecondary, new Vector3(x, 0.45f, 0.1f), Vector3.one * 0.2f);
         return elf;
     }
 
@@ -246,7 +281,7 @@ public static class SceneSetup
     static void Box(Transform p, string name, Color c, Vector3 pos, Vector3 size) =>
         Prim(p, PrimitiveType.Cube, name, c, pos, size);
 
-    static void Prim(Transform parent, PrimitiveType type, string name, Color c, Vector3 localPos, Vector3 scale, Quaternion? rot = null, bool keepCollider = false)
+    static GameObject Prim(Transform parent, PrimitiveType type, string name, Color c, Vector3 localPos, Vector3 scale, Quaternion? rot = null, bool keepCollider = false)
     {
         var go = GameObject.CreatePrimitive(type);
         go.name = name;
@@ -256,6 +291,136 @@ public static class SceneSetup
         go.transform.localScale = scale;
         if (!keepCollider) Object.DestroyImmediate(go.GetComponent<Collider>());
         go.GetComponent<Renderer>().sharedMaterial = Mat(c);
+        return go;
+    }
+
+    // ---------- First-person view-models (camera space: +Z forward, +Y up, root sits at the camera) ----------
+
+    // VM_Hands, VM_Tape, VM_PaperSpray, UI_Crosshair. Prefabs only, no scene.
+    public static string ViewModels()
+    {
+        if (!AssetDatabase.IsValidFolder("Assets/Art/Prefabs")) AssetDatabase.CreateFolder("Assets/Art", "Prefabs");
+        var preview = EditorSceneManager.NewPreviewScene();
+        var made = new List<string>();
+        try
+        {
+            void Save(Transform t)
+            {
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(t.gameObject, preview);
+                foreach (var r in t.GetComponentsInChildren<Renderer>())
+                    r.shadowCastingMode = ShadowCastingMode.Off; // floating hands would cast odd shadows
+                string path = $"Assets/Art/Prefabs/{t.name}.prefab";
+                PrefabUtility.SaveAsPrefabAsset(t.gameObject, path);
+                made.Add(path);
+            }
+
+            var hands = new GameObject("VM_Hands").transform;
+            Hand(hands, -1f, new Vector3(-0.22f, -0.24f, 0.42f), Quaternion.Euler(0, 10, 0));
+            Hand(hands, 1f, new Vector3(0.22f, -0.24f, 0.42f), Quaternion.Euler(0, -10, 0));
+            Save(hands);
+
+            var tape = new GameObject("VM_Tape").transform;
+            Hand(tape, -1f, new Vector3(-0.22f, -0.26f, 0.42f), Quaternion.Euler(0, 10, 0));
+            Hand(tape, 1f, new Vector3(0.21f, -0.25f, 0.44f), Quaternion.Euler(-20, -15, 0));
+            var roll = new GameObject("Tape Roll").transform;
+            roll.SetParent(tape, false);
+            roll.localPosition = new Vector3(0.19f, -0.17f, 0.5f);
+            roll.localRotation = Quaternion.Euler(0, -40, 90); // tilted so the ring face shows
+            Prim(roll, PrimitiveType.Cylinder, "Tape", Palette.Walls, Vector3.zero, new Vector3(0.14f, 0.035f, 0.14f));
+            Prim(roll, PrimitiveType.Cylinder, "Core", Palette.ToyBrown, Vector3.zero, new Vector3(0.075f, 0.038f, 0.075f));
+            Save(tape);
+
+            // Paper spray: a stubby candy-red "paper cannon" with a gift-paper roll loaded on top.
+            var spray = new GameObject("VM_PaperSpray").transform;
+            var gun = new GameObject("Paper Cannon").transform;
+            gun.SetParent(spray, false);
+            gun.localPosition = new Vector3(0.24f, -0.2f, 0.48f);
+            gun.localRotation = Quaternion.Euler(-4f, -10f, 0f); // angled in a little so the side of the cannon shows
+            var along = Quaternion.Euler(90, 0, 0); // cylinder axis along +Z
+            Prim(gun, PrimitiveType.Cylinder, "Barrel", Palette.Props, Vector3.zero, new Vector3(0.11f, 0.14f, 0.11f), along);
+            Prim(gun, PrimitiveType.Cylinder, "Band", Palette.ElfSecondary, new Vector3(0, 0, -0.1f), new Vector3(0.118f, 0.012f, 0.118f), along);
+            Prim(gun, PrimitiveType.Cylinder, "Nozzle", Palette.ToyMetal, new Vector3(0, 0, 0.16f), new Vector3(0.08f, 0.04f, 0.08f), along);
+            Prim(gun, PrimitiveType.Cylinder, "Muzzle", Palette.ToyMetal, new Vector3(0, 0, 0.2f), new Vector3(0.11f, 0.012f, 0.11f), along);
+            Prim(gun, PrimitiveType.Cube, "Grip", Palette.ElfLeather, new Vector3(0, -0.09f, -0.06f), new Vector3(0.04f, 0.11f, 0.05f), Quaternion.Euler(15, 0, 0));
+            var paperRoll = Prim(gun, PrimitiveType.Cylinder, "Paper Roll", Color.white, new Vector3(0, 0.075f, -0.02f), new Vector3(0.07f, 0.075f, 0.07f), Quaternion.Euler(0, 0, 90));
+            var paper = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_GiftPaper.mat");
+            if (paper) paperRoll.GetComponent<Renderer>().sharedMaterial = paper;
+            Hand(spray, 1f, new Vector3(0.25f, -0.32f, 0.42f), Quaternion.Euler(-30, -12, 0));
+            Hand(spray, -1f, new Vector3(0.13f, -0.28f, 0.6f), Quaternion.Euler(-10, 20, 0));
+            Save(spray);
+
+            made.Add(Crosshair(preview));
+        }
+        finally { EditorSceneManager.ClosePreviewScene(preview); }
+        AssetDatabase.SaveAssets();
+        return string.Join("\n", made);
+    }
+
+    // One first-person hand: green sleeve going back off-screen, cream cuff, brown mitten with a thumb (matches the elf sheet).
+    static void Hand(Transform parent, float side, Vector3 pos, Quaternion rot)
+    {
+        var h = new GameObject(side < 0 ? "Hand L" : "Hand R").transform;
+        h.SetParent(parent, false);
+        h.localPosition = pos; h.localRotation = rot;
+        var along = Quaternion.Euler(90, 0, 0);
+        Prim(h, PrimitiveType.Capsule, "Sleeve", Palette.ElfPrimary, new Vector3(0, 0, -0.14f), new Vector3(0.1f, 0.12f, 0.1f), along);
+        Prim(h, PrimitiveType.Cylinder, "Cuff", Palette.ElfSecondary, new Vector3(0, 0, -0.03f), new Vector3(0.125f, 0.025f, 0.125f), along);
+        Prim(h, PrimitiveType.Sphere, "Mitten", Palette.ElfLeather, new Vector3(0, 0, 0.05f), new Vector3(0.12f, 0.1f, 0.14f));
+        Prim(h, PrimitiveType.Sphere, "Thumb", Palette.ElfLeather, new Vector3(-0.055f * side, 0.03f, 0.04f), Vector3.one * 0.05f);
+    }
+
+    // UI_Crosshair: a cream dot (idle) and a ring (aiming at something usable), plus a gift-tag style interact prompt.
+    // Parent it under the HUD Canvas. Sprites are made by Python into Assets/Art/UI/.
+    static string Crosshair(UnityEngine.SceneManagement.Scene preview)
+    {
+        Sprite LoadSprite(string file, Vector4 border)
+        {
+            string p = "Assets/Art/UI/" + file;
+            var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+            ti.textureType = TextureImporterType.Sprite;
+            ti.spriteImportMode = SpriteImportMode.Single;
+            ti.alphaIsTransparency = true;
+            ti.mipmapEnabled = false;
+            ti.spriteBorder = border;
+            ti.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Sprite>(p);
+        }
+        var dot = LoadSprite("T_Crosshair_Dot.png", Vector4.zero);
+        var ring = LoadSprite("T_Crosshair_Ring.png", Vector4.zero);
+        var pill = LoadSprite("T_UI_Pill.png", new Vector4(28, 28, 28, 28));
+
+        RectTransform Ui(string name, Transform parent, Vector2 size, Vector2 pos)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            if (parent) go.transform.SetParent(parent, false);
+            else UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, preview);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size; rt.anchoredPosition = pos;
+            return rt;
+        }
+
+        var root = Ui("UI_Crosshair", null, new Vector2(64, 64), Vector2.zero);
+        var dotImg = Ui("Dot", root, new Vector2(16, 16), Vector2.zero).gameObject.AddComponent<UnityEngine.UI.Image>();
+        dotImg.sprite = dot; dotImg.raycastTarget = false;
+        var ringImg = Ui("Ring", root, new Vector2(44, 44), Vector2.zero).gameObject.AddComponent<UnityEngine.UI.Image>();
+        ringImg.sprite = ring; ringImg.raycastTarget = false;
+        ringImg.gameObject.SetActive(false); // Game Dev: show Ring instead of Dot while looking at something usable
+
+        var prompt = Ui("Prompt", root, new Vector2(240, 56), new Vector2(0, -70));
+        var bg = prompt.gameObject.AddComponent<UnityEngine.UI.Image>();
+        bg.sprite = pill; bg.type = UnityEngine.UI.Image.Type.Sliced; bg.raycastTarget = false;
+        var label = Ui("Label", prompt, new Vector2(220, 48), Vector2.zero).gameObject.AddComponent<TMPro.TextMeshProUGUI>();
+        label.text = "<b>[E]</b> Pick up";
+        label.fontSize = 28;
+        label.color = Palette.ElfLeather;
+        label.alignment = TMPro.TextAlignmentOptions.Center;
+        label.raycastTarget = false;
+        prompt.gameObject.SetActive(false); // Game Dev: enable and set Label.text when an action is available
+
+        const string path = "Assets/Art/Prefabs/UI_Crosshair.prefab";
+        PrefabUtility.SaveAsPrefabAsset(root.gameObject, path);
+        return path;
     }
 
     // Chunky confetti burst for ScorePop: little cubes in palette colors that pop up, tumble and fall. Prefab only, no scene.
