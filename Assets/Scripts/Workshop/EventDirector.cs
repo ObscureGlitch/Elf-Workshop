@@ -44,13 +44,22 @@ namespace ElfWorkshop
             if (rewire) rewire.Solved += Solved;
         }
 
-        // Called at the start of each wrap phase.
+        // Big map: each elf's own station has its own belt, fix panel and siren.
+        public void Configure(ConveyorBelt belt, Transform station, SirenLight alarm, Transform pile)
+        {
+            if (belt) outBelt = belt;
+            if (station) fixStation = station;
+            if (alarm) siren = alarm;
+            if (pile) pileDrop = pile;
+        }
+
+        // Called at the start of each round.
         public void BeginRound(int round, int seed)
         {
             EndRound();
             if (round < 2) return;
             var kind = (((seed & 1) + round) & 1) == 0 ? Kind.BeltJam : Kind.PileUp;
-            float start = 8 + new System.Random(seed * 31 + round).Next(0, 7);
+            float start = 40 + new System.Random(seed * 31 + round).Next(0, 16); // seconds into the round (one round timer)
             useGears = ((seed >> 1) + round) % 2 == 0;
             schedule = StartCoroutine(Trigger(kind, start));
         }
@@ -130,7 +139,8 @@ namespace ElfWorkshop
             Physics.Raycast(aim, out var hit, reach);
             if (Active == Kind.BeltJam)
             {
-                bool atStation = hit.collider && fixStation && hit.collider.transform.IsChildOf(fixStation);
+                bool atStation = hit.collider && fixStation && (hit.collider.transform.IsChildOf(fixStation)
+                    || new Vector2(hit.point.x - fixStation.position.x, hit.point.z - fixStation.position.z).magnitude < 1.2f); // big map: panel collider lives elsewhere
                 var panel = useGears ? (MonoBehaviour)gears : rewire;
                 if (atStation && panel && kb != null && kb.eKey.wasPressedThisFrame)
                 {

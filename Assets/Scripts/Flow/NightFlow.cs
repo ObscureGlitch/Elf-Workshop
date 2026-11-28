@@ -50,13 +50,13 @@ namespace ElfWorkshop
         [SerializeField] ConveyorBelt inBelt;            // brings the toy's parts to the bench (null = parts laid on the bench)
         [SerializeField] Transform partsDrop;            // where parts drop onto the incoming belt
         [SerializeField] ConveyorBelt outBelt;           // takes the finished gift away to Santa
-        [SerializeField] float handInTravel = 1.8f;      // metres the gift rides the outgoing belt before Santa tests it
-        [SerializeField] float outBeltTop = 0.75f;       // height of the outgoing belt surface
         [SerializeField] EventDirector events;           // belt jams / pile-ups from round 2
         [SerializeField] bool finalRoundDouble = true;   // round 5 counts double
         [SerializeField] TvScreen tv;                    // Game art's order TV: shows the wanted toy and the scores
         [SerializeField] PartCarrier carrier;            // carries a toy part in front of the elf
         [SerializeField] Material ghostMaterial;         // see-through toy that shows where the next part goes
+        [SerializeField] int bagSlots = 5;
+        [SerializeField] GameObject partBeam;            // Game art's FX_PartBeam: a light column over each scattered part
         const float SnapRadius = 0.3f;
 
         [Header("Finale")]
@@ -85,6 +85,22 @@ namespace ElfWorkshop
         int[] roundScores = new int[0];
         int goldenHat = -1, coalElf = -1;
         readonly List<Wrappable> nightToys = new List<Wrappable>();
+        readonly List<int[]> nightLog = new List<int[]>(); // this device's scores per round, per elf (coins come from these)
+        int night = 1, quota;                              // quota in coins (Economy.cs); a cancelled Christmas replays the night
+        readonly List<Transform> bag = new List<Transform>(); // scavenged parts, stowed (inactive) until placed
+        bool scavenging;                                   // this round's parts are scattered round the map
+        int turnRound;
+
+        // Coins for one gift: toy value x score (the score already carries the final-round x2).
+        int Coins(int round, int score) => Economy.CoinsForGift(Economy.ToyValue(nightToys[round % nightToys.Count].name), score);
+
+        int TeamCoins()
+        {
+            int c = 0;
+            if (Online) { foreach (var s in online.Standings) for (int r = 0; r < s.rounds.Length; r++) c += Coins(r, s.rounds[r]); }
+            else for (int r = 0; r < nightLog.Count; r++) foreach (var v in nightLog[r]) c += Coins(r, v);
+            return c;
+        }
 
         // Actions any input source can call (keyboard/mouse today).
         public void Confirm() => confirmPressed = true;                // start / hand in the gift / play again
@@ -147,6 +163,7 @@ namespace ElfWorkshop
         void Start()
         {
             rounds.NightEnded += (best, worst) => { goldenHat = best; coalElf = worst; };
+            var santa = GameObject.Find("Santa"); if (santa) santa.SetActive(false); // players never see Santa
             StartCoroutine(Loop());
         }
 
@@ -214,6 +231,8 @@ namespace ElfWorkshop
             nightSeed = Online ? online.Seed : Random.Range(1, int.MaxValue);
             if (Online) { players = 1; Random.InitState(online.Seed); } // same toy order on every device
             PickNightToys();
+            nightLog.Clear();
+            quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
             rounds.StartNight(players);
             bool nightOver = false;
             void EndFlag(int a, int b) => nightOver = true;
@@ -230,6 +249,7 @@ namespace ElfWorkshop
                     rounds.SubmitScore(p, lastScore);
                     roundScores[p] = lastScore;
                 }
+                nightLog.Add(roundScores);
                 rounds.EndRound(); // adds to totals; starts the next round or ends the night
                 if (Online) { myRounds.Add(roundScores[0]); StartCoroutine(Await(online.PostScores(myRounds, nightOver))); }
                 ShowScores();
@@ -247,9 +267,12 @@ namespace ElfWorkshop
         IEnumerator Turn(int round, int player, Wrappable prefab)
         {
             UseOverview(false);
+            UseStation(Online ? Mathf.Max(0, online.LocalIndex) : 0); // big map: your own bench, belts and panel
+            turnRound = round;
             elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y);
             SpawnToy(prefab);
-            roundText.text = $"Round {round} / {rounds.RoundsPerNight}" + (players > 1 ? $"   ·   {Elf(player)}'s turn" : "");
+            roundText.text = $"Night {night}   ·   Round {round} / {rounds.RoundsPerNight}" + (players > 1 ? $"   ·   {Elf(player)}'s turn" : "")
+                           + $"\n<size=80%>Team coins <b>{TeamCoins()}</b> / {quota}</size>";
             Sfx.Play("sfx_jingle");
             if (tv)
             {
@@ -264,9 +287,20 @@ namespace ElfWorkshop
             // Build: look at a part on the bench, E / right-click to attach it. Bottom part first.
             // Build (vault/Design/Building.md): grab the next part off the belt (E), carry it on a spring,
             // and bring it to the one glowing ghost slot on the bench; it snaps in by itself.
-            for (float left = buildSeconds; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
+            // One round timer (Building.md): 65 s + 5 s per part covers hunt, build, wrap and hand-in.
+            float left = scavenging ? 65f + 5f * currentToy.Required : buildSeconds;
+            if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
+            for (; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
+                if (scavenging)
+                {
+                    if (events) events.Tick(elf.AimRay);
+                    elf.CanMove = !(events && events.PanelOpen);
+                    ScavengeTick();
+                    if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>";
+                    yield return null; continue;
+                }
                 var held = carrier && carrier.Held ? carrier.Held.transform : null;
                 hintText.text = CaptureHint + (held
                     ? $"BUILD   ·   bring the <b>{held.name}</b> to the glowing spot on the bench"
@@ -293,32 +327,48 @@ namespace ElfWorkshop
                 yield return null;
             }
             if (carrier) carrier.Drop();
+            if (currentToy.Complete) yield return new WaitForSeconds(0.3f); // let the last part glide in: the sheet is sized from the toy
+            Physics.SyncTransforms();
+            bag.Clear(); // stowed leftovers are the toy's (or decoys); the toy cleans them up
             ShowPrompt(null);
 
             // Wrap (vault/Design/Wrapping.md): fold the four flaps of the sheet over the toy, tape them down.
             // Look at the gift + E (or Enter) hands it in.
             wrapStation.Begin(currentToy.transform);
-            if (events) events.BeginRound(round, nightSeed);
+            if (!scavenging) { left = wrapSeconds; if (events) events.BeginRound(round, nightSeed); }
             TakeConfirm();
-            for (float left = wrapSeconds; left > 0f; left -= Time.deltaTime)
+            for (; left > 0f; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
                 if (events) events.Tick(elf.AimRay);
                 bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
                 elf.CanMove = !panel;
-                string prompt = panel ? null : wrapStation.Tick(elf.AimRay);
+                string prompt = panel || carryingGift ? null : wrapStation.Tick(elf.AimRay);
                 ShowPrompt(prompt);
                 bool blocked = events && events.Blocking;
                 hintText.text = CaptureHint + (blocked
                     ? $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "")
                     : (wrapStation.TapeEquipped
                         ? $"TAPE   ·   hold <b>click</b> and drag across the gift   ·   <b>T</b> / right click: back to folding   ·   tape left: {wrapStation.TapeLeft}"
-                        : $"WRAP   ·   <b>click</b> a flap to fold it ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> / right click: tape   ·   look at the gift + <b>E</b> to hand it in"));
-                bool handIn = TakeConfirm() || (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame && LookingAtGift());
-                if (handIn && blocked) StartCoroutine(Flash("Fix the emergency first!"));
-                else if (handIn) break;
+                        : $"WRAP   ·   <b>click</b> a flap to fold it ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> / right click: tape   ·   done? look at the gift + <b>E</b> to pick it up"));
+                // Hand-in: pick the gift up (E), carry it to your outgoing belt, drop it on (E). Enter = quick hand-in.
+                bool e = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+                if (carryingGift)
+                {
+                    CarryGift();
+                    ShowPrompt(OverOutBelt() ? "<b>[E]</b> put it on the belt" : "<b>[E]</b> put it down");
+                    hintText.text = CaptureHint + (blocked
+                        ? $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>"
+                        : "Carry the gift to <b>your outgoing belt</b> (belt room) and press <b>E</b> on it");
+                    if (e && OverOutBelt() && blocked) StartCoroutine(Flash("Fix the emergency first!"));
+                    else if (e && OverOutBelt()) break;
+                    else if (e) PutGiftDown();
+                }
+                else if (e && LookingAtGift() && !wrapStation.TapeEquipped) PickUpGift();
+                if (TakeConfirm()) { if (blocked) StartCoroutine(Flash("Fix the emergency first!")); else break; }
                 yield return null;
             }
+            carryingGift = false;
             wrapStation.End();
             ShowPrompt(null);
             bool unfixed = events && events.Blocking;
@@ -329,12 +379,14 @@ namespace ElfWorkshop
             yield return RideOutBelt();
             bool doubled = finalRoundDouble && round == rounds.RoundsPerNight;
             scoreNotes = (unfixed ? $"   ·   Emergency not fixed ×{EventDirector.UnfixedMultiplier:0.00}" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
-            bannerText.text = "Santa shakes it...";
+            bannerText.text = "Through the hatch it goes... Santa is shaking it!";
+            if (tv) tv.Flash("Santa is testing...");
             lastScore = 0;
             judge.Judge(currentToy.Shortfall, (unfixed ? EventDirector.UnfixedMultiplier : 1f) * (doubled ? 2f : 1f));
             yield return null;
             while (judge.Judging) yield return null;
             bannerText.text = "";
+            if (tv) tv.Flash($"Santa says: {lastScore}!");
             yield return new WaitForSeconds(revealSeconds);
             scoreText.text = detailText.text = "";
 
@@ -370,16 +422,20 @@ namespace ElfWorkshop
             if (newBest) { PlayerPrefs.SetInt(BestKey, mine); PlayerPrefs.Save(); }
             string bestLine = newBest ? $"Best night: {mine}   ·   <color=#{Hex(Palette.Accent)}>NEW BEST!</color>" : $"Best night: {oldBest}";
 
-            // Team stars: everyone's points together against a quota for this many elves (solo: just yours).
-            int team = 0; foreach (var v in totals) team += v;
-            int quota = Progression.Quota(elves, rounds.RoundsPerNight, finalRoundDouble);
-            int stars = Progression.Stars(team, quota);
+            // Team coins against the night's quota (vault/Design/Economy.md). Missing it cancels Christmas: replay the night.
+            int team = TeamCoins();
+            if (Online) quota = Economy.Quota(elves, night);
+            int stars = Economy.Stars(team, quota);
             int bestStars = Progression.BestStars(PlayerPrefs.GetInt(BestStarsKey, 0), stars);
             PlayerPrefs.SetInt(BestStarsKey, bestStars); PlayerPrefs.Save();
-            int toNext = Progression.ToNextStar(team, quota);
-            string starLine = toNext > 0 ? $"\n<size=70%>{toNext} points from the next star!</size>" : "";
+            int toNext = Economy.ToNextStar(team, quota);
+            string coinLine = $"\n<size=70%>Team coins <b>{team}</b> / {quota}" + (toNext > 0 && stars > 0 ? $"   ·   {toNext} coins from the next star!" : "") + "</size>";
             if (starsView) starsView.Show(stars, bestStars);
             FillPodium(elves, elves > 1 ? goldenHat : (stars >= 3 ? 0 : -1), elves > 1 ? coalElf : -1);
+            string starLine = coinLine;
+            if (stars == 0) starLine = $"\n\n<size=130%><color=#{Hex(Palette.Accent)}><b>Christmas is cancelled!</b></color></size>"
+                                     + $"\n<size=70%>{toNext} coins short of the quota. Try night {night} again!</size>" + coinLine;
+            else night++;
 
             bannerText.text = (elves == 1
                 ? $"Night over: <b>{mine}</b> points\n<size=70%>{bestLine}</size>"
@@ -417,7 +473,9 @@ namespace ElfWorkshop
             body.interpolation = RigidbodyInterpolation.Interpolate; // the shaken toy was the main jitter source
             currentToy =toy.gameObject.AddComponent<ToyAssembly>();
             if (ghostMaterial) currentToy.MakeGhost(prefab.gameObject, ghostMaterial);
-            if (inBelt && partsDrop) StartCoroutine(currentToy.DeliverOnBelt(partsDrop.position, 1.5f, () => inBelt.Running));
+            scavenging = ScatterParts(prefab); // big map: parts hidden round the workshop; else the old belt / bench
+            if (scavenging) { }
+            else if (inBelt && partsDrop) StartCoroutine(currentToy.DeliverOnBelt(partsDrop.position, 1.5f, () => inBelt.Running));
             else currentToy.Disassemble(partsRow.position, partsRow.right * 0.4f, partsRow.position.y);
             judge.SetToy(toy);
         }
@@ -436,24 +494,172 @@ namespace ElfWorkshop
         bool LookingAtGift() =>
             Physics.Raycast(elf.AimRay, out var hit, reach) && hit.collider.transform.IsChildOf(currentToy.transform);
 
-        // The finished gift slides onto the outgoing belt and rides toward Santa; the shake happens there.
+        bool carryingGift;
+
+        // ---- scavenging (vault/Design/Building.md): parts lie at MAT_01..12, E stows them, E at the bench places one --
+
+        bool ScatterParts(Wrappable prefab)
+        {
+            var anchors = new List<Transform>();
+            for (int i = 1; i <= 12; i++) { var a = GameObject.Find($"MAT_{i:00}"); if (a) anchors.Add(a.transform); }
+            if (anchors.Count < 4) return false;
+            var rng = new System.Random(nightSeed * 17 + turnRound); // same layout on every device; each elf hunts their own copy
+            for (int i = anchors.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (anchors[i], anchors[j]) = (anchors[j], anchors[i]); }
+            var spots = new List<Vector3>(); foreach (var a in anchors) spots.Add(a.position);
+            currentToy.Scatter(spots, new List<Transform>()); // no decoys (Idea's Building.md); Scatter still takes them
+            if (partBeam)
+                foreach (var t in currentToy.LooseParts)
+                        if (t.TryGetComponent<Collider>(out var c))
+                        {
+                            var b = Instantiate(partBeam, c.transform).transform;
+                            b.name = "Beam";
+                            b.position = new Vector3(c.bounds.center.x, c.bounds.min.y, c.bounds.center.z);
+                            b.rotation = Quaternion.identity;
+                            var ls = c.transform.lossyScale; b.localScale = new Vector3(1f / ls.x, 1f / ls.y, 1f / ls.z);
+                        }
+            return true;
+        }
+
+        void ScavengeTick()
+        {
+            bool atBench = Vector3.Distance(elf.transform.position, toySpot.position) < 2.2f
+                        && Vector3.Dot(elf.AimRay.direction, (toySpot.position - elf.AimRay.origin).normalized) > 0.6f;
+            Transform part = null;
+            if (Physics.Raycast(elf.AimRay, out var hit, reach) && currentToy.IsPickup(hit.collider.transform)) part = hit.collider.transform;
+
+            // Any order: at the bench, the bag part whose ghost slot is nearest the crosshair goes in.
+            Transform best = null; float bestD = float.MaxValue;
+            if (atBench)
+                foreach (var t in bag)
+                {
+                    if (!t || !currentToy.IsLoosePart(t)) continue;
+                    var slot = currentToy.SlotPosition(t);
+                    float d = Vector3.Cross(elf.AimRay.direction, slot - elf.AimRay.origin).magnitude;
+                    if (d < bestD) { bestD = d; best = t; }
+                }
+
+            if (part)
+            {
+                bool full = bag.Count >= bagSlots;
+                ShowPrompt(full ? "Bag full: build at your bench first" : $"<b>[E]</b> pick up {part.name}");
+                if (!full && InteractPressed()) { bag.Add(part); part.gameObject.SetActive(false); Sfx.Play("sfx_pop", part.position, 0.7f); }
+            }
+            else if (best)
+            {
+                ShowPrompt($"<color=#7CFC8A><b>[E]</b> place {best.name}</color>");
+                if (InteractPressed() || Clicked())
+                {
+                    bag.Remove(best);
+                    var beam = best.Find("Beam"); if (beam) Destroy(beam.gameObject);
+                    var eye = elf.Eye.transform;
+                    best.position = eye.position + eye.forward * 0.5f - eye.up * 0.2f; // out of your hands, glides into its slot
+                    best.gameObject.SetActive(true);
+                    currentToy.TryPlace(best);
+                    Sfx.Play("sfx_pop", best.position, 1f, 0f);
+                    if (tv) tv.Flash($"{currentToy.Placed} of {currentToy.Required}");
+                }
+            }
+            else ShowPrompt(atBench ? "<color=#AAAAAA>You don't have these parts yet</color>" : null);
+
+            var sb = new StringBuilder("BAG  ");
+            for (int i = 0; i < bagSlots; i++) sb.Append(i < bag.Count && bag[i] ? $"[{bag[i].name}]  " : "[  ]  ");
+            int found = currentToy.Placed + bag.Count;
+            hintText.text = CaptureHint + (found < currentToy.Required
+                ? $"Find the parts!   {found} of {currentToy.Required} parts found   ·   <b>E</b> to pick up\n"
+                : "Build it at your bench!   look at a glowing slot + <b>E</b>\n") + sb;
+        }
+
+        // Big map (Game art's Env_Workshop): Station_N roots with Spawn, ToySpot, PartsDrop, InBelt, OutBelt, FixPanel.
+        // Missing anchors keep the serialized single-bench refs, so the old layout still works.
+        void UseStation(int i)
+        {
+            var st = GameObject.Find($"Station_{i + 1}")?.transform ?? GameObject.Find("Station_1")?.transform;
+            if (!st) return;
+            Transform C(string n) => st.Find(n);
+            if (C("Spawn")) elfSpawn = C("Spawn");
+            if (C("ToySpot")) toySpot = C("ToySpot");
+            if (C("PartsDrop")) partsDrop = C("PartsDrop");
+            var bin = Belt(C("InBelt")); if (bin) inBelt = bin;
+            var bout = Belt(C("OutBelt")); if (bout) outBelt = bout;
+            var siren = GameObject.Find($"MARK_Siren{i + 1}")?.GetComponentInChildren<SirenLight>(true);
+            if (events) events.Configure(outBelt, C("FixPanel"), siren, GameObject.Find("MARK_PileUp")?.transform);
+        }
+
+        static ConveyorBelt Belt(Transform t)
+        {
+            if (!t) return null;
+            var box = t.GetComponentInChildren<BoxCollider>();
+            if (!box) return null;
+            var belt = box.GetComponent<ConveyorBelt>();
+            if (!belt) { belt = box.gameObject.AddComponent<ConveyorBelt>(); belt.SetScroller(t.GetComponentInChildren<BeltScroll>()); }
+            return belt;
+        }
+        // How far the toy root sits above the gift's lowest point, so it rests on belts and floors by its bottom.
+        float RootAboveBottom()
+        {
+            Physics.SyncTransforms();
+            float bottom = float.MaxValue;
+            foreach (var c in currentToy.GetComponentsInChildren<Collider>()) bottom = Mathf.Min(bottom, c.bounds.min.y);
+            return bottom < float.MaxValue ? currentToy.transform.position.y - bottom : 0f;
+        }
+
+        void PickUpGift()
+        {
+            carryingGift = true;
+            wrapStation.End();
+            var me = elf.GetComponent<CharacterController>(); // the carried gift must not shove the elf
+            foreach (var c in currentToy.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(me, c, true);
+            Sfx.Play("sfx_pop");
+        }
+
+        // Carried gift floats low in front of the elf (kinematic; its flaps and tape come along).
+        void CarryGift()
+        {
+            var eye = elf.Eye.transform;
+            var flat = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
+            var target = eye.position + flat * 0.85f - Vector3.up * 0.55f;
+            var body = currentToy.GetComponent<Rigidbody>();
+            body.MovePosition(Vector3.Lerp(body.position, target, Mathf.Clamp01(Time.deltaTime * 12f)));
+        }
+
+        bool OverOutBelt()
+        {
+            if (!outBelt) return false;
+            var p = currentToy.transform.position;
+            var onBelt = outBelt.OnBelt(p);
+            return new Vector2(p.x - onBelt.x, p.z - onBelt.z).magnitude < 0.7f;
+        }
+
+        void PutGiftDown()
+        {
+            carryingGift = false;
+            var body = currentToy.GetComponent<Rigidbody>();
+            var p = body.position;
+            if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var hit, 3f, ~0, QueryTriggerInteraction.Ignore))
+                body.MovePosition(new Vector3(p.x, hit.point.y + RootAboveBottom() + 0.01f, p.z));
+            Sfx.Play("sfx_bonk", p, 0.6f);
+        }
+
+        // The finished gift goes onto the outgoing belt (from wherever it is) and rides toward Santa.
         IEnumerator RideOutBelt()
         {
             if (!outBelt) yield break;
             var body = currentToy.GetComponent<Rigidbody>();
-            // Hop from the bench onto the near end of the outgoing belt (top ~0.15 m above the bench)...
             var belt = outBelt.transform;
-            Vector3 beltStart = belt.position - belt.forward * 1.7f + Vector3.up * (outBeltTop - toySpot.position.y);
-            Vector3 from = body.position, onBelt = new Vector3(beltStart.x, from.y + beltStart.y, beltStart.z);
-            for (float t = 0f; t < 1f; t += Time.fixedDeltaTime / 0.5f)
+            // Onto the belt: straight down if it was carried over it, a hop if handed in from afar (Enter/timer)...
+            Vector3 lift = Vector3.up * RootAboveBottom();
+            Vector3 from = body.position, onBelt = outBelt.OnBelt(from) + lift;
+            float hopTime = OverOutBelt() ? 0.25f : 0.6f;
+            for (float t = 0f; t < 1f; t += Time.fixedDeltaTime / hopTime)
             {
                 float k = t * t * (3f - 2f * t);
-                body.MovePosition(Vector3.Lerp(from, onBelt, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.25f);
+                body.MovePosition(Vector3.Lerp(from, onBelt, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * (hopTime > 0.3f ? 0.3f : 0.05f));
                 yield return new WaitForFixedUpdate();
             }
-            // ...then ride it away toward the chute.
-            Vector3 to = onBelt + belt.forward * handInTravel;
-            for (float t = 0f; t < 1f; t += Time.fixedDeltaTime / 1.6f)
+            // ...then ride to the far end, through the "To Santa" hatch, and out of sight (Santa is never seen).
+            Vector3 to = outBelt.OnBelt(onBelt + belt.forward * 100f, 0f) + lift;
+            float rideTime = Mathf.Clamp(Vector3.Distance(onBelt, to) / 0.8f, 0.8f, 6f);
+            for (float t = 0f; t < 1f; t += Time.fixedDeltaTime / rideTime)
             {
                 body.MovePosition(Vector3.Lerp(onBelt, to, t));
                 yield return new WaitForFixedUpdate();
@@ -461,6 +667,7 @@ namespace ElfWorkshop
             body.MovePosition(to);
             yield return new WaitForFixedUpdate();
             judge.transform.position = to; // confetti bursts where the gift is
+            foreach (var r in currentToy.GetComponentsInChildren<Renderer>()) r.enabled = false; // behind the hatch now
         }
 
         Transform LookedAtPart()
