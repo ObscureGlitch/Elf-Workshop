@@ -38,7 +38,11 @@ namespace ElfWorkshop
         {
             try
             {
-                if (UnityServices.State != ServicesInitializationState.Initialized) await UnityServices.InitializeAsync();
+                // A fresh sign-in profile per launch: two tabs (or a rejoin) count as separate elves,
+                // otherwise the service sees the same anonymous player and refuses the join.
+                // shortcut: no persistent identity; add a saved profile if progress ever needs to follow a player.
+                if (UnityServices.State != ServicesInitializationState.Initialized)
+                    await UnityServices.InitializeAsync(new InitializationOptions().SetProfile("elf" + UnityEngine.Random.Range(0, int.MaxValue)));
                 if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
                 return true;
             }

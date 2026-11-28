@@ -253,7 +253,7 @@ namespace ElfWorkshop
             for (float left = wrapSeconds; left > 0f; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
-                hintText.text = CaptureHint + "WRAP   ·   hold <b>left click</b> to spray paper   ·   walk around it   ·   <b>Enter</b> = hand it in";
+                hintText.text = CaptureHint + "WRAP   ·   hold <b>left click</b> paper   ·   <b>right click</b> / <b>T</b> tape   ·   walk around it   ·   <b>Enter</b> hand it in";
                 if (TakeConfirm()) break;
                 yield return null;
             }
@@ -427,7 +427,7 @@ namespace ElfWorkshop
         static string Title(GiftResult r)
         {
             if (r.pieceCount == 0) return "Forgot the Paper";
-            if (r.pieceCount > 100) return "Tape Goblin";
+            if (r.pieceCount > 50) return "Paper Goblin";
             if (r.buildShortfall >= 0.5f) return "Some Assembly Required";
             if (r.integrity >= 0.95f && r.coverage >= 0.6f) return "Neat Freak";
             if (r.integrity < 0.5f) return "Paper Pirate";

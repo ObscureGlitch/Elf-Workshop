@@ -25,12 +25,12 @@ namespace ElfWorkshop
     public static class ScoreCalculator
     {
         public const int MaxScore = 1000;
-        const float AbsurdityRamp = 40f;    // pieces at which absurdity peaks
-        const float AbsurdityPlateau = 60f; // past this, more pieces start to cost points
-        const float AbsurdityDecay = 60f;
+        const float AbsurdityRamp = 15f;    // pieces at which absurdity peaks (real sheets: a neat wrap is ~15-25)
+        const float AbsurdityPlateau = 30f; // past this, more pieces start to cost points
+        const float AbsurdityDecay = 30f;
         const float MaxBuildPenalty = 0.4f; // a toy with every part wrong keeps 60% of its score
 
-        // Peaks at 40-60 pieces and falls after, so spamming paper can't farm points.
+        // Peaks at 15-30 pieces and falls after, so spamming paper can't farm points.
         public static float Absurdity01(int pieceCount)
         {
             float n = Math.Max(0, pieceCount);
@@ -67,6 +67,10 @@ namespace ElfWorkshop
             int neat = Score(new GiftResult { coverage = 0.85f, integrity = 1f, pieceCount = 20 }, w);
             int realSpam = Score(new GiftResult { coverage = 0.95f, integrity = 0.5f, pieceCount = 150 }, w);
             if (neat <= realSpam) throw new InvalidOperationException($"a neat wrap ({neat}) must beat paper spam ({realSpam})");
+            // Tape: the same wrap holding together better must score higher.
+            int untaped = Score(new GiftResult { coverage = 0.8f, integrity = 0.6f, pieceCount = 20 }, w);
+            int taped = Score(new GiftResult { coverage = 0.8f, integrity = 0.95f, pieceCount = 24 }, w);
+            if (taped <= untaped) throw new InvalidOperationException($"a taped wrap ({taped}) must beat the same wrap untaped ({untaped})");
         }
     }
 }

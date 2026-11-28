@@ -3722,10 +3722,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.WrapTool
   cam: {fileID: 466815569}
   paperMaterial: {fileID: 2100000, guid: aa63186652d80334a94a22604498774f, type: 2}
-  sprayInterval: 0.08
-  launchDistance: 0.3
-  launchSpeed: 3
-  sheetSizeRange: {x: 0.12, y: 0.2}
+  tapeMaterial: {fileID: 2100000, guid: cb77fd99f9d472b40b3b82af7e57f788, type: 2}
+  sprayInterval: 0.16
+  tapeInterval: 0.3
+  launchDistance: 0.35
+  launchSpeed: 2.2
+  paperSize: {x: 0.22, y: 0.34}
+  tapeSize: {x: 0.05, y: 0.32}
   maxSheets: 150
 --- !u!1 &1343817474
 GameObject:

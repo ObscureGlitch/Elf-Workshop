@@ -4,37 +4,51 @@ using UnityEngine.InputSystem;
 
 namespace ElfWorkshop
 {
-    // Hold the left mouse button to spray paper sheets at whatever the crosshair (screen centre) is on.
-    // shortcut: mouse only; per-elf input / split screen will call Spray() with that elf's camera ray.
+    // The elf's wrapping gun, aimed at the crosshair (screen centre):
+    //   hold left click            -> paper sheets that flutter over and fold onto the toy
+    //   right click (mouse locked) or T -> tape strips that wrap across the paper and reinforce it
+    // shortcut: mouse/keyboard only; a gamepad would call Spray() with its own ray.
     public class WrapTool : MonoBehaviour
     {
         [SerializeField] Camera cam;
         [SerializeField] Material paperMaterial;
-        [SerializeField] float sprayInterval = 0.08f;
-        [SerializeField] float launchDistance = 0.3f;
-        [SerializeField] float launchSpeed = 3f;
-        [SerializeField] Vector2 sheetSizeRange = new Vector2(0.18f, 0.3f);
+        [SerializeField] Material tapeMaterial;
+        [SerializeField] float sprayInterval = 0.16f;
+        [SerializeField] float tapeInterval = 0.3f;
+        [SerializeField] float launchDistance = 0.35f;
+        [SerializeField] float launchSpeed = 2.2f;          // slow enough to see the flutter
+        [SerializeField] Vector2 paperSize = new Vector2(0.22f, 0.34f);
+        [SerializeField] Vector2 tapeSize = new Vector2(0.05f, 0.32f); // width, length
         // shortcut: one hard cap per wrap keeps WebGL physics cheap; raise it after profiling a web build.
         [SerializeField] int maxSheets = 150;
 
-        static Mesh cubeMesh;
-        static Mesh CubeMesh => cubeMesh ? cubeMesh : cubeMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-
         readonly List<PaperSheet> sheets = new List<PaperSheet>();
-        public int SheetCount { get; private set; } // sheets sprayed this wrap (the cap counts these)
-        float nextSprayTime;
+        public int SheetCount { get; private set; } // pieces used this wrap (the cap counts these)
+        float nextPaper, nextTape;
 
         public void SetCamera(Camera c) => cam = c;
 
         void Update()
         {
+            if (cam == null) return;
             var mouse = Mouse.current;
-            if (mouse == null || !mouse.leftButton.isPressed || Time.time < nextSprayTime || cam == null) return;
-            nextSprayTime = Time.time + sprayInterval;
-            Spray(cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)));
+            var kb = Keyboard.current;
+            var aim = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            if (mouse != null && mouse.leftButton.isPressed && Time.time >= nextPaper)
+            {
+                nextPaper = Time.time + sprayInterval;
+                Spray(aim, false);
+            }
+            // Right mouse doubles as drag-look when the browser refuses pointer lock, so it tapes only when locked.
+            bool tapeHeld = (kb != null && kb.tKey.isPressed) || (mouse != null && mouse.rightButton.isPressed && ElfController.PointerLocked);
+            if (tapeHeld && Time.time >= nextTape)
+            {
+                nextTape = Time.time + tapeInterval;
+                Spray(aim, true);
+            }
         }
 
-        public PaperSheet Spray(Ray ray)
+        public PaperSheet Spray(Ray ray, bool tape = false)
         {
             if (SheetCount >= maxSheets) return null;
 
@@ -54,10 +68,23 @@ namespace ElfWorkshop
                 velocity = ray.direction * launchSpeed;
             }
 
-            float size = Random.Range(sheetSizeRange.x, sheetSizeRange.y);
+            float w = tape ? tapeSize.x : Random.Range(paperSize.x, paperSize.y);
+            float l = tape ? tapeSize.y : Random.Range(paperSize.x, paperSize.y);
             var rot = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-            var sheet = BuildSheet(pos, rot, size);
-            sheet.GetComponent<Rigidbody>().linearVelocity = velocity;
+
+            // Root stays unit scale so sheets glued onto sheets never shear.
+            var root = new GameObject(tape ? "Tape" : "Paper");
+            root.layer = 2; // Ignore Raycast while flying or loose, so aim rays never hit sheets mid-air
+            root.transform.SetPositionAndRotation(pos, rot);
+            var sheet = root.AddComponent<PaperSheet>();
+            sheet.Init(w, l, tape && tapeMaterial ? tapeMaterial : paperMaterial, tape);
+            var rb = root.AddComponent<Rigidbody>();
+            rb.mass = 0.02f;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // cheaper than ContinuousDynamic on WebGL
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.linearVelocity = velocity;
+
+            if (tape) Sfx.Play("sfx_tape_rip", hit.collider ? hit.point : pos);
             sheets.Add(sheet);
             SheetCount++;
             return sheet;
@@ -69,29 +96,6 @@ namespace ElfWorkshop
             foreach (var s in sheets) if (s) Destroy(s.gameObject);
             sheets.Clear();
             SheetCount = 0;
-        }
-
-        PaperSheet BuildSheet(Vector3 pos, Quaternion rot, float size)
-        {
-            // Root stays unit scale so sheets glued onto sheets never shear.
-            var root = new GameObject("Paper");
-            root.layer = 2; // Ignore Raycast while flying or loose, so aim rays never hit sheets mid-air
-            root.transform.SetPositionAndRotation(pos, rot);
-            var col = root.AddComponent<BoxCollider>();
-            col.size = new Vector3(size, 0.01f, size);
-            var rb = root.AddComponent<Rigidbody>();
-            rb.mass = 0.02f;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // cheaper than ContinuousDynamic on WebGL
-            rb.interpolation = RigidbodyInterpolation.Interpolate;
-
-            // Mesh only, no collider: a primitive's own collider would linger a frame and catch aim rays.
-            var visual = new GameObject("Visual", typeof(MeshFilter), typeof(MeshRenderer));
-            visual.transform.SetParent(root.transform, false);
-            visual.transform.localScale = col.size;
-            visual.GetComponent<MeshFilter>().sharedMesh = CubeMesh;
-            visual.GetComponent<MeshRenderer>().sharedMaterial = paperMaterial;
-
-            return root.AddComponent<PaperSheet>();
         }
     }
 }
