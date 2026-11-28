@@ -202,11 +202,11 @@ def gift(at, size, body, ribbon, grp="Decor"):
     g = empty("Gift", U(*at), G(grp))
     g.rotation_euler = Euler((0, 0, math.radians(random.uniform(-25, 25))))
     sx, sy, sz = size
-    box("Box", (sx, sz, sy), (0, 0, sy / 2), mat(body), r=0.03, parent=g)
+    box("Box", (sx, sz, sy), (0, 0, sy / 2), mat(body), r=0.03, segs=2, parent=g)
     box("Ribbon A", (sx + 0.01, 0.06, sy + 0.01), (0, 0, sy / 2), mat(ribbon), r=0.01, parent=g)
     box("Ribbon B", (0.06, sz + 0.01, sy + 0.01), (0, 0, sy / 2), mat(ribbon), r=0.01, parent=g)
     for s in (-1, 1):
-        ring("Bow", 0.06, 0.022, (s * 0.06, 0, sy + 0.04), mat(ribbon), rot=(90, 0, 90 + s * 25), seg=14, parent=g)
+        ring("Bow", 0.06, 0.022, (s * 0.06, 0, sy + 0.04), mat(ribbon), rot=(90, 0, 90 + s * 25), seg=8, parent=g)
 
 
 GIFTS = [(RED, GOLD), (GREEN, RED), (GOLD, RED), ("3A86FF", WALLS), (WALLS, RED), ("8E5CC7", GOLD)]
@@ -282,7 +282,10 @@ def belt(name, parent, x, z0, z1, top=0.75, width=0.7, legs=True):
     if legs:
         for zz in (min(z0, z1) + 0.3, max(z0, z1) - 0.3):
             box("Belt Leg", US(width, top - 0.2, 0.1), U(x, (top - 0.2) / 2, zz), mat("3A4256"), r=0.02, parent=g)
-    col(name + " Frame", (x, (top - 0.02) / 2, zc), (width + 0.2, top - 0.02, L))
+    if legs:
+        col(name + " Frame", (x, (top - 0.02) / 2, zc), (width + 0.2, top - 0.02, L))
+    else:   # wall-mounted: only the frame itself, the floor below stays walkable
+        col(name + " Frame", (x, top - 0.11, zc), (width + 0.2, 0.2, L))
     bpy.ops.mesh.primitive_plane_add(size=1)
     s = bpy.context.active_object
     s.scale = (width, L, 1)
@@ -620,7 +623,7 @@ for at in ((-11.0, 2.3, -12.88), (11.0, 2.3, -12.88), (-2.6, 2.4, -12.88), (2.6,
     wreath(at, "z")
 for at in ((-5.0, 3.15, 4.82), (5.0, 3.15, 4.82), (0.0, 3.15, -4.82), (5.0, 2.4, 12.82), (-6.2, 2.5, 12.82)):
     wreath(at, "z", 0.8)
-for at in ((-11.85, 2.3, -3.0), (11.85, 2.3, -3.0), (-11.85, 2.3, 3.0), (11.85, 2.3, 3.0), (-11.85, 2.3, -9.0), (11.85, 2.3, -9.0)):
+for at in ((-11.85, 2.95, -3.0), (11.85, 2.95, -3.0), (-11.85, 2.95, 3.0), (11.85, 2.95, 3.0), (-11.85, 2.3, -9.0), (11.85, 2.3, -9.0)):   # hall ones above the decor belts
     wreath(at, "x")
 
 # ornaments hanging from the hall and lounge beams on little strings
@@ -671,6 +674,91 @@ for (x, z, rot) in ((-9.5, 4.85, 0), (-1.5, 4.85, 0), (9.0, 4.85, 0), (-11.85, -
 for i, c in enumerate(PCOL):
     sx = LANE_X[i]
     kit.tube("Hatch Stocking", [U(sx + 0.45, 2.1, 12.82), U(sx + 0.45, 1.86, 12.8), U(sx + 0.45, 1.72, 12.8), U(sx + 0.55, 1.64, 12.8)], [0.06, 0.065, 0.065, 0.055], mat(c, tex="Felt"), parent=G("Decor"))
+
+# ============================================================================ FESTIVE PASS (user, 16:45): decor conveyors + big tree + fill
+# Decorative present conveyors run high along walls, from one wall chute to another. The belt surface reaches inside
+# both chute housings, so BeltRiders' wrap (end -> start) happens out of sight behind the flaps: no gift pops in or out.
+DB = empty("DecorBelts", parent=root)   # not a G() group: its children must stay separate objects (Unity adds BeltScroll/BeltRiders)
+_db = [0]
+
+
+def chute(x, z, top, facing, axis="z"):
+    """Wall chute housing around a belt end. facing = +1/-1: the open side points along +axis/-axis (into the room)."""
+    g = G("Belts")
+    w, h, d = 0.95, 0.75, 0.7
+    def P(along, y, perp=0.0):
+        return U(x + perp, y, z + along) if axis == "z" else U(x + along, y, z + perp)
+    def S(a, y, p):
+        return US(p, y, a) if axis == "z" else US(a, y, p)
+    c = -facing * d / 2   # housing sits behind the opening, toward the wall
+    box("Chute Top", S(d, 0.08, w), P(c, top + h - 0.04), mat("3A4256"), r=0.03, segs=1, parent=g)
+    for s in (-1, 1):
+        box("Chute Side", S(d, h, 0.08), P(c, top + h / 2 - 0.12, s * (w / 2 - 0.04)), mat("3A4256"), r=0.03, segs=1, parent=g)
+    box("Chute Back", S(0.05, h, w), P(-facing * d, top + h / 2 - 0.12), mat("16202E"), r=0, parent=g)
+    box("Chute Bottom", S(d, 0.06, w), P(c, top - 0.15), mat("3A4256"), r=0.02, segs=1, parent=g)
+    box("Chute Rim", S(0.08, 0.1, w + 0.12), P(0, top + h), mat(RED), r=0.03, segs=1, parent=g)
+    box("Chute Lamp", S(0.1, 0.12, 0.3), P(0.02 * facing, top + h + 0.1), mat(GOLD, glow=6.0), r=0.04, segs=1, parent=g)
+    for k in range(4):   # hanging flap strips over the opening
+        box("Chute Flap", S(0.03, h - 0.2, w / 4 - 0.02), P(0.01 * facing, top + (h - 0.2) / 2 + 0.05, -w / 2 + w / 8 + k * w / 4), mat(WALLS),
+            rot=(random.uniform(-4, 4), 0, 0), r=0.01, segs=1, parent=g)
+
+
+def decor_belt(x, z0, z1, top, axis_x=None):
+    """Elevated wall belt along z from z0 to z1 (travel direction), chutes at both ends, brackets to the wall at axis_x."""
+    _db[0] += 1
+    yaw = 0 if z1 > z0 else 180
+    s = belt(f"DecorBelt{_db[0]}@{yaw}", DB, x, z0, z1, top=top, width=0.6, legs=False)
+    d = 1 if z1 > z0 else -1
+    chute(x, z0 + d * 0.45, top, d)      # entry: open side faces the travel direction
+    chute(x, z1 - d * 0.45, top, -d)     # exit
+    if axis_x is not None:
+        for zz in [z0 + (z1 - z0) * t for t in (0.12, 0.38, 0.62, 0.88)]:
+            box("Belt Bracket", US(abs(axis_x - x) + 0.1, 0.08, 0.08), U((x + axis_x) / 2, top - 0.22, zz), IRON, r=0.01, parent=G("Belts"))
+            box("Bracket Strut", US(0.06, 0.4, 0.06), U(axis_x - 0.05 * (1 if axis_x > x else -1), top - 0.42, zz), IRON, r=0.01, parent=G("Belts"))
+    for side in (-1, 1):   # fairy lights along both rails
+        string_lights([(x + side * 0.36, top + 0.1, z0 + d * 0.8), (x + side * 0.36, top + 0.1, z1 - d * 0.8)], sag=0.04, spacing=0.3)
+    return s
+
+
+decor_belt(-11.4, -4.95, 4.95, 2.2, axis_x=-11.87)    # hall west wall, north-bound
+decor_belt(11.4, 4.95, -4.95, 2.2, axis_x=11.87)      # hall east wall, south-bound
+decor_belt(11.45, 5.15, 12.95, 2.2, axis_x=11.87)     # belt room east wall, into the north wall
+
+# big lit tree in the middle of the hall (between benches 2 and 3, clear of the beams)
+BTX, BTZ = 0.0, 0.15
+bt = G("Big Tree")
+cyl("Pot", 0.34, 0.36, U(BTX, 0.18, BTZ), mat(RED), r2=0.28, r=0.03, parent=bt)
+box("Pot Band", US(0.72, 0.06, 0.72), U(BTX, 0.3, BTZ), mat(GOLD, gloss=True), r=0.02, parent=bt)
+for k in range(5):
+    rad = 1.0 - k * 0.18
+    t = cyl("Tier", rad, 0.75, U(BTX, 0.72 + k * 0.5, BTZ), mat(GREEN), r2=rad * 0.25, verts=28, r=0.06, parent=bt)
+    subsurf(t, 1)
+    for j in range(12):
+        a = j / 12 * math.tau + k * 0.5
+        ball("Bulb", 0.05, U(BTX + math.cos(a) * rad * 0.82, 0.48 + k * 0.5, BTZ + math.sin(a) * rad * 0.82), BULBS[(j + k) % len(BULBS)], seg=8, parent=bt)
+    for j in range(5):
+        a = j / 5 * math.tau + k * 0.9 + 0.3
+        ball("Bauble", 0.075, U(BTX + math.cos(a) * rad * 0.7, 0.6 + k * 0.5, BTZ + math.sin(a) * rad * 0.7), mat([RED, GOLD, "3A86FF", WALLS, "8E5CC7"][j], gloss=True), seg=10, parent=bt)
+kit.star("Star", 0.24, 0.11, 0.08, U(BTX, 3.2, BTZ), mat(GOLD, glow=6.0), parent=bt)
+col("Big Tree", (BTX, 1.3, BTZ), (1.7, 2.6, 1.7))
+light("FFC060", 1.6, 6, (BTX, 1.6, BTZ - 1.1))
+for (gx, gz) in ((-0.75, -0.75), (0.8, -0.7)):
+    for k in range(3):
+        s_ = random.uniform(0.2, 0.3)
+        c_, rb = random.choice(GIFTS)
+        gift((BTX + gx + random.uniform(-0.15, 0.15), 0, BTZ + gz + random.uniform(-0.1, 0.1)), (s_, s_ * 0.85, s_), c_, rb)
+
+# fill: more presents, garlands down the side walls, stockings, candy canes
+for (px, pz, n) in ((-11.0, -1.0, 4), (3.0, 4.2, 3), (11.2, 10.5, 4), (-0.8, 10.5, 3), (2.0, -12.2, 4)):
+    gift_pile(px, pz, n, 0.8)
+garland(-11.8, 11.8, -12.85, y=3.2)
+garland(0.2, 11.8, 12.85, y=3.25)
+for (x, z, rot) in ((-4.0, -4.85, 180), (4.0, -4.85, 180), (-9.0, 12.85, 0), (-1.5, 12.85, 0)):
+    candy_cane((x, 2.3, z), rot)
+for k, c in enumerate([RED, GREEN, GOLD, "3A86FF", RED, GREEN]):   # stockings along the hall's south wall under the bunting
+    sx = -10.5 + k * 4.2 if k < 3 else 2.1 + (k - 3) * 4.2
+    kit.tube("Wall Stocking", [U(sx, 2.0, -4.85), U(sx, 1.76, -4.83), U(sx, 1.62, -4.83), U(sx + 0.1, 1.54, -4.83)], [0.07, 0.075, 0.075, 0.06], mat(c, tex="Felt"), parent=G("Decor"))
+    ring("Stocking Cuff", 0.07, 0.03, U(sx, 2.0, -4.85), mat(CREAM), parent=G("Decor"))
 
 # ============================================================================ scavenging pickup spots (empties, Game Dev spawns parts here)
 MATS = [(-11.2, 0.4, 4.3), (11.2, 0.4, 1.4), (0.0, 0.4, -4.4),            # hall corners and by the lounge door

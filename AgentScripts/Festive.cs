@@ -1,0 +1,165 @@
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+
+// Festive lighting pass (user, 16:45: "the map feels too sad, empty, and depressing"): brighter, warmer ambient,
+// a warmer key light, strong bloom so the emissive string lights glow, and a warm, saturated grade.
+// Shot() renders the OPEN scene (real ambient + post, unlike ArtReview's preview scenes) from the hall.
+//   unity command script run --file AgentScripts/Festive.cs --entry Festive.Shot  (before)
+//   unity command script run --file AgentScripts/Festive.cs --entry Festive.Apply
+public static class Festive
+{
+    public static string Apply()
+    {
+        foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            if (l.type == LightType.Directional) { l.color = new Color(1f, 0.91f, 0.8f); l.intensity = 1.4f; }
+
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.80f, 0.76f, 0.70f);      // warm cream from above
+        RenderSettings.ambientEquatorColor = new Color(0.74f, 0.62f, 0.50f);  // gold at eye level
+        RenderSettings.ambientGroundColor = new Color(0.38f, 0.27f, 0.21f);   // warm wood bounce
+
+        var vol = Object.FindAnyObjectByType<Volume>();
+        var profile = vol.sharedProfile;
+        T Get<T>() where T : VolumeComponent => profile.TryGet(out T c) ? c : profile.Add<T>(true);
+        var bloom = Get<Bloom>(); bloom.active = true;
+        bloom.threshold.Override(0.85f); bloom.intensity.Override(1.1f); bloom.scatter.Override(0.72f);
+        bloom.tint.Override(new Color(1f, 0.88f, 0.7f));
+        var color = Get<ColorAdjustments>(); color.active = true;
+        color.postExposure.Override(0.15f); color.saturation.Override(14f); color.contrast.Override(8f);
+        color.colorFilter.Override(Color.white);
+        var wb = Get<WhiteBalance>(); wb.active = true; wb.temperature.Override(5f); wb.tint.Override(0f);
+        var vig = Get<Vignette>(); vig.active = true; vig.intensity.Override(0.18f); vig.color.Override(new Color(0.25f, 0.1f, 0.05f));
+        EditorUtility.SetDirty(profile);
+
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        AssetDatabase.SaveAssets();
+        return "festive light + post applied";
+    }
+
+    // Keep the 27 s loop small for WebGL: mono, Vorbis ~50, compressed in memory.
+    public static string MusicImport()
+    {
+        const string path = "Assets/Art/Audio/Resources/music_festive.wav";
+        AssetDatabase.ImportAsset(path);
+        var imp = (AudioImporter)AssetImporter.GetAtPath(path);
+        if (!imp) return "missing " + path;
+        imp.forceToMono = true;
+        imp.loadInBackground = true;
+        var st = imp.defaultSampleSettings;
+        st.loadType = AudioClipLoadType.CompressedInMemory; st.compressionFormat = AudioCompressionFormat.Vorbis; st.quality = 0.5f;
+        imp.defaultSampleSettings = st;
+        imp.SaveAndReimport();
+        return "music import set";
+    }
+
+    // Title menu, edited in place (keeps fileIDs): "spray" hint -> "fold", plus an ElfCount label mirroring Input_Code.
+    public static string TitleExtras()
+    {
+        const string path = "Assets/Art/Prefabs/UI/UI_TitleMenu.prefab";
+        var root = PrefabUtility.LoadPrefabContents(path);
+        try
+        {
+            var spray = root.transform.Find("Controls/spray");
+            if (spray) { spray.name = "fold"; spray.GetComponent<TMPro.TMP_Text>().text = "fold"; }
+            if (!root.transform.Find("ElfCount"))
+            {
+                var src = root.transform.Find("Controls/fold") ?? root.transform.Find("Controls/grab");
+                var ec = Object.Instantiate(src.gameObject, root.transform);
+                ec.name = "ElfCount";
+                var rt = (RectTransform)ec.transform;
+                rt.anchoredPosition = new Vector2(-330, -330); rt.sizeDelta = new Vector2(240, 60);
+                var t = ec.GetComponent<TMPro.TMP_Text>(); t.text = "2 elves"; t.fontSize = 34;
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        return "title extras";
+    }
+
+    public static string Check()
+    {
+        var riders = Object.FindObjectsByType<ElfWorkshop.BeltRiders>(FindObjectsSortMode.None);
+        var names = string.Join(",", System.Array.ConvertAll(riders, r => r.name));
+        int stations = 0; foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None)) if (t.name.StartsWith("Station_")) stations++;
+        var hud = new System.Text.StringBuilder();
+        foreach (var n in new[] { "UI_Inventory", "UI_QuotaBar", "UI_Shop", "UI_Cancelled", "UI_TitleMenu" })
+        {
+            bool found = false;
+            foreach (var t in Resources.FindObjectsOfTypeAll<Transform>()) if (t.name == n && t.gameObject.scene.IsValid()) { found = true; break; }
+            hud.Append(n).Append(found ? " ok; " : " MISSING; ");
+        }
+        EditorSceneManager.SaveOpenScenes();
+        return $"riders[{riders.Length}]: {names} | stations {stations} | {hud} | scene {EditorSceneManager.GetActiveScene().path} dirty={EditorSceneManager.GetActiveScene().isDirty}";
+    }
+
+    // Edit-mode preview of the decor belt riders (runs BeltRiders.Start/Update by reflection, then removes the riders; scene not saved).
+    public static string ShotRiders()
+    {
+        var made = new System.Collections.Generic.List<GameObject>();
+        foreach (var r in Object.FindObjectsByType<ElfWorkshop.BeltRiders>(FindObjectsSortMode.None))
+        {
+            int before = r.transform.childCount;
+            typeof(ElfWorkshop.BeltRiders).GetMethod("Start", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(r, null);
+            typeof(ElfWorkshop.BeltRiders).GetMethod("Update", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(r, null);
+            for (int i = before; i < r.transform.childCount; i++) made.Add(r.transform.GetChild(i).gameObject);
+        }
+        var go = new GameObject("RiderCam") { hideFlags = HideFlags.HideAndDontSave };
+        try
+        {
+            var cam = go.AddComponent<Camera>(); cam.fieldOfView = 70f; cam.nearClipPlane = 0.05f;
+            go.transform.SetPositionAndRotation(new Vector3(-8.6f, 1.6f, -2.5f), Quaternion.Euler(-14f, -48f, 0f));
+            go.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
+            var rt = new RenderTexture(1280, 720, 24); cam.targetTexture = rt; cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            RenderTexture.active = null; cam.targetTexture = null;
+            File.WriteAllBytes("Screenshots/festive_riders.png", tex.EncodeToPNG());
+            Object.DestroyImmediate(tex); Object.DestroyImmediate(rt);
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+            foreach (var m in made) Object.DestroyImmediate(m);
+            EditorSceneManager.GetActiveScene();
+        }
+        return $"riders shot, {made.Count} temp riders removed";
+    }
+
+    public static string ShotAfter() => Shot("Screenshots/festive_hall.png");
+    public static string ShotBefore() => Shot("Screenshots/festive_hall_before.png");
+
+    static string Shot(string path)
+    {
+        string[] views = { "hall", "belt" };
+        var poses = new[] { (new Vector3(10.0f, 1.7f, -4.3f), Quaternion.Euler(6f, -60f, 0f)), (new Vector3(1.0f, 1.6f, 5.6f), Quaternion.Euler(8f, 55f, 0f)) };
+        for (int i = 0; i < poses.Length; i++)
+        {
+            var go = new GameObject("FestiveShotCam") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var cam = go.AddComponent<Camera>();
+                cam.fieldOfView = 70f; cam.nearClipPlane = 0.05f;
+                go.transform.SetPositionAndRotation(poses[i].Item1, poses[i].Item2);
+                var data = go.AddComponent<UniversalAdditionalCameraData>();
+                data.renderPostProcessing = true; data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+                RenderTexture.active = null; cam.targetTexture = null;
+                Directory.CreateDirectory("Screenshots");
+                File.WriteAllBytes(path.Replace("_hall", "_" + views[i]), tex.EncodeToPNG());
+                Object.DestroyImmediate(tex); Object.DestroyImmediate(rt);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+        return path;
+    }
+}

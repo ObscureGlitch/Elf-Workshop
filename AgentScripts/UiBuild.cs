@@ -72,6 +72,8 @@ public static class UiBuild
         ArtButton("Btn_Host", root, "T_Btn_Host.png", "Host", new Vector2(0, -110));
         ArtButton("Btn_Join", root, "T_Btn_Join.png", "Join", new Vector2(330, -110));
         CodeInput(root, new Vector2(240, 84), new Vector2(330, -330));   // below the "Join" label
+        var elves = Text("ElfCount", root, "2 elves", 34, Palette.Walls, new Vector2(240, 60));   // Game Dev fills it (hot-seat count, 1-4 keys)
+        elves.rectTransform.anchoredPosition = new Vector2(-330, -330); elves.outlineWidth = 0.25f; elves.outlineColor = Palette.ElfLeather;
 
         // Controls as pictures: keycaps and mouse buttons with a tiny pictogram word under each group.
         var controls = Rect("Controls", root);
@@ -80,7 +82,7 @@ public static class UiBuild
         void Hint(string word, float x) { var t = Text(word, controls, word, 24, Palette.Walls, new Vector2(160, 30)); t.rectTransform.anchoredPosition = new Vector2(x, -58); t.outlineWidth = 0.25f; t.outlineColor = Palette.ElfLeather; }
         Key("T_Key_W", new Vector2(64, 64), -620); Key("T_Key_A", new Vector2(64, 64), -550); Key("T_Key_S", new Vector2(64, 64), -480); Key("T_Key_D", new Vector2(64, 64), -410); Hint("move", -515);
         Key("T_Key_E", new Vector2(64, 64), -230); Hint("grab", -230);
-        Key("T_Mouse_L", new Vector2(56, 78), -40); Hint("spray", -40);
+        Key("T_Mouse_L", new Vector2(56, 78), -40); Hint("fold", -40);
         Key("T_Mouse_R", new Vector2(56, 78), 140); Hint("tape", 140);
         Key("T_Key_Space", new Vector2(150, 68), 360); Hint("start", 360);
         return root;

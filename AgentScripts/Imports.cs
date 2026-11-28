@@ -248,15 +248,16 @@ public static class Imports
                 if (p.Length > 4 && p[4] == "F") t.gameObject.AddComponent<ElfWorkshop.FlickerLight>();
                 t.name = "Light " + p[1];
             }
-            else if (n.StartsWith("MARK_") || (t.parent && t.parent.name.StartsWith("Station_") && n.Length > 3 && n[0] == 'S' && n[2] == '_'))
+            else if (n.StartsWith("MARK_") || (n.StartsWith("DecorBelt") && n != "DecorBelts") || (t.parent && t.parent.name.StartsWith("Station_") && n.Length > 3 && n[0] == 'S' && n[2] == '_'))
             {
                 // MARK_Name@yaw anywhere, and the station contract: Station_N/SN_Child@yaw -> Station_N/Child
                 int at = n.IndexOf('@');
                 float yaw = at > 0 ? float.Parse(n.Substring(at + 1), System.Globalization.CultureInfo.InvariantCulture) : 0f;
                 string clean = at > 0 ? n.Substring(0, at) : n;
-                if (!clean.StartsWith("MARK_")) clean = clean.Substring(3);
+                if (!clean.StartsWith("MARK_") && !clean.StartsWith("DecorBelt")) clean = clean.Substring(3);
                 t.name = clean;
-                if (clean == "InBelt" || clean == "OutBelt")
+                bool decor = clean.StartsWith("DecorBelt");   // wall-mounted present conveyors between two chutes (decoration only)
+                if (clean == "InBelt" || clean == "OutBelt" || decor)
                 {
                     // Game Dev's ConveyorBelt reads transform.forward as the travel direction, so the object must carry only
                     // the yaw. Bake the import's axis conversion into a copy of the mesh, then set rotation = yaw.
@@ -282,7 +283,7 @@ public static class Imports
                     bc.center = m.bounds.center - new Vector3(0, 0.03f, 0); bc.size = new Vector3(m.bounds.size.x, 0.06f, m.bounds.size.z);
                     t.gameObject.AddComponent<ElfWorkshop.BeltScroll>();
                     t.gameObject.isStatic = false;
-                    if (clean == "InBelt")
+                    if (decor)   // station belts stay empty for the players' gifts (user, 16:45); only the decor belts carry presents
                     {
                         var riders = t.gameObject.AddComponent<ElfWorkshop.BeltRiders>();
                         var rso = new SerializedObject(riders);
@@ -290,6 +291,8 @@ public static class Imports
                         string[] gifts = { "Gift_Spare_Red", "Gift_Spare_Green", "Gift_Spare_Gold" };
                         rp.arraySize = gifts.Length;
                         for (int g = 0; g < gifts.Length; g++) rp.GetArrayElementAtIndex(g).objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/{gifts[g]}.prefab");
+                        rso.FindProperty("scale").floatValue = 0.8f;   // big enough to read above the rails from the floor
+                        rso.FindProperty("count").intValue = Mathf.Max(3, Mathf.RoundToInt(m.bounds.size.z / 1.1f));
                         rso.ApplyModifiedPropertiesWithoutUndo();
                     }
                 }
