@@ -209,6 +209,51 @@ public static class ArtReview
         return Shoot("Screenshots/room_wide.png", 62f, Quaternion.Euler(14f, -12f, 0f), new Vector3(1.5f, 1.7f, -5.3f), 0f, Scene, 1280, 720);
     }
 
+
+    // Toy pictures for the order TV: each toy prefab, three-quarter view, transparent background, 512 px.
+    public static string ToyIcons()
+    {
+        const string dir = "Assets/Art/UI/Icons";
+        Directory.CreateDirectory(dir);
+        var made = new System.Collections.Generic.List<string>();
+        foreach (var toy in new[] { "Toy_BlockTower", "Toy_Train", "Toy_Teddy", "Toy_Rocket", "Toy_Robot" })
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var key = Add(scene, new GameObject("Key")).AddComponent<Light>();
+                key.type = LightType.Directional; key.color = Palette.KeyLight; key.intensity = 1.4f;
+                key.transform.rotation = Quaternion.Euler(40f, -30f, 0f);
+                var fill = Add(scene, new GameObject("Fill")).AddComponent<Light>();
+                fill.type = LightType.Directional; fill.color = Palette.AmbientSky; fill.intensity = 0.7f;
+                fill.transform.rotation = Quaternion.Euler(20f, 160f, 0f);
+                var t = Spawn(scene, toy, Vector3.zero);
+                t.transform.rotation = Quaternion.Euler(0, 180 + 30, 0);
+                var b = new Bounds(t.transform.position, Vector3.zero);
+                foreach (var r in t.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+                var cam = Add(scene, new GameObject("Cam")).AddComponent<Camera>();
+                cam.scene = scene; cam.fieldOfView = 25f;
+                cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0, 0, 0, 0);
+                cam.transform.rotation = Quaternion.Euler(15f, 0f, 0f);
+                float dist = b.extents.magnitude / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.05f;
+                cam.transform.position = b.center - cam.transform.forward * dist;
+                var rt = new RenderTexture(512, 512, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+                cam.targetTexture = rt; cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(512, 512, TextureFormat.RGBA32, false);
+                tex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
+                RenderTexture.active = null; cam.targetTexture = null; Object.DestroyImmediate(rt);
+                string path = $"{dir}/T_Icon_{toy}.png";
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                made.Add(path);
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+        AssetDatabase.Refresh();
+        return string.Join(", ", made);
+    }
+
     // ---------- helpers ----------
 
     static GameObject Add(Scene scene, GameObject go) { SceneManager.MoveGameObjectToScene(go, scene); return go; }

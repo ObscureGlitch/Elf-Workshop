@@ -33,8 +33,9 @@ def hexrgb(h):
 _mats = {}
 
 
-def mat(h, glow=0.0, gloss=False):
-    name = ("M_Glow_" if glow else "M_") + h + ("_Gloss" if gloss else "")
+def mat(h, glow=0.0, gloss=False, tex=None):
+    """tex: 'Wood' | 'Plaster' | 'Stone' | 'Felt' | 'Rug' -> material MT_<tex>_<HEX>, tinted detail texture in Unity."""
+    name = f"MT_{tex}_{h}" if tex else ("M_Glow_" if glow else "M_") + h + ("_Gloss" if gloss else "")
     if name in _mats:
         return _mats[name]
     m = bpy.data.materials.new(name)
@@ -176,6 +177,11 @@ def join_by_material(group_parent, prefix):
         j = bpy.context.active_object
         j.name = f"{prefix}_{name}"
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        if name.startswith("MT_"):   # textured: box-project UVs at 1 tile per metre so every surface gets the same grain size
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            bpy.ops.uv.cube_project(cube_size=1.0)
+            bpy.ops.object.mode_set(mode="OBJECT")
         j.parent = group_parent
 
 

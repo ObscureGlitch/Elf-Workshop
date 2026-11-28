@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &5650070880483515515
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4034996912973222997}
+  - component: {fileID: 7337191234877305864}
+  m_Layer: 0
+  m_Name: UI_Rewire
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!224 &4034996912973222997
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5650070880483515515}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 900, y: 640}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &7337191234877305864
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5650070880483515515}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fc54c74484814b4fac48bd54e4ba535, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.RewirePanel
+  panelSprite: {fileID: 21300000, guid: dde60a60acdb6174f8de1b39ba4ecb2a, type: 3}
+  socketSprite: {fileID: 21300000, guid: 9cdc491b522cd5342b509cb2fdba9502, type: 3}
+  plugSprite: {fileID: 21300000, guid: 842ce18caac004048be4deb78a50d4a6, type: 3}
+  shapeSprites:
+  - {fileID: 21300000, guid: 475b4a775d8a7e343bf886fe487dd436, type: 3}
+  - {fileID: 21300000, guid: 0b121267ceafec14584b283c2d6981be, type: 3}
+  - {fileID: 21300000, guid: 25d8b7fe1bef24c4691e3732ec05b58b, type: 3}
+  - {fileID: 21300000, guid: de3f4d313757cf64d81337ecbed1397f, type: 3}
+  OnSolved:
+    m_PersistentCalls:
+      m_Calls: []

@@ -33,6 +33,8 @@ public static class UiBuild
             made.Add(Save(Lobby(hats)));
             made.Add(Save(MiniScoreboard(hats)));
             made.Add(Save(Waiting()));
+            made.Add(Save(Rewire()));
+            made.Add(Save(Gears()));
             for (int i = 0; i < 4; i++) made.Add(Save(MoodChip(moods[i], Palette.Moods[i], SpriteAt($"T_Mood_{moods[i]}.png", Vector4.zero))));
         }
         finally { EditorSceneManager.ClosePreviewScene(preview); }
@@ -42,83 +44,178 @@ public static class UiBuild
 
     // ---------- screens ----------
 
-    // Full-screen title: logo tag, Play Solo / Host / code + Join, controls line.
+    // Full-screen title over the live 3D workshop: garland, drawn logo, three round icon buttons with one word each,
+    // a gift-tag code box, keycap/mouse pictograms instead of a controls sentence, drifting snowflakes.
     static RectTransform TitleMenu()
     {
         var root = Stretch(Rect("UI_TitleMenu", null));
-        // Logo tag holds the tagline too, so it reads on any background (cream wall, navy sky, floor).
-        var logo = Panel("Logo", root, new Vector2(960, 230), new Vector2(0, 300));
-        Text("Title", logo, "ELF WORKSHOP", 96, Palette.ElfLeather, new Vector2(900, 130)).rectTransform.anchoredPosition = new Vector2(0, 30);
-        Text("Tagline", logo, "Wrap Santa's toys before the timer runs out!", 34, Palette.Props, new Vector2(900, 50)).rectTransform.anchoredPosition = new Vector2(0, -65);
+        var garland = Img("Garland", root, SpriteAt("T_Garland.png", Vector4.zero), new Vector2(1920, 140), Vector2.zero);
+        garland.rectTransform.anchorMin = new Vector2(0, 1); garland.rectTransform.anchorMax = new Vector2(1, 1); garland.rectTransform.pivot = new Vector2(0.5f, 1);
+        garland.rectTransform.sizeDelta = new Vector2(0, 140); garland.preserveAspect = false; garland.type = Image.Type.Tiled;
+        var flake = SpriteAt("T_Snowflake.png", Vector4.zero);
+        var rnd = new System.Random(3);
+        for (int i = 0; i < 14; i++)
+        {
+            var f = Img("Snowflake", root, flake, Vector2.one * (24 + rnd.Next(30)), new Vector2(rnd.Next(-930, 930), rnd.Next(-500, 500)));
+            f.color = new Color(1, 1, 1, 0.55f + (float)rnd.NextDouble() * 0.35f);
+            Wobble(f.gameObject, bob: 0f, wiggle: 30f, fall: 25f + rnd.Next(30), hover: 1f);
+        }
+        var logo = Img("Logo", root, SpriteAt("T_Logo.png", Vector4.zero), new Vector2(1100, 420), new Vector2(0, 250));
+        Wobble(logo.gameObject, bob: 8f, wiggle: 1.5f, fall: 0f, hover: 1f);
 
-        var menu = Panel("Menu", root, new Vector2(620, 380), new Vector2(0, -70));
-        Button("Btn_Solo", menu, "Solo", Palette.ElfPrimary, new Vector2(520, 90), new Vector2(0, 115));
-        Button("Btn_Host", menu, "Host a night", Palette.Props, new Vector2(520, 90), new Vector2(0, 5));
-        CodeInput(menu, new Vector2(200, 90), new Vector2(-160, -115));
-        Button("Btn_Join", menu, "Join a night", Palette.ToyBrown, new Vector2(300, 90), new Vector2(110, -115));
+        ArtButton("Btn_Solo", root, "T_Btn_Solo.png", "Solo", new Vector2(-330, -110));
+        ArtButton("Btn_Host", root, "T_Btn_Host.png", "Host", new Vector2(0, -110));
+        ArtButton("Btn_Join", root, "T_Btn_Join.png", "Join", new Vector2(330, -110));
+        CodeInput(root, new Vector2(240, 84), new Vector2(330, -330));   // below the "Join" label
 
-        var controlsTag = Panel("ControlsTag", root, new Vector2(1560, 76), new Vector2(0, -400));
-        Text("Controls", controlsTag,
-            "<b>WASD</b> move   <b>Mouse</b> look   <b>E</b> pick up / place   <b>Left click</b> spray paper   <b>Right click</b> tape",
-            28, Palette.ElfLeather, new Vector2(1500, 50));
+        // Controls as pictures: keycaps and mouse buttons with a tiny pictogram word under each group.
+        var controls = Rect("Controls", root);
+        controls.anchoredPosition = new Vector2(0, -455);
+        void Key(string sprite, Vector2 size, float x) => Img(sprite, controls, SpriteAt(sprite + ".png", Vector4.zero), size, new Vector2(x, 0));
+        void Hint(string word, float x) { var t = Text(word, controls, word, 24, Palette.Walls, new Vector2(160, 30)); t.rectTransform.anchoredPosition = new Vector2(x, -58); t.outlineWidth = 0.25f; t.outlineColor = Palette.ElfLeather; }
+        Key("T_Key_W", new Vector2(64, 64), -620); Key("T_Key_A", new Vector2(64, 64), -550); Key("T_Key_S", new Vector2(64, 64), -480); Key("T_Key_D", new Vector2(64, 64), -410); Hint("move", -515);
+        Key("T_Key_E", new Vector2(64, 64), -230); Hint("grab", -230);
+        Key("T_Mouse_L", new Vector2(56, 78), -40); Hint("spray", -40);
+        Key("T_Mouse_R", new Vector2(56, 78), 140); Hint("tape", 140);
+        Key("T_Key_Space", new Vector2(150, 68), 360); Hint("start", 360);
         return root;
     }
 
-    // Lobby: the join code big, then four hat slots. Empty slots: Game Dev dims them (CanvasGroup alpha 0.35) and sets Status.
+    // Lobby: the code on four gift tiles (CodeTiles mirrors CodeText, which stays hidden), hats on plinths, a round play button.
     static RectTransform Lobby(Sprite[] hats)
     {
-        var root = Panel("UI_Lobby", null, new Vector2(1000, 620), Vector2.zero);
-        Text("CodeLabel", root, "Your code:", 34, Palette.ElfLeather, new Vector2(600, 50)).rectTransform.anchoredPosition = new Vector2(0, 240);
-        var code = Text("CodeText", root, "ABCD", 120, Palette.Props, new Vector2(800, 140));
-        code.rectTransform.anchoredPosition = new Vector2(0, 150);
-        code.characterSpacing = 18f;
+        var root = Panel("UI_Lobby", null, new Vector2(1060, 640), Vector2.zero);
+        var code = Text("CodeText", root, "ABCD", 10, Palette.Props, new Vector2(10, 10));
+        code.enabled = false;   // Game Dev writes here; the tiles show it
+        var tileSprite = SpriteAt("T_GiftTile.png", Vector4.zero);
+        var letters = new TMP_Text[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var tile = Img($"Code Tile {i + 1}", root, tileSprite, new Vector2(140, 150), new Vector2(-240 + i * 160, 175));
+            letters[i] = Text("Letter", tile.transform, "?", 72, Palette.ElfLeather, new Vector2(100, 90));
+            letters[i].rectTransform.anchoredPosition = new Vector2(0, -12);
+            letters[i].fontStyle = FontStyles.Bold;
+        }
+        var tiles = root.gameObject.AddComponent<ElfWorkshop.CodeTiles>();
+        var so = new SerializedObject(tiles);
+        so.FindProperty("source").objectReferenceValue = code;
+        var arr = so.FindProperty("letters"); arr.arraySize = 4;
+        for (int i = 0; i < 4; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = letters[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        var plinth = SpriteAt("T_Dot.png", Vector4.zero);
         for (int i = 0; i < 4; i++)
         {
             var slot = Rect($"Slot_P{i + 1}", root);
-            slot.sizeDelta = new Vector2(200, 230);
-            slot.anchoredPosition = new Vector2(-330 + i * 220, -40);
+            slot.sizeDelta = new Vector2(210, 230);
+            slot.anchoredPosition = new Vector2(-345 + i * 230, -55);
             slot.gameObject.AddComponent<CanvasGroup>();
-            Img("Hat", slot, hats[i], new Vector2(150, 150), new Vector2(0, 40));
-            var name = Text("Name", slot, Names[i], 34, Palette.ElfLeather, new Vector2(200, 50));
-            name.rectTransform.anchoredPosition = new Vector2(0, -60);
-            var status = Text("Status", slot, "waiting…", 26, Palette.Shadow, new Vector2(200, 40));
-            status.rectTransform.anchoredPosition = new Vector2(0, -100);
+            Img("Plinth", slot, plinth, new Vector2(170, 40), new Vector2(0, -25), new Color(Palette.ElfLeather.r, Palette.ElfLeather.g, Palette.ElfLeather.b, 0.25f)).preserveAspect = false;
+            var hat = Img("Hat", slot, hats[i], new Vector2(150, 150), new Vector2(0, 40));
+            Wobble(hat.gameObject, bob: 5f, wiggle: 3f, fall: 0f, hover: 1f);
+            var name = Text("Name", slot, Names[i], 30, Palette.ElfLeather, new Vector2(210, 44));
+            name.rectTransform.anchoredPosition = new Vector2(0, -70);
+            var status = Text("Status", slot, "...", 26, Palette.Shadow, new Vector2(210, 36));
+            status.rectTransform.anchoredPosition = new Vector2(0, -104);
         }
-        Button("Btn_Start", root, "Start the night", Palette.ElfPrimary, new Vector2(420, 84), new Vector2(0, -240));
+        ArtButton("Btn_Start", root, "T_Btn_Play.png", "", new Vector2(0, -255)).GetComponent<RectTransform>().sizeDelta = new Vector2(150, 150);
         return root;
     }
 
     // Top-right corner: four rows of hat + name + score. Game Dev hides rows for empty seats.
     static RectTransform MiniScoreboard(Sprite[] hats)
     {
-        var root = Panel("UI_MiniScoreboard", null, new Vector2(420, 300), Vector2.zero);
+        var root = Panel("UI_MiniScoreboard", null, new Vector2(330, 300), Vector2.zero);
         root.anchorMin = root.anchorMax = root.pivot = new Vector2(1, 1);
         root.anchoredPosition = new Vector2(-24, -24);
         for (int i = 0; i < 4; i++)
         {
             var row = Rect($"Row_P{i + 1}", root);
-            row.sizeDelta = new Vector2(380, 60);
+            row.sizeDelta = new Vector2(290, 60);
             row.anchoredPosition = new Vector2(0, 99 - i * 66);
-            Img("Hat", row, hats[i], new Vector2(56, 56), new Vector2(-155, 0));
-            var name = Text("Name", row, Names[i], 30, Palette.ElfLeather, new Vector2(180, 56));
-            name.rectTransform.anchoredPosition = new Vector2(-25, 0);
-            name.alignment = TextAlignmentOptions.Left;
-            var score = Text("Score", row, "0", 36, Palette.ElfLeather, new Vector2(110, 56));
-            score.rectTransform.anchoredPosition = new Vector2(125, 0);
+            Img("Hat", row, hats[i], new Vector2(60, 60), new Vector2(-105, 0));
+            var name = Text("Name", row, Names[i], 1, Palette.ElfLeather, new Vector2(10, 10));
+            name.enabled = false;   // the hat says who it is; kept so Game Dev's wiring still finds it
+            var score = Text("Score", row, "0", 44, Palette.ElfLeather, new Vector2(170, 56));
+            score.rectTransform.anchoredPosition = new Vector2(45, 0);
             score.alignment = TextAlignmentOptions.Right;
             score.fontStyle = FontStyles.Bold;
         }
         return root;
     }
 
-    // "Waiting for other elves…" tag, bottom centre. Game Dev toggles it while others are still wrapping.
+    // Waiting: a wobbling hourglass and a short line, bottom centre.
     static RectTransform Waiting()
     {
-        var root = Panel("UI_Waiting", null, new Vector2(780, 90), Vector2.zero);
+        var root = Panel("UI_Waiting", null, new Vector2(420, 110), Vector2.zero);
         root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 0f);
         root.anchoredPosition = new Vector2(0, 140);
-        Text("Label", root, "Done! Waiting for other elves...", 34, Palette.ElfLeather, new Vector2(740, 70));
+        var glass = Img("Hourglass", root, SpriteAt("T_Hourglass.png", Vector4.zero), new Vector2(70, 88), new Vector2(-140, 0));
+        Wobble(glass.gameObject, bob: 0f, wiggle: 18f, fall: 0f, hover: 1f);
+        Text("Label", root, "Waiting...", 40, Palette.ElfLeather, new Vector2(280, 70)).rectTransform.anchoredPosition = new Vector2(40, 0);
         return root;
+    }
+
+    // Emergency mini-game #1. RewirePanel builds its own wires and sockets on Open(); this wires its sprites.
+    static RectTransform Rewire()
+    {
+        var root = Rect("UI_Rewire", null);
+        root.sizeDelta = new Vector2(900, 640);
+        var panel = root.gameObject.AddComponent<ElfWorkshop.RewirePanel>();
+        var so = new SerializedObject(panel);
+        so.FindProperty("panelSprite").objectReferenceValue = SpriteAt("T_FixPanel.png", Vector4.zero);
+        so.FindProperty("socketSprite").objectReferenceValue = SpriteAt("T_Socket.png", Vector4.zero);
+        so.FindProperty("plugSprite").objectReferenceValue = SpriteAt("T_Plug.png", Vector4.zero);
+        var shapes = so.FindProperty("shapeSprites"); shapes.arraySize = 4;
+        string[] names = { "Circle", "Star", "Square", "Triangle" };
+        for (int i = 0; i < 4; i++) shapes.GetArrayElementAtIndex(i).objectReferenceValue = SpriteAt($"T_Shape_{names[i]}.png", Vector4.zero);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        root.gameObject.SetActive(false);   // Game Dev calls Open() when the belt breaks
+        return root;
+    }
+
+    // Emergency mini-game #2.
+    static RectTransform Gears()
+    {
+        var root = Rect("UI_Gears", null);
+        root.sizeDelta = new Vector2(900, 640);
+        var panel = root.gameObject.AddComponent<ElfWorkshop.GearsPanel>();
+        var so = new SerializedObject(panel);
+        so.FindProperty("panelSprite").objectReferenceValue = SpriteAt("T_FixPanel.png", Vector4.zero);
+        so.FindProperty("gearSprite").objectReferenceValue = SpriteAt("T_Gear.png", Vector4.zero);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        root.gameObject.SetActive(false);
+        return root;
+    }
+
+    // Round picture button with a one-word label underneath; hover grows it (UiWobble).
+    static Button ArtButton(string name, Transform parent, string sprite, string label, Vector2 pos)
+    {
+        var rt = Rect(name, parent);
+        rt.sizeDelta = new Vector2(220, 220); rt.anchoredPosition = pos;
+        var img = rt.gameObject.AddComponent<Image>();
+        img.sprite = SpriteAt(sprite, Vector4.zero); img.preserveAspect = true;
+        var b = rt.gameObject.AddComponent<Button>();
+        var cb = b.colors; cb.highlightedColor = Color.white; cb.pressedColor = new Color(0.85f, 0.85f, 0.85f); cb.selectedColor = Color.white; b.colors = cb;
+        Wobble(rt.gameObject, bob: 5f, wiggle: 2f, fall: 0f, hover: 1.12f);
+        if (label.Length > 0)
+        {
+            var t = Text("Label", rt, label, 44, Palette.Walls, new Vector2(240, 60));
+            t.rectTransform.anchoredPosition = new Vector2(0, -140);
+            t.fontStyle = FontStyles.Bold; t.outlineWidth = 0.3f; t.outlineColor = Palette.ElfLeather;
+        }
+        return b;
+    }
+
+    static void Wobble(GameObject go, float bob, float wiggle, float fall, float hover)
+    {
+        var w = go.AddComponent<ElfWorkshop.UiWobble>();
+        var so = new SerializedObject(w);
+        so.FindProperty("bob").floatValue = bob;
+        so.FindProperty("wiggle").floatValue = wiggle;
+        so.FindProperty("fall").floatValue = fall;
+        so.FindProperty("hoverScale").floatValue = hover;
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     // Small chip for the order banner: mood color, cream icon, cream label.
@@ -163,12 +260,13 @@ public static class UiBuild
         return rt;
     }
 
-    static Image Img(string name, Transform parent, Sprite sprite, Vector2 size, Vector2 pos)
+    static Image Img(string name, Transform parent, Sprite sprite, Vector2 size, Vector2 pos, Color? color = null)
     {
         var rt = Rect(name, parent);
         rt.sizeDelta = size; rt.anchoredPosition = pos;
         var img = rt.gameObject.AddComponent<Image>();
         img.sprite = sprite; img.preserveAspect = true; img.raycastTarget = false;
+        img.color = color ?? Color.white;
         return img;
     }
 
@@ -212,7 +310,7 @@ public static class UiBuild
         var area = Stretch(Rect("Text Area", rt));
         area.offsetMin = new Vector2(24, 8); area.offsetMax = new Vector2(-24, -8);
         area.gameObject.AddComponent<RectMask2D>();
-        var placeholder = Text("Placeholder", area, "CODE", 40, new Color(Palette.ElfLeather.r, Palette.ElfLeather.g, Palette.ElfLeather.b, 0.35f), Vector2.zero);
+        var placeholder = Text("Placeholder", area, "????", 40, new Color(Palette.ElfLeather.r, Palette.ElfLeather.g, Palette.ElfLeather.b, 0.35f), Vector2.zero);
         Stretch(placeholder.rectTransform);
         var text = Text("Text", area, "", 40, Palette.ElfLeather, Vector2.zero);
         Stretch(text.rectTransform);

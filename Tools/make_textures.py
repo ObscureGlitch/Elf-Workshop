@@ -1,0 +1,113 @@
+"""Hand-made-looking detail textures (Pillow only). Run from ElfWorkshop:  python Tools/make_textures.py [out_dir]
+
+They are near-white with darker detail, so the material color tints them (Unity _BaseColor x _BaseMap):
+the palette stays in charge and the texture only adds grain, blotches and wear, which breaks the
+"everything is the same smooth plastic" look. All tile seamlessly. Seeded, so reruns are identical.
+"""
+import math, os, random, sys
+from PIL import Image, ImageDraw, ImageFilter
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join("Assets", "Art", "Textures")
+N = 256
+rng = random.Random(11)
+
+
+def tile_noise(n, cells, seed):
+    """Smooth value noise that wraps at the edges (seamless)."""
+    r = random.Random(seed)
+    grid = [[r.random() for _ in range(cells)] for _ in range(cells)]
+    img = Image.new("L", (n, n))
+    px = img.load()
+    for y in range(n):
+        for x in range(n):
+            fx, fy = x / n * cells, y / n * cells
+            x0, y0 = int(fx), int(fy)
+            tx, ty = fx - x0, fy - y0
+            tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+            a = grid[y0 % cells][x0 % cells]; b = grid[y0 % cells][(x0 + 1) % cells]
+            c = grid[(y0 + 1) % cells][x0 % cells]; d = grid[(y0 + 1) % cells][(x0 + 1) % cells]
+            v = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
+            px[x, y] = int(v * 255)
+    return img
+
+
+def blend(base, layer, lo, hi):
+    """Map layer 0..255 into a multiply between lo..hi (1.0 = untouched) and apply to base."""
+    b, l = base.load(), layer.load()
+    for y in range(N):
+        for x in range(N):
+            k = lo + (hi - lo) * l[x, y] / 255
+            b[x, y] = int(min(255, b[x, y] * k))
+    return base
+
+
+def wood():
+    """Long grain streaks along V (planks run along the texture's V), a couple of knots, soft wear."""
+    img = Image.new("L", (N, N), 255)
+    px = img.load()
+    warp = tile_noise(N, 4, 1)
+    wp = warp.load()
+    for y in range(N):
+        for x in range(N):
+            w = (wp[x, y] / 255 - 0.5) * 10
+            g = 0.5 + 0.5 * math.sin((x + w) / N * math.tau * 9) * math.sin((x + w * 0.5) / N * math.tau * 23 + 1.3)
+            px[x, y] = int(255 * (0.86 + 0.14 * g))
+    d = ImageDraw.Draw(img)
+    for _ in range(2):  # knots
+        cx, cy = rng.randrange(20, N - 20), rng.randrange(20, N - 20)
+        for r in range(14, 2, -3):
+            d.ellipse([cx - r * 0.6, cy - r, cx + r * 0.6, cy + r], outline=int(150 + r * 4), width=2)
+    img = img.filter(ImageFilter.GaussianBlur(0.8))
+    return blend(img, tile_noise(N, 3, 2), 0.88, 1.0)
+
+
+def plaster():
+    """Soft blotchy lime plaster with a few hairline cracks."""
+    img = Image.new("L", (N, N), 250)
+    img = blend(img, tile_noise(N, 5, 3), 0.9, 1.0)
+    img = blend(img, tile_noise(N, 16, 4), 0.95, 1.0)
+    d = ImageDraw.Draw(img)
+    for _ in range(3):
+        x, y = rng.randrange(N), rng.randrange(N)
+        for _ in range(10):
+            nx, ny = x + rng.randint(-9, 9), y + rng.randint(2, 10)
+            d.line([(x % N, y % N), (nx % N, ny % N)], fill=215, width=1)
+            x, y = nx, ny
+    return img.filter(ImageFilter.GaussianBlur(0.4))
+
+
+def stone():
+    """Speckled, pitted stone."""
+    img = Image.new("L", (N, N), 245)
+    img = blend(img, tile_noise(N, 6, 5), 0.82, 1.0)
+    px = img.load()
+    for _ in range(900):
+        x, y = rng.randrange(N), rng.randrange(N)
+        px[x, y] = int(px[x, y] * rng.uniform(0.7, 0.9))
+    return img.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def felt():
+    """Fine fuzzy fibres for the elves' felt and the rug."""
+    img = Image.new("L", (N, N), 245)
+    img = blend(img, tile_noise(N, 32, 6), 0.9, 1.0)
+    img = blend(img, tile_noise(N, 64, 7), 0.93, 1.0)
+    return img
+
+
+def rug():
+    """Woven rug: soft diamond pattern in the middle, stripes at the ends (tinted green in Unity)."""
+    img = Image.new("L", (N, N), 240)
+    d = ImageDraw.Draw(img)
+    for i in range(0, N, 32):
+        for j in range(0, N, 32):
+            d.polygon([(i + 16, j + 4), (i + 28, j + 16), (i + 16, j + 28), (i + 4, j + 16)], outline=200, width=2)
+    return blend(img, tile_noise(N, 48, 8), 0.9, 1.0)
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug)):
+        im = make().convert("RGB")
+        im.save(os.path.join(OUT, f"T_{name}.png"))
+        print(f"T_{name}.png")

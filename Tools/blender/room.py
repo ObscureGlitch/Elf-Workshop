@@ -29,7 +29,7 @@ X0, X1, Z0, Z1, H = -7.0, 7.0, -6.0, 5.25, 3.6
 
 # ------------------------------------------------------------------ floor: staggered walnut planks
 floor = empty("Floor", parent=root)
-shades = [mat(FLOOR), mat(WOOD_MID), mat("6E4429")]
+shades = [mat(FLOOR, tex="Wood"), mat(WOOD_MID, tex="Wood"), mat("6E4429", tex="Wood")]
 w = 0.28
 x = X0
 col = 0
@@ -39,14 +39,15 @@ while x < X1 - 1e-3:
         L = random.uniform(1.4, 2.8)
         z0, z1 = max(z, Z0), min(z + L, Z1)
         if z1 - z0 > 0.1:
-            box("Plank", USize(w - 0.008, 0.05, z1 - z0 - 0.008), U(x + w / 2, -0.025, (z0 + z1) / 2), random.choice(shades), r=0.008, segs=1, parent=floor)
+            box("Plank", USize(w - 0.008, 0.05, z1 - z0 - 0.008), U(x + w / 2, -0.025 + random.uniform(-0.004, 0.004), (z0 + z1) / 2), random.choice(shades),
+                rot=(random.uniform(-0.4, 0.4), random.uniform(-0.3, 0.3), random.uniform(-0.6, 0.6)), r=0.008, segs=1, parent=floor)
         z += L
     x += w
     col += 1
 
 # ------------------------------------------------------------------ walls: wood wainscot + cream plaster
 walls = empty("Walls", parent=root)
-plaster, wains, trim, beam = mat(WALLS), mat(WOOD_MID), mat(WOOD_DARK), mat(WOOD_DARK)
+plaster, wains, trim, beam = mat(WALLS, tex="Plaster"), mat(WOOD_MID, tex="Wood"), mat(WOOD_DARK, tex="Wood"), mat(WOOD_DARK, tex="Wood")
 
 
 def wall_run(name, a, b, axis, at, cut=None):
@@ -132,7 +133,7 @@ box("Ceiling", USize(X1 - X0, 0.1, Z1 - Z0), U(0, H + 0.05, (Z0 + Z1) / 2), mat(
 # ------------------------------------------------------------------ fireplace (left part of the back wall)
 fp = empty("Fireplace", parent=root)
 FX, FW, FH = -4.3, 2.4, 1.5
-stones = [mat(STONE), mat(STONE_DARK), mat("BFAE95")]
+stones = [mat(STONE, tex="Stone"), mat(STONE_DARK, tex="Stone"), mat("BFAE95", tex="Stone")]
 box("Hearth", USize(FW + 0.4, 0.14, 0.9), U(FX, 0.07, Z1 - 0.45), mat(STONE_DARK), r=0.05, parent=fp)
 box("Firebox", USize(1.3, 1.0, 0.1), U(FX, 0.55, Z1 + 0.02), mat("2A1A14"), r=0.02, parent=fp)  # dark back panel; the fire sits in front of it
 # Stone surround built from rounded stones in courses, leaving the firebox opening.
@@ -145,7 +146,8 @@ for row in range(9):
         cx = xx + sw / 2
         in_opening = abs(cx - FX) < 0.62 and y < 1.05
         if not in_opening:
-            box("Stone", USize(sw - 0.02, 0.17, 0.3 + random.uniform(-0.03, 0.03)), U(cx, y, Z1 - 0.15), random.choice(stones), r=0.05, segs=2, parent=fp)
+            box("Stone", USize(sw - 0.02, 0.17 + random.uniform(-0.02, 0.02), 0.3 + random.uniform(-0.05, 0.05)), U(cx, y, Z1 - 0.15 - random.uniform(0, 0.04)), random.choice(stones),
+                rot=(random.uniform(-3, 3), random.uniform(-3, 3), random.uniform(-4, 4)), r=0.05, segs=2, parent=fp)
         xx += sw
 kit.keep_upper(ring("Arch Stones", 0.62, 0.11, U(FX, 1.0, Z1 - 0.2), mat(STONE), rot=(90, 0, 0), seg=24, parent=fp)).scale = (1, 1, 1.6)
 box("Chimney", USize(1.9, H - 1.9, 0.5), U(FX, 1.9 + (H - 1.9) / 2, Z1 - 0.1), mat(STONE), r=0.04, parent=fp)
@@ -185,6 +187,7 @@ kit.star("Star", 0.2, 0.09, 0.06, U(TX, 2.6, TZ), mat(GOLD, glow=2.0), parent=tr
 
 def gift(loc, size, body, ribbon, parent):
     g = empty("Gift", loc, parent)
+    g.rotation_euler = Euler((0, 0, math.radians(random.uniform(-25, 25))))
     box("Box", size, (0, 0, size[2] / 2), body, r=0.03, parent=g)
     box("Ribbon A", (size[0] + 0.01, 0.06, size[2] + 0.01), (0, 0, size[2] / 2), ribbon, r=0.01, parent=g)
     box("Ribbon B", (0.06, size[1] + 0.01, size[2] + 0.01), (0, 0, size[2] / 2), ribbon, r=0.01, parent=g)
@@ -211,7 +214,7 @@ for (lx, lz) in [(-2.6, 0.2), (2.6, 0.2), (-2.6, 3.4), (2.6, 3.4)]:
 
 # ------------------------------------------------------------------ main workbench (keeps Game Dev's collider: 4 x 0.6 x 1.6 at z 1.5)
 bench = empty("Bench", parent=root)
-top = mat(WOOD_LIGHT)
+top = mat(WOOD_LIGHT, tex="Wood")
 box("Top", USize(4.0, 0.08, 1.6), U(0, 0.56, 1.5), top, r=0.03, parent=bench)
 for i in range(1, 6):
     box("Top Seam", USize(0.012, 0.01, 1.58), U(-2 + i * 0.66, 0.6, 1.5), mat(WOOD_MID), r=0, parent=bench)
@@ -270,7 +273,7 @@ for i in range(3):
 cyl("Pipe", 0.14, 1.6, U(CX + 0.4, 2.6, 4.5), mat(SHADOW), verts=20, r=0.03, parent=mc)
 
 # ------------------------------------------------------------------ rug, side table with wrapping supplies, door
-box("Rug", USize(2.6, 0.02, 1.6), U(0.2, 0.01, -1.6), mat(GREEN), r=0.01, parent=root)
+box("Rug", USize(2.6, 0.02, 1.6), U(0.2, 0.01, -1.6), mat(GREEN, tex="Rug"), r=0.01, parent=root)
 box("Rug Border", USize(2.8, 0.015, 1.8), U(0.2, 0.006, -1.6), mat(CREAM), r=0.01, parent=root)
 side = empty("Side Table", parent=root)
 box("Top", USize(1.6, 0.07, 0.8), U(-4.6, 0.6, 0.8), top, r=0.025, parent=side)
@@ -287,6 +290,80 @@ for i in range(4):
     box("Door Plank", USize(0.012, 2.1, 0.01), U(-2.95 + i * 0.3, 1.1, Z0 + 0.1), mat(WOOD_DARK), r=0, parent=door)
 ball("Knob", 0.05, U(-2.05, 1.05, Z0 + 0.12), mat(GOLD, gloss=True), parent=door)
 kit.blob("Wreath", [(math.cos(a / 10 * math.tau) * 0.25, 0, math.sin(a / 10 * math.tau) * 0.25, 0.09) for a in range(10)], U(-2.5, 1.75, Z0 + 0.12), mat(PINE), resolution=0.03, parent=door)
+
+
+# ------------------------------------------------------------------ story props: the workshop is mid-shift, not a showroom
+story = empty("Story", parent=root)
+paper_red, paper_cream = mat(RED), mat(WALLS)
+
+
+def crumple(name, at, size):
+    pts = [(random.uniform(-size, size) * 0.6, random.uniform(-size, size) * 0.6, random.uniform(-size, size) * 0.6, size * random.uniform(0.55, 0.8)) for _ in range(6)]
+    return kit.blob(name, pts, at, random.choice([paper_red, paper_red, paper_cream]), resolution=size * 0.35, parent=story)
+
+
+# Crumpled failed wraps around the bench and by the bin.
+for i in range(14):
+    a = random.uniform(0, math.tau)
+    d = random.uniform(2.3, 3.4)
+    crumple("Paper Ball", U(math.cos(a) * d, 0.06, 1.5 + math.sin(a) * d * 0.6), random.uniform(0.05, 0.08))
+cyl("Bin", 0.22, 0.45, U(2.6, 0.225, -0.6), mat(WOOD_MID, tex="Wood"), r2=0.26, verts=20, r=0.02, parent=story)
+for i in range(6):
+    crumple("Bin Paper", U(2.6 + random.uniform(-0.12, 0.12), 0.45 + random.uniform(0, 0.15), -0.6 + random.uniform(-0.12, 0.12)), 0.08)
+# Stockings on the mantel, one per player color (gold, red, cream, blue), cream fur cuffs.
+for i, c in enumerate(["E8B23A", "C8423F", "EBCB9F", "5868C0"]):
+    sx = -4.95 + i * 0.42
+    kit.tube("Stocking", [U(sx, 1.83, Z1 - 0.48), U(sx, 1.6, Z1 - 0.5), U(sx, 1.45, Z1 - 0.5), U(sx + 0.1, 1.38, Z1 - 0.5)], [0.07, 0.075, 0.075, 0.06], mat(c), parent=story)
+    ring("Stocking Cuff", 0.07, 0.03, U(sx, 1.83, Z1 - 0.48), mat(CREAM), parent=story)
+# Cookies and milk for Santa on the side table, one cookie half eaten.
+cyl("Plate", 0.14, 0.02, U(-4.2, 0.645, 1.0), mat("F4F1EA"), r=0.008, parent=story)
+for i in range(3):
+    cyl("Cookie", 0.045, 0.015, U(-4.25 + i * 0.05, 0.665 + i * 0.012, 0.98 + i * 0.02), mat(CARAMEL), rot=(random.uniform(-8, 8), 0, 0), verts=14, r=0.005, parent=story)
+cyl("Milk", 0.04, 0.12, U(-4.05, 0.7, 1.08), mat("F4F1EA"), r=0.01, verts=16, parent=story)
+# Naughty-or-nice scroll and toy blueprints pinned to the wall by the window.
+box("Scroll", USize(0.42, 0.75, 0.01), U(-0.7, 1.75, Z1 - 0.02), mat(CREAM, tex="Plaster"), rot=(0, 0, random.uniform(-3, 3)), r=0.004, parent=story)
+for yy in (2.12, 1.38):
+    cyl("Scroll Roll", 0.025, 0.46, U(-0.7, yy, Z1 - 0.03), mat(CARAMEL), rot=(0, 90, 0), verts=10, r=0.005, parent=story)
+for k in range(8):
+    box("Scroll Line", USize(random.uniform(0.18, 0.3), 0.012, 0.004), U(-0.74, 2.0 - k * 0.075, Z1 - 0.03), mat(RED if k % 3 == 2 else LEATHER), r=0, parent=story)
+for bx, by, ang in [(4.25, 1.55, -4)]:
+    box("Blueprint", USize(0.5, 0.36, 0.01), U(bx, by, Z1 - 0.02), mat("3D6FA8"), rot=(0, 0, ang), r=0.004, parent=story)
+    for j in range(4):
+        box("Blueprint Line", USize(random.uniform(0.15, 0.35), 0.01, 0.004), U(bx, by + 0.1 - j * 0.07, Z1 - 0.03), mat("E8F0FA"), rot=(0, 0, ang), r=0, parent=story)
+    ball("Pin", 0.015, U(bx, by + 0.16, Z1 - 0.035), mat(RED, gloss=True), parent=story)
+# Sack of toys in the corner with a teddy ear and a block poking out, plus a step stool.
+kit.blob("Sack", [(0, 0, 0.0, 0.32), (0.05, 0.05, 0.25, 0.26), (-0.05, 0, 0.4, 0.18)], U(-6.2, 0.3, 3.9), mat("B5865A", tex="Felt"), resolution=0.04, parent=story)
+ball("Sack Teddy Ear", 0.06, U(-6.1, 0.92, 3.85), mat(CARAMEL), parent=story)
+box("Sack Block", USize(0.14, 0.14, 0.14), U(-6.3, 0.88, 3.95), mat(YELLOW), rot=(20, 10, 30), r=0.03, parent=story)
+box("Stool Top", USize(0.45, 0.06, 0.3), U(3.4, 0.3, 4.6), mat(WOOD_MID, tex="Wood"), rot=(0, 0, 6), r=0.02, parent=story)
+for sx in (-1, 1):
+    box("Stool Leg", USize(0.05, 0.28, 0.26), U(3.4 + sx * 0.17, 0.14, 4.6), mat(WOOD_DARK, tex="Wood"), rot=(0, 0, 6), r=0.012, parent=story)
+# Half-wrapped gift on the side table: paper partly on, tape hanging.
+box("Half Gift", USize(0.3, 0.24, 0.26), U(-5.0, 0.76, 0.75), mat(GREEN), rot=(0, 0, 12), r=0.03, parent=story)
+box("Half Paper", USize(0.32, 0.26, 0.15), U(-5.0, 0.69, 0.75), paper_red, rot=(0, 0, 12), r=0.02, parent=story)
+box("Tape Tail", USize(0.04, 0.12, 0.004), U(-4.88, 0.62, 0.62), mat("F3E9C8"), rot=(25, 0, 12), r=0, parent=story)
+
+
+# ------------------------------------------------------------------ the order TV: chunky retro set on a wall shelf, right of the window
+tv = empty("TV", parent=root)
+TVX, TVY = 3.05, 1.95   # screen centre (Unity); Imports.cs puts the order screen canvas here
+cab = mat(WOOD_MID, tex="Wood")
+box("Shelf", USize(1.7, 0.08, 0.55), U(TVX, TVY - 0.62, Z1 - 0.3), mat(WOOD_DARK, tex="Wood"), r=0.02, parent=tv)
+for sx in (-1, 1):
+    box("Shelf Bracket", USize(0.06, 0.3, 0.4), U(TVX + sx * 0.65, TVY - 0.8, Z1 - 0.22), mat(WOOD_DARK, tex="Wood"), r=0.015, parent=tv)
+box("Cabinet", USize(1.55, 1.12, 0.5), U(TVX, TVY, Z1 - 0.3), cab, r=0.14, segs=4, parent=tv)
+box("Bezel", USize(1.3, 0.86, 0.06), U(TVX - 0.04, TVY + 0.03, Z1 - 0.56), mat(CREAM), r=0.12, segs=4, parent=tv)
+box("Screen", USize(1.16, 0.74, 0.04), U(TVX - 0.04, TVY + 0.03, Z1 - 0.585), mat("16202E"), r=0.1, segs=4, parent=tv)
+for i, c in enumerate([RED, GOLD]):
+    cyl("Knob", 0.05, 0.05, U(TVX + 0.66, TVY + 0.12 - i * 0.2, Z1 - 0.56), mat(c, gloss=True), rot=(90, 0, 0), verts=16, r=0.012, parent=tv)
+for i in range(4):
+    box("Speaker Slot", USize(0.1, 0.012, 0.01), U(TVX + 0.66, TVY - 0.18 - i * 0.04, Z1 - 0.555), mat(WOOD_DARK), r=0, parent=tv)
+for sx in (-1, 1):  # bunny-ear antenna with ball tips
+    kit.tube("Antenna", [U(TVX + sx * 0.12, TVY + 0.56, Z1 - 0.3), U(TVX + sx * 0.35, TVY + 0.95, Z1 - 0.3)], [0.012, 0.01], mat(SHADOW), parent=tv)
+    ball("Antenna Tip", 0.03, U(TVX + sx * 0.35, TVY + 0.95, Z1 - 0.3), mat(RED, gloss=True), parent=tv)
+ball("Antenna Base", 0.07, U(TVX, TVY + 0.57, Z1 - 0.3), mat(SHADOW), scale=(1.4, 1, 0.6), parent=tv)
+# A garland draped over the set and a little bow, so it belongs to the room.
+kit.blob("TV Garland", [(i * 0.17 - 0.75, 0, 0.03 * math.sin(i * 1.7), 0.07) for i in range(10)], U(TVX, TVY + 0.6, Z1 - 0.52), mat(PINE), resolution=0.03, parent=tv)
 
 # Cutter is only for the boolean; drop it before joining.
 kit.apply_all()
