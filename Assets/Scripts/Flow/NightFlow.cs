@@ -333,7 +333,8 @@ namespace ElfWorkshop
             if (bottom < float.MaxValue) toy.transform.position += Vector3.up * (toySpot.position.y - bottom);
             var body = toy.gameObject.AddComponent<Rigidbody>();
             body.isKinematic = true;
-            currentToy = toy.gameObject.AddComponent<ToyAssembly>();
+            body.interpolation = RigidbodyInterpolation.Interpolate; // the shaken toy was the main jitter source
+            currentToy =toy.gameObject.AddComponent<ToyAssembly>();
             currentToy.Disassemble(partsRow.position, partsRow.right * 0.4f, partsRow.position.y);
             judge.SetToy(toy);
         }

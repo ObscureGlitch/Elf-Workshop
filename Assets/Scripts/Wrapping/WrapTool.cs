@@ -82,6 +82,7 @@ namespace ElfWorkshop
             var rb = root.AddComponent<Rigidbody>();
             rb.mass = 0.02f;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // cheaper than ContinuousDynamic on WebGL
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
 
             // Mesh only, no collider: a primitive's own collider would linger a frame and catch aim rays.
             var visual = new GameObject("Visual", typeof(MeshFilter), typeof(MeshRenderer));

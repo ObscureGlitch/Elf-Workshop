@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ElfWorkshop
@@ -42,6 +43,7 @@ namespace ElfWorkshop
             Vector3 home = t.position;
             Quaternion homeRot = t.rotation;
             int before = GiftMeasure.StuckSheets(t);
+            t.GetComponentsInChildren(sheetsOnToy);
             Juice.ShakeWindup(t.position);
             yield return new WaitForSeconds(0.7f);
             Sfx.Play("sfx_shake_rattle", t.position);
@@ -88,10 +90,13 @@ namespace ElfWorkshop
             Judging = false;
         }
 
+        readonly List<PaperSheet> sheetsOnToy = new List<PaperSheet>(); // filled once per test, no per-step GC
+
         void RipWeakerThan(float force, Transform t, Vector3 fling)
         {
-            foreach (var s in t.GetComponentsInChildren<PaperSheet>())
+            foreach (var s in sheetsOnToy)
             {
+                if (!s) continue;
                 if (!s.Stuck || s.Glue >= force || !s.transform.IsChildOf(t)) continue;
                 var outward = (s.transform.position - t.position).normalized;
                 s.Detach(fling + outward * 2f + UnityEngine.Random.insideUnitSphere);

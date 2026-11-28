@@ -56,12 +56,19 @@ namespace ElfWorkshop
             Torn = true;
             transform.SetParent(null, true);
             gameObject.layer = 2;
+            int stack = GetComponentsInChildren<PaperSheet>().Length; // this sheet + everything glued on it
             var rb = gameObject.AddComponent<Rigidbody>();
-            rb.mass = 0.02f * (1 + GetComponentsInChildren<PaperSheet>().Length);
+            rb.mass = 0.02f * stack;
+            // Calm, smooth flight: no depenetration pops out of the toy, damped tumble.
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            rb.maxDepenetrationVelocity = 1f;
+            rb.linearDamping = 0.4f;
+            rb.angularDamping = 1f;
             rb.linearVelocity = velocity;
-            rb.angularVelocity = Random.insideUnitSphere * 10f;
+            rb.angularVelocity = Random.insideUnitSphere * 4f;
             Invoke(nameof(ExpireIfLoose), LooseLifetime);
-            Juice.Ripped(transform.position, GetComponentsInChildren<PaperSheet>().Length);
+            Juice.Ripped(transform.position, stack);
         }
     }
 }

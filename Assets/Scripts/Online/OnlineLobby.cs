@@ -16,7 +16,7 @@ namespace ElfWorkshop
     public class OnlineLobby : MonoBehaviour
     {
         const string StateKey = "state", SeedKey = "seed", ScoresKey = "scores", NameKey = "name";
-        const float PollSeconds = 2f; // "get session" is limited to 1/s per player
+        const float PollSeconds = 3f; // the session refresh is rate limited; 2 s already tripped it
 
         ISession session;
         float nextPoll;
@@ -110,8 +110,13 @@ namespace ElfWorkshop
 
         async Task Poll()
         {
-            try { await session.RefreshAsync(); Refresh(); }
-            catch (Exception e) { Error = "Connection trouble: " + e.GetBaseException().Message; }
+            try { await session.RefreshAsync(); Refresh(); Error = ""; }
+            catch (Exception e)
+            {
+                var msg = e.GetBaseException().Message;
+                if (msg.Contains("rate_limited")) { nextPoll = Time.unscaledTime + PollSeconds * 2; return; } // just back off
+                Error = "Connection trouble: " + msg;
+            }
         }
 
         void Refresh()
