@@ -18,8 +18,8 @@ public static class Festive
             if (l.type == LightType.Directional) { l.color = new Color(1f, 0.91f, 0.8f); l.intensity = 1.4f; }
 
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.80f, 0.76f, 0.70f);      // warm cream from above
-        RenderSettings.ambientEquatorColor = new Color(0.74f, 0.62f, 0.50f);  // gold at eye level
+        RenderSettings.ambientSkyColor = new Color(0.86f, 0.82f, 0.76f);      // warm cream from above
+        RenderSettings.ambientEquatorColor = new Color(0.80f, 0.68f, 0.55f);  // gold at eye level
         RenderSettings.ambientGroundColor = new Color(0.38f, 0.27f, 0.21f);   // warm wood bounce
 
         var vol = Object.FindAnyObjectByType<Volume>();
@@ -29,7 +29,7 @@ public static class Festive
         bloom.threshold.Override(0.85f); bloom.intensity.Override(1.1f); bloom.scatter.Override(0.72f);
         bloom.tint.Override(new Color(1f, 0.88f, 0.7f));
         var color = Get<ColorAdjustments>(); color.active = true;
-        color.postExposure.Override(0.15f); color.saturation.Override(14f); color.contrast.Override(8f);
+        color.postExposure.Override(0.25f); color.saturation.Override(14f); color.contrast.Override(8f);
         color.colorFilter.Override(Color.white);
         var wb = Get<WhiteBalance>(); wb.active = true; wb.temperature.Override(5f); wb.tint.Override(0f);
         var vig = Get<Vignette>(); vig.active = true; vig.intensity.Override(0.18f); vig.color.Override(new Color(0.25f, 0.1f, 0.05f));

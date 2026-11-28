@@ -760,6 +760,230 @@ for k, c in enumerate([RED, GREEN, GOLD, "3A86FF", RED, GREEN]):   # stockings a
     kit.tube("Wall Stocking", [U(sx, 2.0, -4.85), U(sx, 1.76, -4.83), U(sx, 1.62, -4.83), U(sx + 0.1, 1.54, -4.83)], [0.07, 0.075, 0.075, 0.06], mat(c, tex="Felt"), parent=G("Decor"))
     ring("Stocking Cuff", 0.07, 0.03, U(sx, 2.0, -4.85), mat(CREAM), parent=G("Decor"))
 
+# ============================================================================ DECORATION PASS 2 (user: "More decorations first", 17:20)
+# Low-poly set dressing at eye height: gift rows along wall bases, wall art, small trees per room, toys, cocoa station,
+# zig-zag ceiling lights, snow drifts at doorways. Everything joins per room group (few draw calls), r=0/segs=1 boxes.
+GIFT_C = [(RED, GOLD), (GREEN, RED), (GOLD, RED), ("3A86FF", WALLS), (WALLS, RED), ("8E5CC7", GOLD), (RED, WALLS), ("3CB05A", GOLD)]
+
+
+def cheap_gift(at, s, grp):
+    c, rb = random.choice(GIFT_C)
+    w, h, d = s * random.uniform(0.85, 1.15), s * random.uniform(0.7, 1.1), s * random.uniform(0.85, 1.1)
+    yaw = random.uniform(-20, 20)
+    x, y, z = at
+    box("Gift Box", US(w, h, d), U(x, y + h / 2, z), mat(c), rot=(0, 0, yaw), r=0.015, segs=1, parent=G(grp))
+    box("Gift Ribbon", US(w + 0.01, h + 0.01, 0.05), U(x, y + h / 2, z), mat(rb), rot=(0, 0, yaw), r=0, parent=G(grp))
+    box("Gift Ribbon", US(0.05, h + 0.01, d + 0.01), U(x, y + h / 2, z), mat(rb), rot=(0, 0, yaw), r=0, parent=G(grp))
+    ball("Gift Bow", 0.045 + s * 0.08, U(x, y + h + 0.02, z), mat(rb), scale=(1.4, 1, 0.5), seg=6, parent=G(grp))
+    return h
+
+
+def gift_row(a0, a1, at, axis, grp, depth=0.45):
+    """Gifts along a wall base from a0 to a1 (along x if axis 'x' at z=at, else along z at x=at), stacked 1-2 high."""
+    a = a0 + 0.2
+    while a < a1 - 0.2:
+        s = random.uniform(0.24, 0.4)
+        p = (a, at) if axis == "x" else (at, a)
+        h = cheap_gift((p[0], 0, p[1]), s, grp)
+        if random.random() < 0.5:
+            cheap_gift((p[0] + random.uniform(-0.05, 0.05), h, p[1] + random.uniform(-0.05, 0.05)), s * 0.65, grp)
+        a += s + random.uniform(0.05, 0.3)
+    c = (a0 + a1) / 2
+    col("Gift Row", (c, 0.3, at) if axis == "x" else (at, 0.3, c), (a1 - a0, 0.6, depth) if axis == "x" else (depth, 0.6, a1 - a0))
+
+
+def picture(at, facing, grp, kind=None):
+    """Framed cozy picture or Nice List poster on a wall. facing: 'n'/'s'/'e'/'w' = direction it faces (into the room)."""
+    x, y, z = at
+    kind = kind or random.choice(["tree", "star", "list", "moon"])
+    t = 0.04
+    def sz(w, h, d):
+        return US(w, h, d) if facing in "ns" else US(d, h, w)
+    def off(k):
+        n = {"n": (0, 0, 1), "s": (0, 0, -1), "e": (1, 0, 0), "w": (-1, 0, 0)}[facing]
+        return U(x + n[0] * k, y, z + n[2] * k)
+    def off2(k, dy, side=0.0):
+        n = {"n": (0, 0, 1), "s": (0, 0, -1), "e": (1, 0, 0), "w": (-1, 0, 0)}[facing]
+        sx, sz_ = (1, 0) if facing in "ns" else (0, 1)
+        return U(x + n[0] * k + sx * side, y + dy, z + n[2] * k + sz_ * side)
+    if kind == "list":   # Nice List poster: cream paper, red header, lines, gold seal
+        box("Poster", sz(0.5, 0.7, 0.01), off(0.005), mat(CREAM), r=0, parent=G(grp))
+        box("Poster Head", sz(0.44, 0.1, 0.01), off2(0.012, 0.26), mat(RED), r=0, parent=G(grp))
+        for k in range(6):
+            box("Poster Line", sz(random.uniform(0.2, 0.36), 0.02, 0.01), off2(0.012, 0.12 - k * 0.07), mat(LEATHER if k % 3 else GREEN), r=0, parent=G(grp))
+        cyl("Poster Seal", 0.05, 0.01, off2(0.015, -0.26, 0.14), mat(GOLD), rot=(90, 0, 0) if facing in "ns" else (0, 90, 0), verts=10, r=0, parent=G(grp))
+        return
+    box("Frame", sz(0.62, 0.5, t), off(t / 2), mat(WOOD_DARK), r=0.01, segs=1, parent=G(grp))
+    bg = {"tree": "2C3E6B", "star": "2E7D3E", "moon": "1F2A48"}[kind]
+    box("Canvas", sz(0.52, 0.4, 0.01), off(t + 0.003), mat(bg), r=0, parent=G(grp))
+    if kind == "tree":
+        cyl("Pic Tree", 0.13, 0.26, off2(t + 0.01, -0.02), mat(GREEN), r2=0.0, rot=(0, 0, 0), verts=3, r=0, parent=G(grp))
+        box("Pic Snow", sz(0.52, 0.07, 0.01), off2(t + 0.008, -0.165), mat(SNOW), r=0, parent=G(grp))
+    elif kind == "star":
+        kit.star("Pic Star", 0.12, 0.05, 0.015, off2(t + 0.012, 0.0), mat(GOLD, glow=1.5), rot=(90, 0, 0) if facing in "ns" else (90, 0, 90), parent=G(grp))
+    else:
+        cyl("Pic Moon", 0.08, 0.01, off2(t + 0.01, 0.06, 0.1), mat(MOON, glow=1.5), rot=(90, 0, 0) if facing in "ns" else (0, 90, 0), verts=12, r=0, parent=G(grp))
+        box("Pic Hill", sz(0.52, 0.1, 0.01), off2(t + 0.008, -0.15), mat(SNOW), r=0, parent=G(grp))
+
+
+def flake(at, facing, s, grp):
+    kit.star("Paper Flake", s, s * 0.35, 0.01, U(*at), mat(WHITE_FUR), rot=(90, 0, 0) if facing in "ns" else (90, 0, 90), parent=G(grp))
+
+
+def small_tree(x, z, h, grp):
+    cyl("Small Pot", 0.2, 0.25, U(x, 0.125, z), mat(RED), r2=0.17, verts=10, r=0, parent=G(grp))
+    for k in range(3):
+        r_ = h * (0.32 - k * 0.08)
+        cyl("Small Tier", r_, h * 0.36, U(x, 0.3 + h * 0.18 + k * h * 0.22, z), mat(GREEN), r2=0.0, verts=10, r=0, parent=G(grp))
+        for j in range(6):
+            a = j / 6 * math.tau + k
+            ball("Small Bulb", 0.03, U(x + math.cos(a) * r_ * 0.75, 0.3 + h * 0.08 + k * h * 0.22, z + math.sin(a) * r_ * 0.75), BULBS[(j + k) % len(BULBS)], seg=6, parent=G(grp))
+    kit.star("Small Star", 0.09, 0.04, 0.03, U(x, 0.3 + h * 0.86, z), mat(GOLD, glow=4.0), parent=G(grp))
+    col("Small Tree", (x, h / 2, z), (h * 0.6, h, h * 0.6))
+    for k in range(3):
+        cheap_gift((x + math.cos(k * 2.1) * h * 0.38, 0, z + math.sin(k * 2.1) * h * 0.38), 0.22, grp)
+
+
+def soldier(x, z, yaw, grp, s=1.0):
+    g = empty("Toy Soldier", U(x, 0, z), G(grp))
+    g.rotation_euler = Euler((0, 0, math.radians(yaw)))
+    cyl("Soldier Base", 0.12 * s, 0.05 * s, (0, 0, 0.025 * s), mat(GOLD), verts=10, r=0, parent=g)
+    for sx in (-1, 1):
+        cyl("Soldier Leg", 0.04 * s, 0.3 * s, (sx * 0.05 * s, 0, 0.2 * s), mat("1F2A48"), verts=6, r=0, parent=g)
+    box("Soldier Coat", (0.22 * s, 0.16 * s, 0.3 * s), (0, 0, 0.5 * s), mat(RED), r=0.02, segs=1, parent=g)
+    box("Soldier Belt", (0.23 * s, 0.17 * s, 0.04 * s), (0, 0, 0.4 * s), mat(WALLS), r=0, parent=g)
+    ball("Soldier Head", 0.08 * s, (0, 0, 0.74 * s), mat(SKIN), seg=8, parent=g)
+    cyl("Soldier Hat", 0.075 * s, 0.22 * s, (0, 0, 0.92 * s), mat("1F1A1A"), verts=8, r=0, parent=g)
+    box("Soldier Plume", (0.03 * s, 0.03 * s, 0.08 * s), (0, -0.06 * s, 1.05 * s), mat(GOLD), r=0, parent=g)
+    col("Soldier", (x, 0.55 * s, z), (0.3 * s, 1.1 * s, 0.3 * s))
+
+
+def rocking_horse(x, z, yaw, grp):
+    g = empty("Rocking Horse", U(x, 0, z), G(grp))
+    g.rotation_euler = Euler((0, 0, math.radians(yaw)))
+    for sx in (-1, 1):
+        kit.tube("Rocker", [(sx * 0.16, -0.45, 0.1), (sx * 0.16, -0.2, 0.02), (sx * 0.16, 0.2, 0.02), (sx * 0.16, 0.45, 0.1)], [0.025] * 4, mat(RED), parent=g, res=8, sides=5)
+        for sy in (-1, 1):
+            cyl("Horse Leg", 0.03, 0.3, (sx * 0.1, sy * 0.2, 0.18), mat(WOOD_MID), verts=6, r=0, parent=g)
+    box("Horse Body", (0.24, 0.55, 0.22), (0, 0, 0.42), mat(WALLS), r=0.06, segs=1, parent=g)
+    box("Horse Neck", (0.14, 0.14, 0.3), (0, 0.27, 0.6), mat(WALLS), rot=(-25, 0, 0), r=0.04, segs=1, parent=g)
+    box("Horse Head", (0.14, 0.26, 0.13), (0, 0.38, 0.76), mat(WALLS), r=0.04, segs=1, parent=g)
+    box("Horse Mane", (0.05, 0.12, 0.3), (0, 0.2, 0.66), mat(RED), rot=(-25, 0, 0), r=0.02, segs=1, parent=g)
+    box("Horse Saddle", (0.26, 0.2, 0.05), (0, 0, 0.55), mat(GOLD), r=0.02, segs=1, parent=g)
+    col("Rocking Horse", (x, 0.4, z), (0.6, 0.8, 0.6))
+
+
+def teddy(at, s, grp, c=CARAMEL):
+    x, y, z = at
+    ball("Teddy Body", 0.16 * s, U(x, y + 0.16 * s, z), mat(c), scale=(1, 0.9, 1.1), seg=8, parent=G(grp))
+    ball("Teddy Head", 0.12 * s, U(x, y + 0.4 * s, z), mat(c), seg=8, parent=G(grp))
+    for sx in (-1, 1):
+        ball("Teddy Ear", 0.045 * s, U(x + sx * 0.09 * s, y + 0.5 * s, z), mat(c), seg=6, parent=G(grp))
+        ball("Teddy Paw", 0.06 * s, U(x + sx * 0.15 * s, y + 0.18 * s, z - 0.06 * s), mat(c), seg=6, parent=G(grp))
+    ball("Teddy Bow", 0.05 * s, U(x, y + 0.3 * s, z - 0.1 * s), mat(RED), scale=(1.6, 0.6, 0.8), seg=6, parent=G(grp))
+
+
+def drift(x, z, s=1.0):
+    ball("Snow Drift", 0.35 * s, U(x, 0.0, z), mat(SNOW), scale=(1.2, 1.0, 0.28), seg=8, parent=G("Decor Snow"))
+
+
+random.seed(2025)
+# --- hall: gift rows along every wall base (gaps for doors, hatches, TV, MATs, tree 2)
+for a0, a1 in ((-10.6, -8.9), (-7.7, -6.3), (-2.75, -1.25), (7.3, 9.6)):
+    gift_row(a0, a1, 4.6, "x", "Decor Hall")
+for a0, a1 in ((-10.2, -6.6), (-5.6, -2.4), (2.4, 5.6), (6.6, 10.2)):
+    gift_row(a0, a1, -4.6, "x", "Decor Hall")
+for a0, a1 in ((-3.4, -1.7), (-0.6, 3.6)):
+    gift_row(a0, a1, -11.6, "z", "Decor Hall")
+for a0, a1 in ((-3.3, 0.7), (2.1, 2.7)):
+    gift_row(a0, a1, 11.6, "z", "Decor Hall")
+for x in (-8.4, -4.2, 4.2, 8.4):
+    picture((x, 1.55, -4.875), "n", "Decor Hall")
+for x in (-10.4, -2.2, 8.7):
+    picture((x, 1.75, 4.875), "s", "Decor Hall", "list")
+for z in (-2.5, 2.5):
+    picture((-11.875, 1.35, z), "e", "Decor Hall")
+    picture((11.875, 1.35, z), "w", "Decor Hall")
+for k in range(14):   # paper snowflakes high on the hall's south and north walls
+    x = -11 + k * 1.7 + random.uniform(-0.3, 0.3)
+    flake((x, random.uniform(2.3, 2.7), -4.86), "n", random.uniform(0.08, 0.13), "Decor Hall")
+# zig-zag fairy lights across the hall ceiling
+zz = [(-11.6 + i * 2.9, 3.3, -4.4 if i % 2 == 0 else 4.4) for i in range(9)]
+string_lights(zz, sag=0.35, spacing=0.4)
+string_lights([(x, 3.3, -z) for (x, _, z) in zz], sag=0.35, spacing=0.4)
+soldier(-1.9, -4.4, 0, "Decor Hall")   # guards either side of the lounge door
+soldier(1.9, -4.4, 0, "Decor Hall")
+# --- belt room
+gift_row(11.1, 11.9, 11.6, "z", "Decor Belt")
+gift_row(8.3, 11.6, 0.4, "z", "Decor Belt")
+small_tree(11.1, 9.15, 1.5, "Decor Belt")
+for x in (2.0, 9.6):
+    picture((x, 1.7, 5.125), "n", "Decor Belt")
+picture((0.125, 1.6, 10.0), "e", "Decor Belt", "list")
+for k in range(8):
+    flake((0.13, random.uniform(2.2, 2.8), 8.4 + k * 0.55), "e", random.uniform(0.07, 0.11), "Decor Belt")
+garland(0.4, 10.8, 5.3, y=2.75)
+# --- repair corner
+gift_row(-8.4, -6.3, 5.5, "x", "Decor Repair")
+gift_row(11.8, 12.6, -11.55, "z", "Decor Repair")
+small_tree(-0.85, 12.2, 1.4, "Decor Repair")
+picture((-8.0, 1.7, 5.125), "n", "Decor Repair")
+picture((-3.3, 1.7, 5.125), "n", "Decor Repair", "list")
+picture((-11.875, 1.6, 12.2), "e", "Decor Repair")
+for x in (-8.75, -6.25, -3.75):
+    flake((x, 2.0, 12.86), "s", 0.12, "Decor Repair")
+    flake((x + 0.25, 2.35, 12.86), "s", 0.08, "Decor Repair")
+garland(-11.6, -0.4, 5.3, y=2.85)
+soldier(-11.4, 5.6, 45, "Decor Repair", 0.8)
+# --- lounge
+gift_row(-5.0, -2.0, -12.55, "x", "Decor Lounge")
+gift_row(6.2, 7.2, -12.55, "x", "Decor Lounge")
+gift_row(-12.6, -11.2, 11.55, "z", "Decor Lounge")
+for x in (-9.0, 6.6):
+    picture((x, 1.5, -12.875), "n", "Decor Lounge")
+picture((-10.5, 1.7, -5.125), "s", "Decor Lounge")
+picture((8.5, 1.7, -5.125), "s", "Decor Lounge", "list")
+picture((11.875, 1.6, -7.0), "w", "Decor Lounge")
+picture((-11.875, 1.6, -6.6), "e", "Decor Lounge")
+rocking_horse(6.2, -7.2, 30, "Decor Lounge")
+for k, (tx, tz) in enumerate(((10.9, -6.0), (11.2, -6.4), (10.7, -6.5))):
+    teddy((tx, 0, tz), 1.0 + 0.2 * (k == 0), "Decor Lounge", [CARAMEL, "B5835A", WALLS][k])
+teddy((11.0, 0.32, -6.25), 0.7, "Decor Lounge", "B5835A")
+col("Teddies", (11.0, 0.3, -6.3), (0.9, 0.6, 0.8))
+for k, (sx, sz_) in enumerate(((11.5, -8.0), (11.5, -8.6), (11.5, -9.2))):
+    soldier(sx, sz_, -90, "Decor Lounge", 0.7)
+soldier(-1.9, -5.6, 180, "Decor Lounge")
+soldier(1.9, -5.6, 180, "Decor Lounge")
+# cocoa station against the lounge's north wall
+CX, CZ = 4.6, -5.55
+box("Cocoa Table", US(1.4, 0.06, 0.6), U(CX, 0.78, CZ), TOP, r=0.02, segs=1, parent=G("Decor Lounge"))
+for lx in (-0.62, 0.62):
+    box("Cocoa Leg", US(0.06, 0.75, 0.06), U(CX + lx, 0.375, CZ), mat(WOOD_MID), r=0, parent=G("Decor Lounge"))
+box("Cocoa Cloth", US(1.44, 0.02, 0.3), U(CX, 0.82, CZ), mat(RED, tex="Felt"), r=0, parent=G("Decor Lounge"))
+cyl("Cocoa Pot", 0.13, 0.26, U(CX - 0.4, 0.94, CZ), mat("C87533", gloss=True), r2=0.1, verts=12, r=0.01, parent=G("Decor Lounge"))
+kit.tube("Cocoa Spout", [U(CX - 0.28, 0.98, CZ), U(CX - 0.18, 1.06, CZ)], [0.025, 0.018], mat("C87533", gloss=True), parent=G("Decor Lounge"), res=6, sides=5)
+for k in range(5):
+    mx = CX - 0.1 + k * 0.15
+    cyl("Mug", 0.045, 0.1, U(mx, 0.86, CZ + (0.1 if k % 2 else -0.08)), mat([RED, GREEN, WALLS, GOLD, "3A86FF"][k]), verts=10, r=0, parent=G("Decor Lounge"))
+    ball("Marshmallow", 0.02, U(mx, 0.915, CZ + (0.1 if k % 2 else -0.08)), mat(WHITE_FUR), seg=6, parent=G("Decor Lounge"))
+for sx in (-1, 1):
+    cyl("Candle", 0.03, 0.16, U(CX + sx * 0.6, 0.89, CZ - 0.15), mat(CREAM), verts=8, r=0, parent=G("Decor Lounge"))
+    ball("Flame", 0.022, U(CX + sx * 0.6, 1.0, CZ - 0.15), mat(FLAME, glow=8.0), scale=(1, 1, 1.6), seg=6, parent=G("Decor Lounge"))
+box("Cocoa Sign", US(0.7, 0.24, 0.03), U(CX, 1.55, -5.15), mat(CREAM), r=0.02, segs=1, parent=G("Decor Lounge"))
+box("Cocoa Sign Mug", US(0.12, 0.12, 0.01), U(CX - 0.2, 1.55, -5.17), mat(CARAMEL), r=0, parent=G("Decor Lounge"))
+col("Cocoa Table", (CX, 0.45, CZ), (1.5, 0.9, 0.7))
+for sx in (-1, 1):   # candles on the coffee table too
+    cyl("Candle", 0.03, 0.14, U(FX + 0.5, 0.53, CT + sx * 0.18), mat(CREAM), verts=8, r=0, parent=G("Decor Lounge"))
+    ball("Flame", 0.02, U(FX + 0.5, 0.62, CT + sx * 0.18), mat(FLAME, glow=8.0), scale=(1, 1, 1.6), seg=6, parent=G("Decor Lounge"))
+# snow drifts tracked in at every doorway (flat, no collider)
+for (dx, dz) in ((-5, 5), (5, 5), (0, -5)):
+    for side in (-1, 1):
+        for zs in (-0.45, 0.45):
+            drift(dx + side * 1.0, dz + zs, random.uniform(0.6, 0.9))
+for side in (-1, 1):
+    for xs in (-0.45, 0.45):
+        drift(xs, 7.0 + side * 1.0, random.uniform(0.6, 0.9))
+
 # ============================================================================ scavenging pickup spots (empties, Game Dev spawns parts here)
 MATS = [(-11.2, 0.4, 4.3), (11.2, 0.4, 1.4), (0.0, 0.4, -4.4),            # hall corners and by the lounge door
         (11.4, 0.4, 7.5), (0.6, 0.4, 12.2), (5.0, 0.4, 9.2),              # belt room
