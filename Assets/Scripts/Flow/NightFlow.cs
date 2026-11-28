@@ -57,6 +57,9 @@ namespace ElfWorkshop
         [SerializeField] Material ghostMaterial;         // see-through toy that shows where the next part goes
         [SerializeField] int bagSlots = 5;
         [SerializeField] AwardCard awardCardPrefab;      // Game art's UI_AwardCard: end-of-night award cards
+        [SerializeField] InventoryStrip inventory;       // Game art's UI_Inventory: the toy's parts, lit when found
+        [SerializeField] QuotaBar quotaBar;              // Game art's UI_QuotaBar: team coins vs the night's quota
+        [SerializeField] Sprite[] partIcons;             // T_Part_<ToyPrefab>_<PartName>
         [SerializeField] GameObject partBeam;            // Game art's FX_PartBeam: a light column over each scattered part
         const float SnapRadius = 0.3f;
 
@@ -90,6 +93,7 @@ namespace ElfWorkshop
         int night = 1, quota;                              // quota in coins (Economy.cs); a cancelled Christmas replays the night
         readonly List<Transform> bag = new List<Transform>(); // scavenged parts, stowed (inactive) until placed
         bool scavenging;
+        readonly List<Transform> stripParts = new List<Transform>(); // inventory strip slot order
         ShopState shop;                                    // Shop.cs: upgrades bought with coins over the quota (PlayerPrefs)
         int hotGlueLeft;
         const string ShopKey = "ElfWorkshop.Shop";                                   // this round's parts are scattered round the map
@@ -282,8 +286,9 @@ namespace ElfWorkshop
             wrapStation.MaxStrips = shop.TapeStripCap; wrapStation.ShowWeakSpots = shop.ShowWeakSpots;
             elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y);
             SpawnToy(prefab);
+            UpdateQuotaBar();
             roundText.text = $"Night {night}   ·   Round {round} / {rounds.RoundsPerNight}" + (players > 1 ? $"   ·   {Elf(player)}'s turn" : "")
-                           + $"\n<size=80%>Team coins <b>{TeamCoins()}</b> / {quota}</size>";
+                           + (quotaBar ? "" : $"\n<size=80%>Team coins <b>{TeamCoins()}</b> / {quota}</size>");
             Sfx.Play("sfx_jingle");
             if (tv)
             {
@@ -344,7 +349,8 @@ namespace ElfWorkshop
             statBuild[curPlayer] += Time.time - buildStart;
             if (currentToy.Complete) yield return new WaitForSeconds(0.3f); // let the last part glide in: the sheet is sized from the toy
             Physics.SyncTransforms();
-            bag.Clear(); // stowed leftovers are the toy's (or decoys); the toy cleans them up
+            bag.Clear();
+            if (inventory) inventory.gameObject.SetActive(false); // stowed leftovers are the toy's (or decoys); the toy cleans them up
             ShowPrompt(null);
 
             // Wrap (vault/Design/Wrapping.md): fold the four flaps of the sheet over the toy, tape them down.
@@ -407,6 +413,7 @@ namespace ElfWorkshop
             while (judge.Judging) yield return null;
             bannerText.text = "";
             if (tv) tv.Flash($"Santa says: {lastScore}!");
+            if (quotaBar && !Online) quotaBar.Set(TeamCoins() + Coins(turnRound - 1, lastScore), quota, $"Team: {TeamCoins() + Coins(turnRound - 1, lastScore)} of {quota} coins");
             yield return new WaitForSeconds(revealSeconds);
             scoreText.text = detailText.text = "";
 
@@ -524,6 +531,14 @@ namespace ElfWorkshop
 
         bool carryingGift;
 
+        void UpdateQuotaBar()
+        {
+            if (!quotaBar) return;
+            quotaBar.gameObject.SetActive(true);
+            int c = TeamCoins();
+            quotaBar.Set(c, quota, $"Team: {c} of {quota} coins");
+        }
+
         // ---- night awards (UI Text.md "Awards"): stats per elf this night, one card per elf --------------------
         int curPlayer;
         readonly int[] statPieces = new int[4], statGifts = new int[4], statFixes = new int[4];
@@ -606,6 +621,18 @@ namespace ElfWorkshop
             for (int i = anchors.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (anchors[i], anchors[j]) = (anchors[j], anchors[i]); }
             var spots = new List<Vector3>(); foreach (var a in anchors) spots.Add(a.position);
             currentToy.Scatter(spots, new List<Transform>()); // no decoys (Idea's Building.md); Scatter still takes them
+            stripParts.Clear(); stripParts.AddRange(currentToy.LooseParts);
+            if (inventory)
+            {
+                var sprites = new Sprite[stripParts.Count];
+                for (int i = 0; i < sprites.Length; i++)
+                {
+                    string want = $"T_Part_{prefab.name}_{stripParts[i].name.Replace(" ", "")}";
+                    foreach (var sp in partIcons) if (sp && (sp.name == want || sp.name == want + "_0")) sprites[i] = sp; // imported sprites get "_0"
+                }
+                inventory.gameObject.SetActive(true);
+                inventory.Show(sprites);
+            }
             if (partBeam)
                 foreach (var t in currentToy.LooseParts)
                         if (t.TryGetComponent<Collider>(out var c))
@@ -641,7 +668,11 @@ namespace ElfWorkshop
             {
                 bool full = bag.Count >= bagSlots;
                 ShowPrompt(full ? "Bag full: build at your bench first" : $"<b>[E]</b> pick up {part.name}");
-                if (!full && InteractPressed()) { bag.Add(part); part.gameObject.SetActive(false); Sfx.Play("sfx_pop", part.position, 0.7f); }
+                if (!full && InteractPressed())
+                {
+                    bag.Add(part); part.gameObject.SetActive(false); Sfx.Play("sfx_pop", part.position, 0.7f);
+                    if (inventory) inventory.SetHave(stripParts.IndexOf(part), true);
+                }
             }
             else if (best)
             {
@@ -665,7 +696,7 @@ namespace ElfWorkshop
             int found = currentToy.Placed + bag.Count;
             hintText.text = CaptureHint + (found < currentToy.Required
                 ? $"Find the parts!   {found} of {currentToy.Required} parts found   ·   <b>E</b> to pick up   ·   hold <b>SHIFT</b> to run\n"
-                : "Build it at your bench!   look at a glowing slot + <b>E</b>\n") + sb;
+                : "Build it at your bench!   look at a glowing slot + <b>E</b>\n") + (inventory ? "" : sb.ToString()); // the strip shows the bag
         }
 
         // Big map (Game art's Env_Workshop): Station_N roots with Spawn, ToySpot, PartsDrop, InBelt, OutBelt, FixPanel.
@@ -796,6 +827,8 @@ namespace ElfWorkshop
         void UseOverview(bool overview)
         {
             overviewCamera.enabled = overview;
+            if (quotaBar && overview) quotaBar.gameObject.SetActive(false);
+            if (inventory && overview) inventory.gameObject.SetActive(false);
             if (overviewCamera.TryGetComponent<AudioListener>(out var a)) a.enabled = overview;
             elf.Eye.enabled = !overview;
             if (elf.Eye.TryGetComponent<AudioListener>(out var b)) b.enabled = !overview;
