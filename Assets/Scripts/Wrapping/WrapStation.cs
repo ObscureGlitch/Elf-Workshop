@@ -36,6 +36,7 @@ namespace ElfWorkshop
         readonly List<Vector3> pts = new List<Vector3>(), nrm = new List<Vector3>();
 
         public bool TapeEquipped => taping;
+        public bool PullingTape => drawing;
         public int Pieces { get { int n = strips.Count; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
         public int FlapsFolded { get { int n = 0; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
         public int FlapCount => flaps.Count;

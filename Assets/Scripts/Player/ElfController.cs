@@ -11,6 +11,7 @@ namespace ElfWorkshop
     {
         [SerializeField] Camera eye;
         [SerializeField] float moveSpeed = 3.5f;
+        [SerializeField] float sprintMultiplier = 1.6f; // hold Shift, no stamina
         [SerializeField] float lookSensitivity = 0.12f; // degrees per pixel of mouse movement
         [SerializeField] float jumpSpeed = 4f;
         [SerializeField] float gravity = -15f;
@@ -22,6 +23,7 @@ namespace ElfWorkshop
         public Camera Eye => eye;
         public bool CanMove { get; set; } = true;
         public static bool PointerLocked => Cursor.lockState == CursorLockMode.Locked;
+        public bool NoSprint { get; set; }            // e.g. while pulling a tape strip
         public bool Carrying { get; set; }            // holding a toy part (PartCarrier sets it; Netcode syncs it)
 
         // Centre-of-screen ray, for aiming tools and picking parts.
@@ -56,7 +58,8 @@ namespace ElfWorkshop
             if (CanMove && kb != null)
                 input = new Vector2((kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0),
                                     (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0));
-            var move = (transform.right * input.x + transform.forward * input.y) * moveSpeed;
+            bool sprint = !NoSprint && kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+            var move = (transform.right * input.x + transform.forward * input.y) * (moveSpeed * (sprint ? sprintMultiplier : 1f));
 
             if (body.isGrounded)
             {

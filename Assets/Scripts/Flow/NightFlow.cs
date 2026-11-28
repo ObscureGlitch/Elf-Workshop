@@ -56,6 +56,7 @@ namespace ElfWorkshop
         [SerializeField] PartCarrier carrier;            // carries a toy part in front of the elf
         [SerializeField] Material ghostMaterial;         // see-through toy that shows where the next part goes
         [SerializeField] int bagSlots = 5;
+        [SerializeField] AwardCard awardCardPrefab;      // Game art's UI_AwardCard: end-of-night award cards
         [SerializeField] GameObject partBeam;            // Game art's FX_PartBeam: a light column over each scattered part
         const float SnapRadius = 0.3f;
 
@@ -159,6 +160,7 @@ namespace ElfWorkshop
         void OnJudged(GiftResult r, int score)
         {
             lastScore = score;
+            statPieces[curPlayer] += r.pieceCount; statIntegrity[curPlayer] += r.integrity; statGifts[curPlayer]++;
             scoreText.text = score.ToString();
             detailText.text = $"<size=120%><b>{Title(r)}</b></size>\n{Breakdown(r)}{scoreNotes}";
         }
@@ -236,6 +238,7 @@ namespace ElfWorkshop
             if (Online) { players = 1; Random.InitState(online.Seed); } // same toy order on every device
             PickNightToys();
             nightLog.Clear();
+            ResetStats();
             hotGlueLeft = shop.HotGlueFixesPerNight;
             quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
             rounds.StartNight(players);
@@ -274,6 +277,7 @@ namespace ElfWorkshop
             UseOverview(false);
             UseStation(Online ? Mathf.Max(0, online.LocalIndex) : 0); // big map: your own bench, belts and panel
             turnRound = round;
+            curPlayer = Mathf.Clamp(player, 0, 3);
             wrapStation.SheetScale = shop.SheetScale; wrapStation.MaxTape = shop.MaxTapeLength;
             wrapStation.MaxStrips = shop.TapeStripCap; wrapStation.ShowWeakSpots = shop.ShowWeakSpots;
             elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y);
@@ -296,13 +300,16 @@ namespace ElfWorkshop
             // and bring it to the one glowing ghost slot on the bench; it snaps in by itself.
             // One round timer (Building.md): 65 s + 5 s per part covers hunt, build, wrap and hand-in.
             float left = scavenging ? 65f + 5f * currentToy.Required : buildSeconds;
+            float buildStart = Time.time;
             if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
             for (; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
                 if (scavenging)
                 {
+                    bool was = events && events.Blocking;
                     if (events) events.Tick(elf.AimRay);
+                    CountFix(was);
                     elf.CanMove = !(events && events.PanelOpen);
                     ScavengeTick();
                     if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + HotGlue();
@@ -334,6 +341,7 @@ namespace ElfWorkshop
                 yield return null;
             }
             if (carrier) carrier.Drop();
+            statBuild[curPlayer] += Time.time - buildStart;
             if (currentToy.Complete) yield return new WaitForSeconds(0.3f); // let the last part glide in: the sheet is sized from the toy
             Physics.SyncTransforms();
             bag.Clear(); // stowed leftovers are the toy's (or decoys); the toy cleans them up
@@ -347,11 +355,14 @@ namespace ElfWorkshop
             for (; left > 0f; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
+                bool was = events && events.Blocking;
                 if (events) events.Tick(elf.AimRay);
                 string glue = HotGlue();
+                CountFix(was);
                 bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
                 elf.CanMove = !panel;
                 string prompt = panel || carryingGift ? null : wrapStation.Tick(elf.AimRay);
+                elf.NoSprint = wrapStation.PullingTape;
                 ShowPrompt(prompt);
                 bool blocked = events && events.Blocking;
                 hintText.text = CaptureHint + (blocked
@@ -377,6 +388,7 @@ namespace ElfWorkshop
                 yield return null;
             }
             carryingGift = false;
+            elf.NoSprint = false;
             wrapStation.End();
             ShowPrompt(null);
             bool unfixed = events && events.Blocking;
@@ -440,6 +452,8 @@ namespace ElfWorkshop
             string coinLine = $"\n<size=70%>Team coins <b>{team}</b> / {quota}" + (toNext > 0 && stars > 0 ? $"   ·   {toNext} coins from the next star!" : "") + "</size>";
             if (starsView) starsView.Show(stars, bestStars);
             FillPodium(elves, elves > 1 ? goldenHat : (stars >= 3 ? 0 : -1), elves > 1 ? coalElf : -1);
+            bannerText.text = "";
+            yield return Awards(Online ? 1 : elves);
             string starLine = coinLine;
             if (stars == 0) starLine = $"\n\n<size=130%><color=#{Hex(Palette.Accent)}><b>Christmas is cancelled!</b></color></size>"
                                      + $"\n<size=70%>{toNext} coins short of the quota. Try night {night} again!</size>" + coinLine;
@@ -510,6 +524,44 @@ namespace ElfWorkshop
 
         bool carryingGift;
 
+        // ---- night awards (UI Text.md "Awards"): stats per elf this night, one card per elf --------------------
+        int curPlayer;
+        readonly int[] statPieces = new int[4], statGifts = new int[4], statFixes = new int[4];
+        readonly float[] statIntegrity = new float[4], statBuild = new float[4];
+
+        void ResetStats() { System.Array.Clear(statPieces, 0, 4); System.Array.Clear(statGifts, 0, 4); System.Array.Clear(statFixes, 0, 4); System.Array.Clear(statIntegrity, 0, 4); System.Array.Clear(statBuild, 0, 4); }
+
+        void CountFix(bool wasBlocking) { if (wasBlocking && events && !events.Blocking) statFixes[curPlayer]++; }
+
+        IEnumerator Awards(int elves)
+        {
+            if (!awardCardPrefab || elves < 1) yield break;
+            // (key, title, blurb, stat per elf; higher wins, 0 = nobody)
+            var awards = new (string key, string title, string blurb, System.Func<int, float> stat)[]
+            {
+                ("Fixer", "Fixer", "Fixed the belt before Santa noticed.", p => statFixes[p]),
+                ("PaperGoblin", "Paper Goblin", "Used paper like it was free. Santa is concerned.", p => statGifts[p] > 0 ? (float)statPieces[p] / statGifts[p] - 6f : 0f),
+                ("NeatFreak", "Neat Freak", "Corners so sharp they need a warning.", p => statGifts[p] > 0 ? statIntegrity[p] / statGifts[p] : 0f),
+                ("SpeedElf", "Speed Elf", "Built so fast the toy never met its parts.", p => statBuild[p] > 0f ? 1000f / statBuild[p] : 0f),
+            };
+            var card = Instantiate(awardCardPrefab, bannerText.canvas.transform);
+            var given = new bool[4];
+            int shown = 0;
+            foreach (var a in awards)
+            {
+                if (shown >= elves) break;
+                int best = -1;
+                for (int p = 0; p < elves && p < 4; p++)
+                    if (!given[p] && a.stat(p) > 0f && (best < 0 || a.stat(p) > a.stat(best))) best = p;
+                if (best < 0) continue;
+                given[best] = true; shown++;
+                int who = Online ? Mathf.Max(0, online.LocalIndex) : best;
+                card.Show(a.key, a.title, a.blurb, Elf(who), who, 0.1f);
+                yield return new WaitForSeconds(2.6f);
+            }
+            Destroy(card.gameObject);
+        }
+
         // Hot Glue (shop): G fixes the current emergency instantly, a few times a night. Returns the HUD hint.
         string HotGlue()
         {
@@ -549,7 +601,7 @@ namespace ElfWorkshop
         {
             var anchors = new List<Transform>();
             for (int i = 1; i <= 12; i++) { var a = GameObject.Find($"MAT_{i:00}"); if (a) anchors.Add(a.transform); }
-            if (anchors.Count < 4) return false;
+            if (anchors.Count < 6) { Debug.LogError($"Scavenging off: only {anchors.Count} MAT_ part spots in the scene (need 6+), parts come on the belt instead"); return false; }
             var rng = new System.Random(nightSeed * 17 + turnRound); // same layout on every device; each elf hunts their own copy
             for (int i = anchors.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (anchors[i], anchors[j]) = (anchors[j], anchors[i]); }
             var spots = new List<Vector3>(); foreach (var a in anchors) spots.Add(a.position);
@@ -612,7 +664,7 @@ namespace ElfWorkshop
             for (int i = 0; i < bagSlots; i++) sb.Append(i < bag.Count && bag[i] ? $"[{bag[i].name}]  " : "[  ]  ");
             int found = currentToy.Placed + bag.Count;
             hintText.text = CaptureHint + (found < currentToy.Required
-                ? $"Find the parts!   {found} of {currentToy.Required} parts found   ·   <b>E</b> to pick up\n"
+                ? $"Find the parts!   {found} of {currentToy.Required} parts found   ·   <b>E</b> to pick up   ·   hold <b>SHIFT</b> to run\n"
                 : "Build it at your bench!   look at a glowing slot + <b>E</b>\n") + sb;
         }
 
