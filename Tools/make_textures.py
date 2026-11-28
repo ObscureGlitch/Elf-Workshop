@@ -105,9 +105,26 @@ def rug():
     return blend(img, tile_noise(N, 48, 8), 0.9, 1.0)
 
 
+def planks():
+    """Fallback floor texture: 3 planks per metre with dark seams and staggered butt joints, plank-to-plank tint."""
+    img = wood()
+    d = ImageDraw.Draw(img)
+    px = img.load()
+    w = N // 3
+    for i in range(3):
+        k = rng.uniform(0.86, 1.0)
+        for y in range(N):
+            for x in range(i * w, (i + 1) * w):
+                px[x, y] = int(px[x, y] * k)
+        d.line([(i * w, 0), (i * w, N)], fill=120, width=3)
+        jy = rng.randrange(N)
+        d.line([(i * w, jy), ((i + 1) * w, jy)], fill=130, width=2)
+    return img
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug)):
+    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug), ("Planks", planks)):
         im = make().convert("RGB")
         im.save(os.path.join(OUT, f"T_{name}.png"))
         print(f"T_{name}.png")

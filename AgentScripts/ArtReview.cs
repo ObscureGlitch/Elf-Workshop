@@ -120,6 +120,9 @@ public static class ArtReview
 
     // UI review: the online screens over a dim workshop backdrop, at 1920x1080 like the HUD's CanvasScaler.
     public static string UiTitle() => UiShot("Screenshots/ui_title.png", "UI_TitleMenu");
+    public static string UiShop() => UiShot("Screenshots/ui_shop.png", "UI_Shop");
+    public static string UiCancelled() => UiShot("Screenshots/ui_cancelled.png", "UI_Cancelled");
+    public static string UiHud() => UiShot("Screenshots/ui_hud.png", "UI_QuotaBar", "UI_Inventory", "UI_AwardCard");
     public static string UiLobby() => UiShot("Screenshots/ui_lobby.png", "UI_Lobby", "UI_MiniScoreboard", "UI_Waiting", "UI_Mood_Tidy", "UI_Mood_Weird", "UI_Mood_Rush", "UI_Mood_Fragile");
 
     static string UiShot(string outPath, params string[] prefabs) => Shoot(outPath, 60f, Quaternion.identity, new Vector3(0, 1f, 0), 3f, (scene, cam) =>

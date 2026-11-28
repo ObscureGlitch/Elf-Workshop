@@ -200,7 +200,7 @@ public static class UiBuild
         root.sizeDelta = new Vector2(390, 480);
         root.pivot = new Vector2(0.5f, 1f);   // hangs from its string
         var bg = root.gameObject.AddComponent<Image>(); bg.sprite = SpriteAt("T_AwardCard.png", Vector4.zero); bg.preserveAspect = true; bg.raycastTarget = false;
-        var icon = Img("Icon", root, null, new Vector2(150, 150), new Vector2(0, 90));
+        var icon = Img("Icon", root, null, new Vector2(150, 150), new Vector2(0, 125));   // between the tag hole and the ribbon
         var title = Text("Title", root, "Paper Goblin", 34, Palette.Walls, new Vector2(300, 56));
         title.rectTransform.anchoredPosition = new Vector2(0, 2); title.fontStyle = FontStyles.Bold;
         title.enableAutoSizing = true; title.fontSizeMin = 20; title.fontSizeMax = 34;
@@ -209,8 +209,7 @@ public static class UiBuild
         var hat = Img("Hat", root, hats[0], new Vector2(64, 64), new Vector2(-90, -175));
         var winner = Text("Winner", root, "Red Elf", 30, Palette.Props, new Vector2(220, 50));
         winner.rectTransform.anchoredPosition = new Vector2(30, -175); winner.fontStyle = FontStyles.Bold;
-        // the icon/title positions are relative to the card's top-centre pivot
-        foreach (RectTransform c in root) c.anchoredPosition += new Vector2(0, -240);
+        // Children are anchored to the card's centre (anchor 0.5, 0.5), not its top pivot, so no extra offset here.
         var card = root.gameObject.AddComponent<ElfWorkshop.AwardCard>();
         var so = new SerializedObject(card);
         so.FindProperty("icon").objectReferenceValue = icon;
@@ -278,7 +277,7 @@ public static class UiBuild
         sub.rectTransform.anchoredPosition = new Vector2(0, -210);
         var keep = Text("Keep", root, "You keep everything you bought.", 28, new Color(1, 1, 1, 0.7f), new Vector2(1200, 44));
         keep.rectTransform.anchoredPosition = new Vector2(0, -260);
-        ArtButton("Btn_Retry", root, "T_Btn_Play.png", "Again!", new Vector2(0, -400)).GetComponent<RectTransform>().sizeDelta = new Vector2(150, 150);
+        ArtButton("Btn_Retry", root, "T_Btn_Play.png", "Again!", new Vector2(0, -360)).GetComponent<RectTransform>().sizeDelta = new Vector2(150, 150);
         return root;
     }
 
@@ -314,15 +313,16 @@ public static class UiBuild
             var n = Text("Name", c, name, 38, Palette.ElfLeather, new Vector2(320, 50)); n.rectTransform.anchoredPosition = new Vector2(0, -42); n.fontStyle = FontStyles.Bold;
             n.enableAutoSizing = true; n.fontSizeMin = 24; n.fontSizeMax = 38;
             var b = Text("Blurb", c, blurb, 24, Palette.Shadow, new Vector2(300, 60)); b.rectTransform.anchoredPosition = new Vector2(0, -92); b.textWrappingMode = TextWrappingModes.Normal;
-            var buy = Button("Btn_Buy", c, $"Buy · {price}", Palette.ElfPrimary, new Vector2(240, 72), new Vector2(0, -176));
-            Img("Coin", buy.transform, SpriteAt("T_Coin.png", Vector4.zero), new Vector2(44, 44), new Vector2(98, 0));
+            var buy = Button("Btn_Buy", c, $"Buy · {price}", Palette.ElfPrimary, new Vector2(270, 72), new Vector2(0, -176));
+            buy.transform.Find("Label").GetComponent<RectTransform>().anchoredPosition = new Vector2(-18, 0);
+            Img("Coin", buy.transform, SpriteAt("T_Coin.png", Vector4.zero), new Vector2(44, 44), new Vector2(104, 0));
             var owned = Panel("Owned", c, new Vector2(230, 70), new Vector2(0, -176));
             owned.GetComponent<Image>().color = Palette.Accent;
             var ot = Text("Label", owned, "Owned", 34, Palette.ElfLeather, new Vector2(210, 60)); ot.fontStyle = FontStyles.Bold;
             owned.localRotation = Quaternion.Euler(0, 0, -8);
             owned.gameObject.SetActive(false);   // Game Dev: show this (and hide Btn_Buy) once bought
         }
-        var next = ArtButton("Btn_NextNight", root, "T_Btn_Play.png", "Next night", new Vector2(0, -410));
+        var next = ArtButton("Btn_NextNight", root, "T_Btn_Play.png", "Next night", new Vector2(0, -350));
         next.GetComponent<RectTransform>().sizeDelta = new Vector2(140, 140);
         return root;
     }
@@ -340,6 +340,7 @@ public static class UiBuild
         {
             var s = Img($"Slot_{i + 1}", root, slot, new Vector2(118, 118), new Vector2(-260 + i * 130, 60));
             icons[i] = Img("Icon", s.transform, null, new Vector2(88, 88), Vector2.zero);
+            icons[i].enabled = false;   // empty until InventoryStrip.Show gives it a part picture
             checks[i] = Img("Check", s.transform, check, new Vector2(42, 42), new Vector2(40, 40));
             checks[i].enabled = false;
         }

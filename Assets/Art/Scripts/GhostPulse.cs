@@ -1,53 +1,78 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ElfWorkshop
 {
-    // On the ghost copy of the toy (all renderers use M_Ghost). Visual only, no allocations.
-    // The whole ghost breathes softly; the part to place next pulses brighter and bigger so it reads at a glance.
-    //   ghost.SetNextPart(partTransform);   // null = no highlight
+    // On the ghost copy of the toy (all renderers use M_Ghost). Visual only, no per-frame allocations.
+    // Slot states per part:
+    //   Missing (grey, faint)  - you haven't found this part yet
+    //   Have    (green glow)   - it's in your pockets
+    //   Next    (gold pulse)   - drop this one next; it also breathes in size
+    //   ghost.SetSlot(partTransform, GhostPulse.Slot.Have);   ghost.SetNextPart(t) is shorthand for Slot.Next.
     public class GhostPulse : MonoBehaviour
     {
-        [SerializeField] float breathe = 0.12f;      // alpha swing for the whole ghost
-        [SerializeField] float nextScale = 0.06f;    // the next part grows and shrinks by this much
+        public enum Slot { Missing, Have, Next }
+
+        [SerializeField] float nextScale = 0.06f;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int Emission = Shader.PropertyToID("_EmissionColor");
+        static readonly Color MissingCol = new Color(0.75f, 0.75f, 0.8f, 0.22f), HaveCol = new Color(0.45f, 1f, 0.55f, 0.45f), NextCol = new Color(1f, 0.85f, 0.45f, 0.5f);
+        static readonly Color MissingEm = new Color(0.1f, 0.1f, 0.12f), HaveEm = new Color(0.25f, 0.9f, 0.35f), NextEm = new Color(1f, 0.75f, 0.3f);
 
         Renderer[] renderers;
+        Transform[] owners;      // which part each renderer belongs to (direct child of the ghost root)
+        readonly Dictionary<Transform, Slot> slots = new Dictionary<Transform, Slot>();
         MaterialPropertyBlock block;
-        Color baseColor, baseEmission;
         Transform next;
         Vector3 nextBaseScale;
 
         void Awake()
         {
             renderers = GetComponentsInChildren<Renderer>();
+            owners = new Transform[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var t = renderers[i].transform;
+                while (t.parent && t.parent != transform) t = t.parent;
+                owners[i] = t;
+            }
             block = new MaterialPropertyBlock();
-            var m = renderers.Length > 0 ? renderers[0].sharedMaterial : null;
-            baseColor = m ? m.GetColor(BaseColor) : new Color(1f, 0.9f, 0.6f, 0.35f);
-            baseEmission = m && m.HasProperty(Emission) ? m.GetColor(Emission) : Color.black;
+        }
+
+        public void SetSlot(Transform part, Slot state)
+        {
+            if (!part) return;
+            slots[part] = state;
+            if (state == Slot.Next) SetNextPart(part);
+            else if (part == next) SetNextPart(null);
         }
 
         public void SetNextPart(Transform part)
         {
             if (next) next.localScale = nextBaseScale;
             next = part;
-            if (next) nextBaseScale = next.localScale;
+            if (next) { nextBaseScale = next.localScale; slots[next] = Slot.Next; }
         }
 
         void Update()
         {
             float t = Time.time;
-            float a = Mathf.Clamp01(baseColor.a + Mathf.Sin(t * 2.2f) * breathe * 0.5f);
+            float pulse = 0.5f + 0.5f * Mathf.Sin(t * 6f);
             for (int i = 0; i < renderers.Length; i++)
             {
                 var r = renderers[i];
                 if (!r) continue;
-                bool isNext = next && r.transform.IsChildOf(next);
-                float k = isNext ? 0.5f + 0.5f * Mathf.Sin(t * 6f) : 0f;
+                var s = owners[i] && slots.TryGetValue(owners[i], out var st) ? st : Slot.Missing;
+                Color c, e;
+                switch (s)
+                {
+                    case Slot.Have: c = HaveCol; e = HaveEm * (0.8f + 0.2f * Mathf.Sin(t * 2f)); break;
+                    case Slot.Next: c = NextCol; c.a = Mathf.Lerp(0.35f, 0.75f, pulse); e = NextEm * (1f + 2f * pulse); break;
+                    default: c = MissingCol; c.a += 0.05f * Mathf.Sin(t * 2.2f); e = MissingEm; break;
+                }
                 r.GetPropertyBlock(block);
-                var c = baseColor; c.a = isNext ? Mathf.Lerp(a, 0.75f, k) : a * 0.8f;
                 block.SetColor(BaseColor, c);
-                block.SetColor(Emission, baseEmission * (isNext ? 1f + 2.5f * k : 0.7f));
+                block.SetColor(Emission, e);
                 r.SetPropertyBlock(block);
             }
             if (next) next.localScale = nextBaseScale * (1f + nextScale * Mathf.Sin(t * 6f));

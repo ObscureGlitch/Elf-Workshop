@@ -120,8 +120,24 @@ def ball(name, radius, loc=(0, 0, 0), m=None, scale=(1, 1, 1), rot=(0, 0, 0), se
 
 
 def ring(name, major, minor, loc=(0, 0, 0), m=None, rot=(0, 0, 0), seg=32, parent=None):
-    bpy.ops.mesh.primitive_torus_add(major_segments=seg, minor_segments=12, major_radius=major, minor_radius=minor)
-    o = bpy.context.active_object
+    """Torus built straight from mesh data (no operator, so no scene re-evaluation per call)."""
+    bm = bmesh.new()
+    mn = 10
+    rows = []
+    for i in range(seg):
+        a = i / seg * math.tau
+        row = []
+        for j in range(mn):
+            b = j / mn * math.tau
+            r = major + minor * math.cos(b)
+            row.append(bm.verts.new((r * math.cos(a), r * math.sin(a), minor * math.sin(b))))
+        rows.append(row)
+    for i in range(seg):
+        for j in range(mn):
+            a, b_, c, d = rows[i][j], rows[(i + 1) % seg][j], rows[(i + 1) % seg][(j + 1) % mn], rows[i][(j + 1) % mn]
+            bm.faces.new((a, b_, c, d))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = _obj(name, bm)
     return _finish(o, name, m, loc, rot, parent)
 
 
@@ -306,27 +322,42 @@ def star(name, r_out, r_in, depth, loc=(0, 0, 0), m=None, rot=(0, 0, 0), parent=
     return o
 
 
-def tube(name, pts, radii, m=None, parent=None, res=24, loc=(0, 0, 0)):
-    """Smooth tapered tube along points (Blender coords, relative to loc): drooping hats, braces, tails."""
-    cu = bpy.data.curves.new(name, "CURVE")
-    cu.dimensions = "3D"
-    cu.bevel_depth = 1.0
-    cu.bevel_resolution = 6
-    cu.use_fill_caps = True
-    cu.resolution_u = res // 4
-    sp = cu.splines.new("NURBS")
-    sp.points.add(len(pts) - 1)
-    for p, co, r in zip(sp.points, pts, radii):
-        p.co = (*co, 1.0)
-        p.radius = r
-    sp.use_endpoint_u = True
-    sp.order_u = 3
-    o = bpy.data.objects.new(name, cu)
-    bpy.context.collection.objects.link(o)
-    for ob in bpy.context.selected_objects:
-        ob.select_set(False)
-    o.select_set(True)
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.convert(target="MESH")
-    o = bpy.context.active_object
+def tube(name, pts, radii, m=None, parent=None, res=24, loc=(0, 0, 0), sides=8):
+    """Smooth tapered tube through points (Catmull-Rom), straight from mesh data. Rounded-ish closed ends."""
+    from mathutils import Vector as V
+    P = [V(p) for p in pts]
+    R = list(radii)
+    if len(P) == 2:
+        P = [P[0], P[0].lerp(P[1], 0.5), P[1]]
+        R = [R[0], (R[0] + R[-1]) / 2, R[-1]]
+    sub = max(2, res // 6)
+    path, rad = [], []
+    for i in range(len(P) - 1):
+        p0, p1, p2, p3 = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]
+        for k in range(sub):
+            t = k / sub
+            t2, t3 = t * t, t * t * t
+            path.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+            rad.append(R[i] + (R[i + 1] - R[i]) * t)
+    path.append(P[-1]); rad.append(R[-1])
+    n = sides
+    bm = bmesh.new()
+    rings_ = []
+    up = V((0, 0, 1))
+    prev_n = None
+    for i, c in enumerate(path):
+        tan = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)])
+        tan = tan.normalized() if tan.length > 1e-6 else V((0, 0, 1))
+        nrm = prev_n if prev_n is not None else (tan.cross(up) if abs(tan.dot(up)) < 0.95 else tan.cross(V((1, 0, 0))))
+        nrm = (nrm - tan * nrm.dot(tan)).normalized()
+        prev_n = nrm
+        bi = tan.cross(nrm)
+        rings_.append([bm.verts.new(c + (nrm * math.cos(a) + bi * math.sin(a)) * rad[i]) for a in [j / n * math.tau for j in range(n)]])
+    for i in range(len(rings_) - 1):
+        for j in range(n):
+            bm.faces.new((rings_[i][j], rings_[i + 1][j], rings_[i + 1][(j + 1) % n], rings_[i][(j + 1) % n]))
+    bm.faces.new(list(reversed(rings_[0])))
+    bm.faces.new(rings_[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = _obj(name, bm)
     return _finish(o, name, m, loc, (0, 0, 0), parent)

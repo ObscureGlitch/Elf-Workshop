@@ -75,8 +75,15 @@ PAPER = bpy.data.materials.new("M_GiftPaper")      # Unity maps this name onto t
 
 
 # ============================================================================ shell
+MERGE_FLOORS = os.environ.get("ELF_MERGE_FLOORS") == "1"   # WebGL fallback: one textured slab per room instead of ~250 planks
+
+
 def floor(name, x0, x1, z0, z1, shades=WOOD, plank=0.36):
     g = G(name)
+    if MERGE_FLOORS:
+        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat(FLOOR, tex="Planks"), r=0, parent=g)
+        col(name, ((x0 + x1) / 2, -0.25, (z0 + z1) / 2), (x1 - x0, 0.5, z1 - z0))
+        return
     x = x0
     while x < x1 - 1e-3:
         z = z0 - random.uniform(0, 1.4)
@@ -558,7 +565,7 @@ def string_lights(pts, sag=0.18, spacing=0.34):
                 m = BULBS[_bulb_i[0] % len(BULBS)]
                 _bulb_i[0] += 1
                 ball("Bulb", 0.028, U(p[0], p[1] - 0.04, p[2]), m, scale=(1, 1, 1.3), seg=6, parent=g)
-        kit.tube("Light Wire", [U(*p) for p in path[::max(1, len(path) // 6)]] + [U(*path[-1])], [0.006] * (len(path[::max(1, len(path) // 6)]) + 1), mat("1F3A2A"), parent=g)
+        kit.tube("Light Wire", [U(*p) for p in path[::max(1, len(path) // 6)]] + [U(*path[-1])], [0.006] * (len(path[::max(1, len(path) // 6)]) + 1), mat("1F3A2A"), parent=g, res=8, sides=4)   # hair-thin wire: 4 sides is plenty
 
 
 def perimeter(x0, x1, z0, z1, y=3.28, inset=0.18, step=1.6):
@@ -670,7 +677,7 @@ MATS = [(-11.2, 0.4, 4.3), (11.2, 0.4, 1.4), (0.0, 0.4, -4.4),            # hall
         (11.4, 0.4, 7.5), (0.6, 0.4, 12.2), (5.0, 0.4, 9.2),              # belt room
         (-11.7, 2.6, 9.6), (-9.0, 0.4, 6.0), (-2.6, 0.4, 6.2),            # repair: on the tool shelf, by the boiler, by the returns bin
         (-5.0, 0.4, -6.0), (-6.7, 0.8, -7.2), (9.9, 0.4, -10.0)]          # lounge: by the hearth, on the coffee table, under the tree
-for k, at in enumerate(MATS):
+for k, at in enumerate(MATS):   # NightFlow finds MAT_01..MAT_12 by name: keep these
     empty(f"MAT_{k + 1:02d}", U(*at), G("Markers"))
 
 # ============================================================================ walls + outside

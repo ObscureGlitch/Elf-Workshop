@@ -17,7 +17,7 @@ public static class Imports
     public static string All()
     {
         var made = new List<string>();
-        foreach (var name in new[] { "Gift_Spare_Red", "Gift_Spare_Green", "Gift_Spare_Gold", "Env_Workshop", "Santa", "ShakeStage", "GoldenHat", "Coal", "Conveyor", "FixStation", "Chute", "Siren" })
+        foreach (var name in new[] { "Gift_Spare_Red", "Gift_Spare_Green", "Gift_Spare_Gold", "Siren", "Env_Workshop", "Santa", "ShakeStage", "GoldenHat", "Coal", "Conveyor", "FixStation", "Chute" })
         {
             string path = $"{ModelDir}/{name}.fbx";
             if (!AssetDatabase.LoadAssetAtPath<GameObject>(path)) { made.Add($"{name}: missing {path}"); continue; }
@@ -295,6 +295,15 @@ public static class Imports
                 }
                 else t.rotation = Quaternion.Euler(0, yaw, 0);
                 if (clean == "MARK_TVScreen") tvMark = t;
+                if (clean.StartsWith("MARK_Siren"))   // Game Dev finds it with GetComponentInChildren<SirenLight>()
+                {
+                    var sirenSrc = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Siren.prefab");
+                    if (sirenSrc)
+                    {
+                        var sir = (GameObject)PrefabUtility.InstantiatePrefab(sirenSrc, t);
+                        sir.transform.localPosition = Vector3.zero; sir.transform.localRotation = Quaternion.identity;
+                    }
+                }
                 if (clean.StartsWith("MARK_Snow")) snowMarks.Add(t);
             }
         }
