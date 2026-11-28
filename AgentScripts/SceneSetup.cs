@@ -443,13 +443,13 @@ public static class SceneSetup
             Prim(root, PrimitiveType.Cube, "Wall Right", Palette.Walls, new Vector3(7.15f, h / 2, -0.4f), new Vector3(0.3f, h, 11.8f), null, true);
             Prim(root, PrimitiveType.Cube, "Skirting", Palette.Floor, new Vector3(0, 0.08f, 5.24f), new Vector3(14.2f, 0.16f, 0.04f));
 
-            // Workbench, same footprint as the current scene bench (0.9 m top at z 1.5), so it swaps in place.
-            // Caramel body + walnut top (critique A1: not cream). The body keeps its collider; to lower it, move Bench and ToySpot together.
+            // Workbench matching Game Dev's Bench Collider (4 x 0.6 x 1.6, top at 0.6 m, centred z 1.5) and ToySpot at y 0.6.
+            // Caramel body + walnut top (critique A1: not cream). Both keep colliders; to move it, move Bench and ToySpot together.
             var bench = new GameObject("Bench").transform;
             bench.SetParent(root, false);
             bench.localPosition = new Vector3(0, 0, 1.5f);
-            Prim(bench, PrimitiveType.Cube, "Body", Palette.ToyBrown, new Vector3(0, 0.425f, 0), new Vector3(3.8f, 0.85f, 1.5f), null, true);
-            Prim(bench, PrimitiveType.Cube, "Top", Palette.Floor, new Vector3(0, 0.875f, 0), new Vector3(4f, 0.05f, 1.6f), null, true);
+            Prim(bench, PrimitiveType.Cube, "Body", Palette.ToyBrown, new Vector3(0, 0.275f, 0), new Vector3(3.8f, 0.55f, 1.5f), null, true);
+            Prim(bench, PrimitiveType.Cube, "Top", Palette.Floor, new Vector3(0, 0.575f, 0), new Vector3(4f, 0.05f, 1.6f), null, true);
 
             // Window: night sky, cream frame and cross bars, snow falling between glass and frame.
             var win = new GameObject("Window").transform;

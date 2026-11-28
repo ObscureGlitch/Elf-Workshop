@@ -260,7 +260,7 @@ Transform:
   - {fileID: 5922257575159197459}
   - {fileID: 4539410590692006962}
   - {fileID: 1469676886711360363}
-  - {fileID: 5991093201348411830}
+  - {fileID: 6596437465065297350}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &7464827941152712539
@@ -275,7 +275,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6475bbfd2f0b6954b91b093f1c84b766, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ElfWorkshop.Wrappable
---- !u!1 &3506098830030710608
+--- !u!1 &6578594827464061747
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -283,9 +283,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5991093201348411830}
-  - component: {fileID: 3723036530959093501}
-  - component: {fileID: 3409294029978101366}
+  - component: {fileID: 6596437465065297350}
+  - component: {fileID: 6155523587583991715}
+  - component: {fileID: 7923783241882907453}
   m_Layer: 0
   m_Name: Eye
   m_TagString: Untagged
@@ -293,13 +293,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &5991093201348411830
+--- !u!4 &6596437465065297350
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3506098830030710608}
+  m_GameObject: {fileID: 6578594827464061747}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0.09, y: 0.92, z: 0.2}
@@ -308,21 +308,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2086351906232794055}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &3723036530959093501
+--- !u!33 &6155523587583991715
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3506098830030710608}
+  m_GameObject: {fileID: 6578594827464061747}
   m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
---- !u!23 &3409294029978101366
+--- !u!23 &7923783241882907453
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3506098830030710608}
+  m_GameObject: {fileID: 6578594827464061747}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1

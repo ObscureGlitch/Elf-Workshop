@@ -15,6 +15,7 @@ public static class UiBuild
     const string Dir = "Assets/Art/Prefabs/UI";
     static Scene preview;
     static Sprite pill;
+    static readonly string[] Names = { "Gold Elf", "Red Elf", "Cream Elf", "Blue Elf" }; // UI Text.md, reference-sheet colors
 
     public static string All()
     {
@@ -45,23 +46,21 @@ public static class UiBuild
     static RectTransform TitleMenu()
     {
         var root = Stretch(Rect("UI_TitleMenu", null));
-        var logo = Panel("Logo", root, new Vector2(900, 170), new Vector2(0, 300));
-        Text("Title", logo, "ELF WORKSHOP", 96, Palette.ElfLeather, new Vector2(860, 150));
-        var sub = Text("Tagline", root, "Wrap Santa's toys before the timer runs out!", 36, Palette.Walls, new Vector2(1200, 60));
-        sub.rectTransform.anchoredPosition = new Vector2(0, 180);
-        sub.outlineWidth = 0.2f; sub.outlineColor = Palette.ElfLeather;
+        // Logo tag holds the tagline too, so it reads on any background (cream wall, navy sky, floor).
+        var logo = Panel("Logo", root, new Vector2(960, 230), new Vector2(0, 300));
+        Text("Title", logo, "ELF WORKSHOP", 96, Palette.ElfLeather, new Vector2(900, 130)).rectTransform.anchoredPosition = new Vector2(0, 30);
+        Text("Tagline", logo, "Wrap Santa's toys before the timer runs out!", 34, Palette.Props, new Vector2(900, 50)).rectTransform.anchoredPosition = new Vector2(0, -65);
 
-        var menu = Panel("Menu", root, new Vector2(620, 420), new Vector2(0, -90));
-        Button("Btn_Solo", menu, "Play Solo", Palette.ElfPrimary, new Vector2(520, 90), new Vector2(0, 130));
-        Button("Btn_Host", menu, "Host a game", Palette.Props, new Vector2(520, 90), new Vector2(0, 20));
-        CodeInput(menu, new Vector2(300, 90), new Vector2(-110, -100));
-        Button("Btn_Join", menu, "Join", Palette.ToyBrown, new Vector2(200, 90), new Vector2(160, -100));
+        var menu = Panel("Menu", root, new Vector2(620, 380), new Vector2(0, -70));
+        Button("Btn_Solo", menu, "Solo", Palette.ElfPrimary, new Vector2(520, 90), new Vector2(0, 115));
+        Button("Btn_Host", menu, "Host a night", Palette.Props, new Vector2(520, 90), new Vector2(0, 5));
+        CodeInput(menu, new Vector2(200, 90), new Vector2(-160, -115));
+        Button("Btn_Join", menu, "Join a night", Palette.ToyBrown, new Vector2(300, 90), new Vector2(110, -115));
 
-        var controls = Text("Controls", root,
+        var controlsTag = Panel("ControlsTag", root, new Vector2(1560, 76), new Vector2(0, -400));
+        Text("Controls", controlsTag,
             "<b>WASD</b> move   <b>Mouse</b> look   <b>E</b> pick up / place   <b>Left click</b> spray paper   <b>Right click</b> tape",
-            28, Palette.Walls, new Vector2(1600, 50));
-        controls.rectTransform.anchoredPosition = new Vector2(0, -400);
-        controls.outlineWidth = 0.2f; controls.outlineColor = Palette.ElfLeather;
+            28, Palette.ElfLeather, new Vector2(1500, 50));
         return root;
     }
 
@@ -69,8 +68,8 @@ public static class UiBuild
     static RectTransform Lobby(Sprite[] hats)
     {
         var root = Panel("UI_Lobby", null, new Vector2(1000, 620), Vector2.zero);
-        Text("CodeLabel", root, "Join code", 34, Palette.ElfLeather, new Vector2(600, 50)).rectTransform.anchoredPosition = new Vector2(0, 240);
-        var code = Text("CodeText", root, "ABC123", 120, Palette.Props, new Vector2(800, 140));
+        Text("CodeLabel", root, "Your code:", 34, Palette.ElfLeather, new Vector2(600, 50)).rectTransform.anchoredPosition = new Vector2(0, 240);
+        var code = Text("CodeText", root, "ABCD", 120, Palette.Props, new Vector2(800, 140));
         code.rectTransform.anchoredPosition = new Vector2(0, 150);
         code.characterSpacing = 18f;
         for (int i = 0; i < 4; i++)
@@ -80,7 +79,7 @@ public static class UiBuild
             slot.anchoredPosition = new Vector2(-330 + i * 220, -40);
             slot.gameObject.AddComponent<CanvasGroup>();
             Img("Hat", slot, hats[i], new Vector2(150, 150), new Vector2(0, 40));
-            var name = Text("Name", slot, $"P{i + 1}", 40, Palette.ElfLeather, new Vector2(200, 50));
+            var name = Text("Name", slot, Names[i], 34, Palette.ElfLeather, new Vector2(200, 50));
             name.rectTransform.anchoredPosition = new Vector2(0, -60);
             var status = Text("Status", slot, "waiting…", 26, Palette.Shadow, new Vector2(200, 40));
             status.rectTransform.anchoredPosition = new Vector2(0, -100);
@@ -92,20 +91,20 @@ public static class UiBuild
     // Top-right corner: four rows of hat + name + score. Game Dev hides rows for empty seats.
     static RectTransform MiniScoreboard(Sprite[] hats)
     {
-        var root = Panel("UI_MiniScoreboard", null, new Vector2(330, 300), Vector2.zero);
+        var root = Panel("UI_MiniScoreboard", null, new Vector2(420, 300), Vector2.zero);
         root.anchorMin = root.anchorMax = root.pivot = new Vector2(1, 1);
         root.anchoredPosition = new Vector2(-24, -24);
         for (int i = 0; i < 4; i++)
         {
             var row = Rect($"Row_P{i + 1}", root);
-            row.sizeDelta = new Vector2(290, 60);
+            row.sizeDelta = new Vector2(380, 60);
             row.anchoredPosition = new Vector2(0, 99 - i * 66);
-            Img("Hat", row, hats[i], new Vector2(56, 56), new Vector2(-110, 0));
-            var name = Text("Name", row, $"P{i + 1}", 32, Palette.ElfLeather, new Vector2(100, 56));
-            name.rectTransform.anchoredPosition = new Vector2(-30, 0);
+            Img("Hat", row, hats[i], new Vector2(56, 56), new Vector2(-155, 0));
+            var name = Text("Name", row, Names[i], 30, Palette.ElfLeather, new Vector2(180, 56));
+            name.rectTransform.anchoredPosition = new Vector2(-25, 0);
             name.alignment = TextAlignmentOptions.Left;
-            var score = Text("Score", row, "0", 36, Palette.ElfLeather, new Vector2(120, 56));
-            score.rectTransform.anchoredPosition = new Vector2(80, 0);
+            var score = Text("Score", row, "0", 36, Palette.ElfLeather, new Vector2(110, 56));
+            score.rectTransform.anchoredPosition = new Vector2(125, 0);
             score.alignment = TextAlignmentOptions.Right;
             score.fontStyle = FontStyles.Bold;
         }
@@ -115,10 +114,10 @@ public static class UiBuild
     // "Waiting for other elves…" tag, bottom centre. Game Dev toggles it while others are still wrapping.
     static RectTransform Waiting()
     {
-        var root = Panel("UI_Waiting", null, new Vector2(640, 90), Vector2.zero);
+        var root = Panel("UI_Waiting", null, new Vector2(780, 90), Vector2.zero);
         root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 0f);
         root.anchoredPosition = new Vector2(0, 140);
-        Text("Label", root, "Waiting for other elves…", 36, Palette.ElfLeather, new Vector2(600, 70));
+        Text("Label", root, "Done! Waiting for other elves...", 34, Palette.ElfLeather, new Vector2(740, 70));
         return root;
     }
 
@@ -180,7 +179,7 @@ public static class UiBuild
         var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
         t.text = text; t.fontSize = size; t.color = color;
         t.alignment = TextAlignmentOptions.Center;
-        t.enableWordWrapping = false;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
         t.raycastTarget = false;
         return t;
     }
@@ -202,7 +201,7 @@ public static class UiBuild
         return b;
     }
 
-    // 6-letter join code: uppercase letters and digits only.
+    // 4-letter join code (vault/Design/UI Text.md): letters and digits only.
     static TMP_InputField CodeInput(Transform parent, Vector2 size, Vector2 pos)
     {
         var rt = Rect("Input_Code", parent);
@@ -221,7 +220,7 @@ public static class UiBuild
 
         var input = rt.gameObject.AddComponent<TMP_InputField>();
         input.textViewport = area; input.textComponent = text; input.placeholder = placeholder;
-        input.characterLimit = 6;
+        input.characterLimit = 4;
         input.characterValidation = TMP_InputField.CharacterValidation.Alphanumeric;
         input.onValidateInput = null;
         input.contentType = TMP_InputField.ContentType.Alphanumeric;
