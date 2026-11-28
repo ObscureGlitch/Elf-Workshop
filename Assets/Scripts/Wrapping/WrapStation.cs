@@ -16,8 +16,15 @@ namespace ElfWorkshop
         [SerializeField] ViewModelTools tools;
         [SerializeField] float benchTop = 0.6f;
         [SerializeField] float reach = 3f;
-        const float MinTape = 0.1f, MaxTape = 0.6f, TapeStep = 0.02f, TapeBoost = 0.5f;
-        const int MaxStrips = 12;
+        const float MinTape = 0.1f, TapeStep = 0.02f, TapeBoost = 0.5f;
+
+        // Shop upgrades (Shop.cs): NightFlow sets these each round.
+        public float SheetScale { get; set; } = 1f;   // Big Roll: longer flaps
+        public float MaxTape { get; set; } = 0.6f;    // Tape Gun: longer strips...
+        public int MaxStrips { get; set; } = 12;      // ...and more of them
+        public bool ShowWeakSpots { get; set; }       // Stress Scanner: weak folded flaps glow red
+        const float WeakGlue = 0.8f;                   // untaped flaps (0.35-0.75) are weak; one strip of tape fixes it
+        MaterialPropertyBlock tint;
 
         readonly List<PaperFlap> flaps = new List<PaperFlap>();
         readonly List<TapeStrip> strips = new List<TapeStrip>();
@@ -56,7 +63,7 @@ namespace ElfWorkshop
                 float along = Mathf.Abs(Vector3.Dot(b.extents, u)) + margin;                     // centre -> edge
                 float across = Mathf.Abs(Vector3.Dot(b.extents, Vector3.Cross(Vector3.up, u))) * 2f + margin * 2f + 0.04f;
                 var flap = new GameObject("Flap", typeof(MeshFilter), typeof(MeshRenderer)).AddComponent<PaperFlap>();
-                flap.Build(toy, centre + u * along, u, across, height + along + 0.03f, height, i, paperMaterial);
+                flap.Build(toy, centre + u * along, u, across, (height + along + 0.03f) * SheetScale, height, i, paperMaterial);
                 flaps.Add(flap);
             }
             Sfx.Play("sfx_crinkle", centre, 0.7f);
@@ -78,6 +85,7 @@ namespace ElfWorkshop
         // Called every frame of the wrap phase. Returns the crosshair prompt (or null).
         public string Tick(Ray aim)
         {
+            if (ShowWeakSpots) TintWeak();
             var mouse = Mouse.current; var kb = Keyboard.current;
             bool toggle = (kb != null && kb.tKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame && !drawing);
             if (toggle) SetTaping(!taping);
@@ -150,6 +158,20 @@ namespace ElfWorkshop
                 if (!f || !f.Folded) continue;
                 foreach (var p in strip.Points)
                     if (f.IsNear(p, 0.04f)) { f.Reinforce(TapeBoost); break; }
+            }
+        }
+
+        void TintWeak()
+        {
+            tint ??= new MaterialPropertyBlock();
+            foreach (var f in flaps)
+            {
+                if (!f) continue;
+                var r = f.GetComponent<Renderer>();
+                bool weak = f.Folded && f.Glue < WeakGlue;
+                r.GetPropertyBlock(tint);
+                tint.SetColor("_BaseColor", weak ? new Color(1f, 0.55f, 0.55f) : Color.white);
+                r.SetPropertyBlock(tint);
             }
         }
 

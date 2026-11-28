@@ -88,7 +88,10 @@ namespace ElfWorkshop
         readonly List<int[]> nightLog = new List<int[]>(); // this device's scores per round, per elf (coins come from these)
         int night = 1, quota;                              // quota in coins (Economy.cs); a cancelled Christmas replays the night
         readonly List<Transform> bag = new List<Transform>(); // scavenged parts, stowed (inactive) until placed
-        bool scavenging;                                   // this round's parts are scattered round the map
+        bool scavenging;
+        ShopState shop;                                    // Shop.cs: upgrades bought with coins over the quota (PlayerPrefs)
+        int hotGlueLeft;
+        const string ShopKey = "ElfWorkshop.Shop";                                   // this round's parts are scattered round the map
         int turnRound;
 
         // Coins for one gift: toy value x score (the score already carries the final-round x2).
@@ -163,6 +166,7 @@ namespace ElfWorkshop
         void Start()
         {
             rounds.NightEnded += (best, worst) => { goldenHat = best; coalElf = worst; };
+            shop = ShopState.Deserialize(PlayerPrefs.GetString(ShopKey, ""));
             var santa = GameObject.Find("Santa"); if (santa) santa.SetActive(false); // players never see Santa
             StartCoroutine(Loop());
         }
@@ -232,6 +236,7 @@ namespace ElfWorkshop
             if (Online) { players = 1; Random.InitState(online.Seed); } // same toy order on every device
             PickNightToys();
             nightLog.Clear();
+            hotGlueLeft = shop.HotGlueFixesPerNight;
             quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
             rounds.StartNight(players);
             bool nightOver = false;
@@ -269,6 +274,8 @@ namespace ElfWorkshop
             UseOverview(false);
             UseStation(Online ? Mathf.Max(0, online.LocalIndex) : 0); // big map: your own bench, belts and panel
             turnRound = round;
+            wrapStation.SheetScale = shop.SheetScale; wrapStation.MaxTape = shop.MaxTapeLength;
+            wrapStation.MaxStrips = shop.TapeStripCap; wrapStation.ShowWeakSpots = shop.ShowWeakSpots;
             elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y);
             SpawnToy(prefab);
             roundText.text = $"Night {night}   ·   Round {round} / {rounds.RoundsPerNight}" + (players > 1 ? $"   ·   {Elf(player)}'s turn" : "")
@@ -298,7 +305,7 @@ namespace ElfWorkshop
                     if (events) events.Tick(elf.AimRay);
                     elf.CanMove = !(events && events.PanelOpen);
                     ScavengeTick();
-                    if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>";
+                    if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + HotGlue();
                     yield return null; continue;
                 }
                 var held = carrier && carrier.Held ? carrier.Held.transform : null;
@@ -341,13 +348,14 @@ namespace ElfWorkshop
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
                 if (events) events.Tick(elf.AimRay);
+                string glue = HotGlue();
                 bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
                 elf.CanMove = !panel;
                 string prompt = panel || carryingGift ? null : wrapStation.Tick(elf.AimRay);
                 ShowPrompt(prompt);
                 bool blocked = events && events.Blocking;
                 hintText.text = CaptureHint + (blocked
-                    ? $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "")
+                    ? $"<color=#{Hex(Palette.Props)}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "") + glue
                     : (wrapStation.TapeEquipped
                         ? $"TAPE   ·   hold <b>click</b> and drag across the gift   ·   <b>T</b> / right click: back to folding   ·   tape left: {wrapStation.TapeLeft}"
                         : $"WRAP   ·   <b>click</b> a flap to fold it ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> / right click: tape   ·   done? look at the gift + <b>E</b> to pick it up"));
@@ -435,7 +443,12 @@ namespace ElfWorkshop
             string starLine = coinLine;
             if (stars == 0) starLine = $"\n\n<size=130%><color=#{Hex(Palette.Accent)}><b>Christmas is cancelled!</b></color></size>"
                                      + $"\n<size=70%>{toNext} coins short of the quota. Try night {night} again!</size>" + coinLine;
-            else night++;
+            else
+            {
+                night++;
+                shop.AddCoins(Economy.Overflow(team, quota));
+                PlayerPrefs.SetString(ShopKey, shop.Serialize()); PlayerPrefs.Save();
+            }
 
             bannerText.text = (elves == 1
                 ? $"Night over: <b>{mine}</b> points\n<size=70%>{bestLine}</size>"
@@ -445,6 +458,7 @@ namespace ElfWorkshop
             yield return new WaitForSeconds(0.5f);
             TakeConfirm();
             while (!(TakeConfirm() || Clicked())) yield return null;
+            if (shop.Coins > 0) { yield return null; yield return Shop(); }
             if (Online) StartCoroutine(Await(online.Leave()));
             yield return null;
         }
@@ -495,6 +509,39 @@ namespace ElfWorkshop
             Physics.Raycast(elf.AimRay, out var hit, reach) && hit.collider.transform.IsChildOf(currentToy.transform);
 
         bool carryingGift;
+
+        // Hot Glue (shop): G fixes the current emergency instantly, a few times a night. Returns the HUD hint.
+        string HotGlue()
+        {
+            if (!events || !events.Blocking || hotGlueLeft <= 0) return "";
+            if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame) { events.ForceFix(); hotGlueLeft--; return ""; }
+            return $"   ·   <b>G</b> Hot Glue ({hotGlueLeft})";
+        }
+
+        // Between nights: spend coins over the quota. Keys 1-4 buy, click / Enter goes on.
+        IEnumerator Shop()
+        {
+            int keepPlayers = players; // the digit keys also pick the elf count on the title screen
+            TakeConfirm();
+            while (true)
+            {
+                var sb = new StringBuilder($"<size=130%><b>WORKSHOP SHOP</b></size>\n<size=80%>Coins: <b>{shop.Coins}</b></size>\n\n");
+                for (int i = 0; i < ShopState.Catalog.Length; i++)
+                {
+                    var it = ShopState.Catalog[i];
+                    string state = shop.Owns(it.Item) ? "<color=#7CFC8A>owned</color>" : shop.CanBuy(it.Item) ? $"<b>[{i + 1}]</b> buy" : "<color=#999999>not enough coins</color>";
+                    sb.Append($"<b>{it.Name}</b>  {it.Price}c   {state}\n<size=70%>{it.Blurb}</size>\n");
+                }
+                bannerText.text = sb + "\n<size=70%>Click to go on</size>";
+                var kb = Keyboard.current;
+                for (int i = 0; i < ShopState.Catalog.Length && kb != null; i++)
+                    if (kb[UnityEngine.InputSystem.Key.Digit1 + i].wasPressedThisFrame && shop.Buy(ShopState.Catalog[i].Item))
+                    { Sfx.Play("sfx_pop"); PlayerPrefs.SetString(ShopKey, shop.Serialize()); PlayerPrefs.Save(); }
+                if (TakeConfirm() || Clicked()) break;
+                yield return null;
+            }
+            players = keepPlayers;
+        }
 
         // ---- scavenging (vault/Design/Building.md): parts lie at MAT_01..12, E stows them, E at the bench places one --
 

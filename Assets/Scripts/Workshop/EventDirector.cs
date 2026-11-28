@@ -106,6 +106,18 @@ namespace ElfWorkshop
             SetActive(Kind.None);
         }
 
+        // Hot Glue (shop): fix whatever is going on right now, instantly.
+        public void ForceFix()
+        {
+            if (Active == Kind.None) return;
+            ClosePanels();
+            foreach (var b in boxes) if (b) Destroy(b);
+            boxes.Clear();
+            if (outBelt) outBelt.Running = true;
+            Sfx.Play("sfx_pop");
+            SetActive(Kind.None);
+        }
+
         void ClosePanels()
         {
             if (gears && gears.gameObject.activeSelf) gears.Close();
