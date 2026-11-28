@@ -97,6 +97,7 @@ namespace ElfWorkshop
         readonly List<Transform> bag = new List<Transform>(); // scavenged parts, stowed (inactive) until placed
         bool scavenging;
         readonly List<Transform> stripParts = new List<Transform>(); // inventory strip slot order
+        Sprite[] stripIcons;
         ShopState shop;                                    // Shop.cs: upgrades bought with coins over the quota (PlayerPrefs)
         int hotGlueLeft;
         const string ShopKey = "ElfWorkshop.Shop";                                   // this round's parts are scattered round the map
@@ -361,8 +362,8 @@ namespace ElfWorkshop
             // Build: look at a part on the bench, E / right-click to attach it. Bottom part first.
             // Build (vault/Design/Building.md): grab the next part off the belt (E), carry it on a spring,
             // and bring it to the one glowing ghost slot on the bench; it snaps in by itself.
-            // One round timer (Building.md): 65 s + 5 s per part covers hunt, build, wrap and hand-in.
-            float left = scavenging ? 65f + 5f * currentToy.Required : buildSeconds;
+            // One round timer (Building.md): 75 s + 5 s per part covers hunt, build, wrap and hand-in.
+            float left = scavenging ? 75f + 5f * currentToy.Required : buildSeconds; // +10 s for the bigger map
             float buildStart = Time.time;
             if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
             for (; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
@@ -409,7 +410,8 @@ namespace ElfWorkshop
             if (currentToy.Complete) yield return new WaitForSeconds(0.3f); // let the last part glide in: the sheet is sized from the toy
             Physics.SyncTransforms();
             bag.Clear();
-            if (inventory) inventory.gameObject.SetActive(false); // stowed leftovers are the toy's (or decoys); the toy cleans them up
+            if (inventory) inventory.gameObject.SetActive(false);
+            HidePartArrow(); // stowed leftovers are the toy's (or decoys); the toy cleans them up
             ShowPrompt(null);
 
             // Wrap (vault/Design/Wrapping.md): fold the four flaps of the sheet over the toy, tape them down.
@@ -732,7 +734,8 @@ namespace ElfWorkshop
         bool ScatterParts(Wrappable prefab)
         {
             var anchors = new List<Transform>();
-            for (int i = 1; i <= 12; i++) { var a = GameObject.Find($"MAT_{i:00}"); if (a) anchors.Add(a.transform); }
+            foreach (var t in FindObjectsByType<Transform>()) if (t.name.StartsWith("MAT_")) anchors.Add(t); // any number of part spots, new rooms included
+            anchors.Sort((a, b) => string.CompareOrdinal(a.name, b.name)); // same order on every device (shared seed)
             if (anchors.Count < 6) { Debug.LogError($"Scavenging off: only {anchors.Count} MAT_ part spots in the scene (need 6+), parts come on the belt instead"); return false; }
             var rng = new System.Random(nightSeed * 17 + turnRound); // same layout on every device; each elf hunts their own copy
             for (int i = anchors.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (anchors[i], anchors[j]) = (anchors[j], anchors[i]); }
@@ -749,6 +752,7 @@ namespace ElfWorkshop
                 }
                 inventory.gameObject.SetActive(true);
                 inventory.Show(sprites);
+                stripIcons = sprites;
             }
             if (partBeam)
                 foreach (var t in currentToy.LooseParts)
@@ -756,6 +760,8 @@ namespace ElfWorkshop
                         {
                             var b = Instantiate(partBeam, c.transform).transform;
                             b.name = "Beam";
+                            int si = stripParts.IndexOf(t); // Game art's beacon: ice beam, floor ring, a bubble with this part's picture
+                            b.gameObject.AddComponent<PartBeacon>().SetIcon(stripIcons != null && si >= 0 && si < stripIcons.Length ? stripIcons[si] : null);
                             b.position = new Vector3(c.bounds.center.x, c.bounds.min.y, c.bounds.center.z);
                             b.rotation = Quaternion.identity;
                             var ls = c.transform.lossyScale; b.localScale = new Vector3(1f / ls.x, 1f / ls.y, 1f / ls.z);
@@ -763,12 +769,82 @@ namespace ElfWorkshop
             return true;
         }
 
+        // Forgiving pickup: the part nearest the crosshair (within 12 degrees and reach), or any part right at your feet.
+        // No raycast, so shelves, gift rows and the part's own neighbours can never hide it.
+        Transform PickablePart()
+        {
+            var aim = elf.AimRay;
+            var feet = elf.transform.position;
+            Transform best = null; float bestScore = float.MaxValue;
+            foreach (var t in currentToy.LooseParts)
+            {
+                if (!t || !t.gameObject.activeInHierarchy) continue; // already in the bag
+                var c = t.GetComponent<Collider>();
+                var p = c ? c.bounds.center : t.position;
+                var to = p - aim.origin;
+                float angle = Vector3.Angle(aim.direction, to);
+                float flat = new Vector2(p.x - feet.x, p.z - feet.z).magnitude;
+                float score = flat < 1.1f && to.magnitude < 2.6f ? angle * 0.1f   // standing on it: always grabbable
+                            : to.magnitude < reach && angle < 12f ? angle : float.MaxValue;
+                if (score < bestScore) { bestScore = score; best = t; }
+            }
+            return best;
+        }
+
+        // HUD helper: an arrow to the nearest part still out there (or to the bench once you have them all).
+        RectTransform partArrow; TMP_Text partArrowLabel;
+        void UpdatePartArrow()
+        {
+            if (!partArrow)
+            {
+                var tex = Resources.Load<Texture2D>("FX/T_PartArrow");
+                var go = new GameObject("PartArrow", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                partArrow = (RectTransform)go.transform;
+                partArrow.SetParent(hintText.canvas.transform, false);
+                partArrow.sizeDelta = new Vector2(64f, 64f);
+                var img = go.GetComponent<UnityEngine.UI.Image>(); img.raycastTarget = false;
+                if (tex) img.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+                partArrowLabel = Instantiate(hintText, hintText.canvas.transform);
+                partArrowLabel.name = "PartArrowLabel";
+                partArrowLabel.enableAutoSizing = false; partArrowLabel.fontSize = 26f;
+                partArrowLabel.alignment = TextAlignmentOptions.Center;
+                ((RectTransform)partArrowLabel.transform).sizeDelta = new Vector2(260f, 40f);
+            }
+            Transform target = null; float bestD = float.MaxValue; string label = "";
+            foreach (var t in currentToy.LooseParts)
+            {
+                if (!t || !t.gameObject.activeInHierarchy) continue;
+                float d = Vector3.Distance(elf.transform.position, t.position);
+                if (d < bestD) { bestD = d; target = t; label = t.name; }
+            }
+            if (!target && bag.Count > 0) { target = toySpot; bestD = Vector3.Distance(elf.transform.position, toySpot.position); label = "Bench"; }
+            bool show = target && bestD > 2f;
+            partArrow.gameObject.SetActive(show); partArrowLabel.gameObject.SetActive(show);
+            if (!show) return;
+
+            var cam = elf.Eye;
+            var sp = cam.WorldToScreenPoint(target.position + Vector3.up * 2.1f); // above the beacon's icon bubble
+            var centre = new Vector3(Screen.width, Screen.height) * 0.5f;
+            if (sp.z < 0f) { sp = centre - (sp - centre); sp.y = 0f; } // behind you: point down-and-around
+            float m = 90f;
+            bool onScreen = sp.z > 0f && sp.x > m && sp.x < Screen.width - m && sp.y > m && sp.y < Screen.height - m;
+            var pos = new Vector3(Mathf.Clamp(sp.x, m, Screen.width - m), Mathf.Clamp(sp.y, m, Screen.height - m), 0f);
+            partArrow.gameObject.SetActive(!onScreen); // on screen the beacon speaks for itself: just the label
+            var dir = (new Vector3(sp.x, sp.y) - centre).normalized;
+            partArrow.position = pos;
+            partArrow.rotation = Quaternion.FromToRotation(Vector3.up, dir);
+            partArrowLabel.transform.position = onScreen ? pos : pos - dir * 60f;
+            partArrowLabel.text = $"<b>{label}</b>  {Mathf.RoundToInt(bestD)} m";
+        }
+
+        void HidePartArrow() { if (partArrow) { partArrow.gameObject.SetActive(false); partArrowLabel.gameObject.SetActive(false); } }
+
         void ScavengeTick()
         {
             bool atBench = Vector3.Distance(elf.transform.position, toySpot.position) < 2.2f
                         && Vector3.Dot(elf.AimRay.direction, (toySpot.position - elf.AimRay.origin).normalized) > 0.6f;
-            Transform part = null;
-            if (Physics.Raycast(elf.AimRay, out var hit, reach) && currentToy.IsPickup(hit.collider.transform)) part = hit.collider.transform;
+            Transform part = PickablePart();
+            UpdatePartArrow();
 
             // Any order: at the bench, the bag part whose ghost slot is nearest the crosshair goes in.
             Transform best = null; float bestD = float.MaxValue;
