@@ -97,7 +97,19 @@ namespace ElfWorkshop
         static async Task StartNetwork(IHostSession host)
         {
             try { await host.Network.StartRelayNetworkAsync(new RelayNetworkOptions()); }
-            catch (Exception e) { Debug.LogWarning("Elves won't sync (Relay unreachable): " + e.GetBaseException().Message); }
+            catch (Exception e) { Debug.LogWarning("Elves won't sync (Relay unreachable): " + e.GetBaseException().Message); return; }
+            // Relay can also fail a minute later (blocked ports): withdraw the network from the session,
+            // otherwise every joined player retries the dead join code on each lobby poll.
+            var nm = Unity.Netcode.NetworkManager.Singleton;
+            if (!nm) return;
+            Action withdraw = null;
+            withdraw = async () =>
+            {
+                nm.OnTransportFailure -= withdraw; // one shot
+                try { host.SetProperty("_session_network", null); await host.SavePropertiesAsync(); } // Multiplayer Services' network key
+                catch (Exception e) { Debug.LogWarning("Couldn't withdraw the failed network: " + e.GetBaseException().Message); }
+            };
+            nm.OnTransportFailure += withdraw;
         }
 
         // After each round: post this device's scores so far, e.g. "540,501" (+"|done" at the end).
