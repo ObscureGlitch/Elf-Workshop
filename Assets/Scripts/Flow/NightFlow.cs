@@ -60,6 +60,8 @@ namespace ElfWorkshop
         [SerializeField] InventoryStrip inventory;       // Game art's UI_Inventory: the toy's parts, lit when found
         [SerializeField] QuotaBar quotaBar;              // Game art's UI_QuotaBar: team coins vs the night's quota
         [SerializeField] Sprite[] partIcons;             // T_Part_<ToyPrefab>_<PartName>
+        [SerializeField] GameObject shopUI;              // Game art's UI_Shop (inactive under the HUD)
+        [SerializeField] GameObject cancelledUI;         // Game art's UI_Cancelled
         [SerializeField] GameObject partBeam;            // Game art's FX_PartBeam: a light column over each scattered part
         const float SnapRadius = 0.3f;
 
@@ -478,8 +480,20 @@ namespace ElfWorkshop
                 + starLine + "\n\n<size=70%>Click to play again</size>";
             yield return new WaitForSeconds(0.5f);
             TakeConfirm();
-            while (!(TakeConfirm() || Clicked())) yield return null;
-            if (shop.Coins > 0) { yield return null; yield return Shop(); }
+            if (stars == 0 && cancelledUI)
+            {
+                bannerText.text = "";
+                var line = cancelledUI.transform.Find("Line"); if (line) line.GetComponent<TMP_Text>().text = $"The team fell {toNext} coins short.";
+                var retry = cancelledUI.transform.Find("Btn_Retry")?.GetComponent<UnityEngine.UI.Button>();
+                bool again = false;
+                if (retry) retry.onClick.AddListener(() => again = true);
+                cancelledUI.SetActive(true);
+                while (!again && !TakeConfirm()) yield return null;
+                if (retry) retry.onClick.RemoveAllListeners();
+                cancelledUI.SetActive(false);
+            }
+            else while (!(TakeConfirm() || Clicked())) yield return null;
+            if (shop.Coins > 0) { yield return null; yield return shopUI ? ShopScreen(stars > 0 ? Economy.Overflow(team, quota) : 0) : Shop(); }
             if (Online) StartCoroutine(Await(online.Leave()));
             yield return null;
         }
@@ -586,6 +600,50 @@ namespace ElfWorkshop
         }
 
         // Between nights: spend coins over the quota. Keys 1-4 buy, click / Enter goes on.
+        // Game art's shop screen: Buy buttons (or keys 1-4), Next night (or Enter) goes on.
+        IEnumerator ShopScreen(int overflow)
+        {
+            int keepPlayers = players;
+            bool next = false;
+            var buttons = new List<UnityEngine.UI.Button>();
+            T Get<T>(Transform root, string path) where T : Component { var t = root.Find(path); return t ? t.GetComponent<T>() : null; }
+            void Buy(int i) { if (shop.Buy(ShopState.Catalog[i].Item)) { Sfx.Play("sfx_pop"); PlayerPrefs.SetString(ShopKey, shop.Serialize()); PlayerPrefs.Save(); } }
+            var ui = shopUI.transform;
+            for (int i = 0; i < ShopState.Catalog.Length; i++)
+            {
+                int k = i;
+                var b = Get<UnityEngine.UI.Button>(ui, $"Card_{ShopState.Catalog[i].Item}/Btn_Buy");
+                if (b) { b.onClick.AddListener(() => Buy(k)); buttons.Add(b); }
+            }
+            var nextBtn = Get<UnityEngine.UI.Button>(ui, "Btn_NextNight");
+            if (nextBtn) { nextBtn.onClick.AddListener(() => next = true); buttons.Add(nextBtn); }
+            var overflowText = Get<TMP_Text>(ui, "Overflow");
+            if (overflowText) overflowText.text = overflow > 0 ? $"+{overflow} coins left over from the quota!" : "";
+            bannerText.text = "";
+            shopUI.SetActive(true);
+            TakeConfirm();
+            while (!next && !TakeConfirm())
+            {
+                var amount = Get<TMP_Text>(ui, "Wallet/Amount"); if (amount) amount.text = shop.Coins.ToString();
+                for (int i = 0; i < ShopState.Catalog.Length; i++)
+                {
+                    var it = ShopState.Catalog[i];
+                    var card = ui.Find($"Card_{it.Item}"); if (!card) continue;
+                    var name = Get<TMP_Text>(card, "Name"); if (name) name.text = it.Name;
+                    var blurb = Get<TMP_Text>(card, "Blurb"); if (blurb) blurb.text = it.Blurb;
+                    var btn = Get<UnityEngine.UI.Button>(card, "Btn_Buy");
+                    var owned = card.Find("Owned");
+                    if (btn) { btn.gameObject.SetActive(!shop.Owns(it.Item)); btn.interactable = shop.CanBuy(it.Item); var l = Get<TMP_Text>(btn.transform, "Label"); if (l) l.text = $"Buy · {it.Price}"; }
+                    if (owned) owned.gameObject.SetActive(shop.Owns(it.Item));
+                    if (Keyboard.current != null && Keyboard.current[UnityEngine.InputSystem.Key.Digit1 + i].wasPressedThisFrame) Buy(i);
+                }
+                yield return null;
+            }
+            foreach (var b in buttons) b.onClick.RemoveAllListeners();
+            shopUI.SetActive(false);
+            players = keepPlayers;
+        }
+
         IEnumerator Shop()
         {
             int keepPlayers = players; // the digit keys also pick the elf count on the title screen
