@@ -91,7 +91,7 @@ namespace ElfWorkshop
             remotes[id].SetPose(pos, yaw, fixing, emote);
         }
 
-        // Keys 1-4 (online only; offline they pick the player count): an emote over your elf for 2 s.
+        // Keys 1-4 (online only; offline they pick the player count): an arm gesture on your elf for the others (wave, point, thumbs-up, facepalm).
         // Rides in the pose message as a short-lived byte, so it needs no message of its own.
         void ReadEmote()
         {
@@ -101,7 +101,7 @@ namespace ElfWorkshop
                    : kb.digit3Key.wasPressedThisFrame ? (byte)3 : kb.digit4Key.wasPressedThisFrame ? (byte)4 : (byte)0;
             if (k == 0) return;
             emote = k;
-            emoteUntil = Time.unscaledTime + 2f;
+            emoteUntil = Time.unscaledTime + ElfGesture.Duration;
         }
 
         void Clear()

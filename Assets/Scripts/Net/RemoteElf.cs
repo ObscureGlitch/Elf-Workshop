@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ElfWorkshop
 {
-    // Another player's elf: glides toward the latest pose from the network and wears a name tag in its hat colour.
+    // Another player's elf: glides toward the latest pose, wears a name tag in its hat colour, plays sent arm gestures.
     public class RemoteElf : MonoBehaviour
     {
         const float Smooth = 12f; // per second; poses arrive at ~15 Hz, this hides the steps
@@ -12,7 +12,8 @@ namespace ElfWorkshop
         Vector3 smoothPos;
         TextMesh tag;
         string label;
-        static readonly string[] Emotes = { "", "HELP!", "Over here!", "Nice!", "Oops" }; // keys 1-4
+        ElfGesture gestures;
+        byte lastEmote;
         public float LastHeard { get; private set; }
 
         public static RemoteElf Spawn(GameObject prefab, int player, Vector3 pos, float yaw)
@@ -22,6 +23,7 @@ namespace ElfWorkshop
             foreach (var c in go.GetComponentsInChildren<Collider>()) c.enabled = false; // don't block aim rays or shove the local elf
             var r = go.AddComponent<RemoteElf>();
             r.MakeTag(player);
+            r.gestures = go.AddComponent<ElfGesture>();
             go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
             r.smoothPos = pos;
             r.smoothYaw = yaw;
@@ -50,8 +52,9 @@ namespace ElfWorkshop
 
         public void SetPose(Vector3 pos, float yaw, bool fixing, byte emote)
         {
-            if (tag) tag.text = (emote > 0 && emote < Emotes.Length ? $"<size=72>{Emotes[emote]}</size>\n" : "")
-                              + label + (fixing ? "\n<size=36>fixing!</size>" : "");
+            if (tag) tag.text = label + (fixing ? "\n<size=36>fixing!</size>" : "");
+            if (emote != lastEmote && emote != 0 && gestures) gestures.Play(emote); // a new gesture started over there
+            lastEmote = emote;
             targetPos = pos;
             targetYaw = yaw;
             LastHeard = Time.unscaledTime;
