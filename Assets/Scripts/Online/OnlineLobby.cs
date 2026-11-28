@@ -12,7 +12,8 @@ namespace ElfWorkshop
     // the host creates a game with a join code and starts it with a seed (same toys for everyone);
     // each device plays its own 5 rounds and posts its round scores; everyone reads everyone's
     // totals, and the finale waits until all players are done.
-    // Uses a session as a lobby only (no network handler): no realtime netcode is needed.
+    // When the night starts the host also opens a Relay network on the session (Net/) so elves see each other
+    // and share emergencies; the lobby itself never depends on it.
     public class OnlineLobby : MonoBehaviour
     {
         const string StateKey = "state", SeedKey = "seed", ScoresKey = "scores", NameKey = "name";
@@ -87,6 +88,16 @@ namespace ElfWorkshop
             host.SetProperty(SeedKey, new SessionProperty(UnityEngine.Random.Range(1, int.MaxValue).ToString(), VisibilityPropertyOptions.Member));
             host.SetProperty(StateKey, new SessionProperty("playing", VisibilityPropertyOptions.Member));
             await host.SavePropertiesAsync();
+            _ = StartNetwork(host); // netcode hook
+        }
+
+        // Netcode hook: start Relay only now that everyone is in, so a network that blocks Relay
+        // (some firewalls do) only loses the synced elves, never the lobby, seed or scores.
+        // Joined players connect by themselves when the session's network appears.
+        static async Task StartNetwork(IHostSession host)
+        {
+            try { await host.Network.StartRelayNetworkAsync(new RelayNetworkOptions()); }
+            catch (Exception e) { Debug.LogWarning("Elves won't sync (Relay unreachable): " + e.GetBaseException().Message); }
         }
 
         // After each round: post this device's scores so far, e.g. "540,501" (+"|done" at the end).
