@@ -31,6 +31,15 @@ public static class ArtReview
             string[] toys = { "Toy_BlockTower", "Toy_Train", "Toy_Teddy", "Toy_Rocket", "Toy_Robot" };
             for (int i = 0; i < toys.Length; i++) Spawn(toys[i], new Vector3(-3.6f + i * 1.8f, 0, -1f));
 
+            // Confetti frozen mid-burst above the teddy.
+            var fxSrc = AssetDatabase.LoadAssetAtPath<ParticleSystem>("Assets/Art/Prefabs/FX_Confetti.prefab");
+            if (fxSrc)
+            {
+                var fx = Add(Object.Instantiate(fxSrc.gameObject)).GetComponent<ParticleSystem>();
+                fx.transform.position = new Vector3(0, 0.5f, -1f);
+                fx.Simulate(0.45f, true, true);
+            }
+
             // A few loose sheets so we can judge the paper at game distance.
             var paper = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/M_GiftPaper.mat");
             var rng = new System.Random(1);

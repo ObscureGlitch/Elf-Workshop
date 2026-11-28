@@ -258,6 +258,77 @@ public static class SceneSetup
         go.GetComponent<Renderer>().sharedMaterial = Mat(c);
     }
 
+    // Chunky confetti burst for ScorePop: little cubes in palette colors that pop up, tumble and fall. Prefab only, no scene.
+    public static string ConfettiPrefab()
+    {
+        const string path = "Assets/Art/Prefabs/FX_Confetti.prefab";
+        var preview = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var go = new GameObject("FX_Confetti");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, preview);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 1.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 7f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.14f);
+            main.startRotation3D = true;
+            main.startRotationX = main.startRotationY = main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.gravityModifier = 1f;
+            main.maxParticles = 200;
+            var colors = new Gradient { mode = GradientMode.Fixed }; // Fixed = only exact palette colors, no blended in-betweens
+            colors.SetKeys(
+                new[] { new GradientColorKey(Palette.Props, 0.2f), new GradientColorKey(Palette.Accent, 0.4f), new GradientColorKey(Palette.Walls, 0.6f),
+                        new GradientColorKey(Palette.Players[0], 0.8f), new GradientColorKey(Palette.ElfPrimary, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+            main.startColor = new ParticleSystem.MinMaxGradient(colors) { mode = ParticleSystemGradientMode.RandomColor };
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 60) }); // ScorePop doubles this for a great wrap
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 30f;
+            shape.radius = 0.2f;
+            go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f); // cone points up
+
+            var rot = ps.rotationOverLifetime; // tumbling flutter
+            rot.enabled = true; rot.separateAxes = true;
+            rot.x = rot.y = rot.z = new ParticleSystem.MinMaxCurve(-6f, 6f);
+
+            var size = ps.sizeOverLifetime; // shrink away in the last third instead of fading
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.66f, 1f), new Keyframe(1f, 0f)));
+
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Mesh;
+            r.mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            r.alignment = ParticleSystemRenderSpace.World;
+            r.sharedMaterial = ConfettiMaterial();
+
+            PrefabUtility.SaveAsPrefabAsset(go, path);
+        }
+        finally { EditorSceneManager.ClosePreviewScene(preview); }
+        AssetDatabase.SaveAssets();
+        return path;
+    }
+
+    static Material ConfettiMaterial()
+    {
+        const string path = MatDir + "/M_Confetti.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m) return m;
+        m = new Material(Shader.Find("Universal Render Pipeline/Particles/Simple Lit")); // lit, so confetti gets the same soft shading
+        AssetDatabase.CreateAsset(m, path);
+        return m;
+    }
+
     // Candy-cane gift paper for WrapTool sheets. The only textured material in the game (see ART_DIRECTION.md).
     public static string PaperMaterial()
     {
