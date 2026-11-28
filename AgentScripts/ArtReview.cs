@@ -151,6 +151,40 @@ public static class ArtReview
         Canvas.ForceUpdateCanvases();
     }, 1920, 1080);
 
+
+    // Close-up lineup to compare against the reference sheets: toys in front, elves behind, cream backdrop.
+    public static string Lineup() => Shoot("Screenshots/model_lineup.png", 30f, Quaternion.Euler(12f, 0f, 0f), new Vector3(0, 0.6f, 0.4f), 7.0f, (scene, cam) =>
+    {
+        cam.backgroundColor = new Color(0.96f, 0.91f, 0.84f);
+        Floor(scene, new Vector3(14, 0.5f, 10), Vector3.zero);
+        string[] toys = { "Toy_BlockTower", "Toy_Train", "Toy_Teddy", "Toy_Rocket", "Toy_Robot" };
+        for (int i = 0; i < toys.Length; i++)
+        {
+            var t = Spawn(scene, toys[i], new Vector3(-2.2f + i * 1.1f, 0, -0.6f));
+            t.transform.rotation = Quaternion.Euler(0, 180 + 25, 0);   // three-quarter view like the sheets
+        }
+        for (int i = 0; i < 4; i++) Spawn(scene, $"Elf_P{i + 1}", new Vector3(-1.5f + i * 1f, 0, 1.0f));
+    }, 1600, 900);
+
+    // First-person tools as the player sees them: each view-model parented to its own FP camera in the workshop.
+    public static string Tools()
+    {
+        string[] vms = { "VM_Hands", "VM_Tape", "VM_PaperSpray" };
+        foreach (var name in vms)
+            Shoot($"Screenshots/model_{name}.png", 70f, Quaternion.Euler(14f, 0f, 0f), new Vector3(0, 1.0f, 0), 0f, (scene, cam) =>
+            {
+                Floor(scene, new Vector3(14, 0.5f, 12), Vector3.zero);
+                var env = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Env_Workshop.prefab");
+                if (env) Add(scene, (GameObject)PrefabUtility.InstantiatePrefab(env));
+                cam.transform.position = new Vector3(0, 1.0f, -0.2f);
+                Spawn(scene, "Toy_Teddy", new Vector3(0, 0.6f, 1.2f)).transform.localScale = Vector3.one * 0.5f;
+                var src = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Art/Prefabs/{name}.prefab");
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(src);
+                go.transform.SetParent(cam.transform, false);
+            }, 800, 450);
+        return "Screenshots/model_VM_*.png";
+    }
+
     // ---------- helpers ----------
 
     static GameObject Add(Scene scene, GameObject go) { SceneManager.MoveGameObjectToScene(go, scene); return go; }
