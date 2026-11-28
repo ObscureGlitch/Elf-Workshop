@@ -40,7 +40,7 @@ Base palette (already in `Palette.cs`):
 | Shadow tint | twilight blue | `#4A5A7A` |
 | Accent (stars, score, UI highlights) | gold | `#F5C542` |
 | Backdrop (windows, outside) | night navy | `#232B42` |
-| Toys | block yellow / teddy brown / tin metal (plus candy red) | `#FFE15A` `#A8693A` `#9FB4C2` |
+| Toys | block yellow / teddy caramel / tin metal (plus candy red) | `#FFE15A` `#D08F4E` `#9FB4C2` |
 
 **Player colors** (`Palette.Players[0..3]`) go on the **hat** and on a **ground ring** under each elf, the way Overcooked marks its chefs:
 

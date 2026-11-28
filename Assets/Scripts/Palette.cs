@@ -13,7 +13,7 @@ public static class Palette
 
     // Toy bodies. Kept away from player colors and gold so toys never read as a player or a reward.
     public static readonly Color ToyYellow = Hex("#FFE15A");      // toy blocks
-    public static readonly Color ToyBrown = Hex("#A8693A");       // teddy, train chimney
+    public static readonly Color ToyBrown = Hex("#D08F4E");       // teddy, train chimney (light caramel so it reads on the walnut floor)
     public static readonly Color ToyMetal = Hex("#9FB4C2");       // tin robot, train boiler
 
     // Player hat + ground ring, index = player number. Hat tip shape also differs so color isn't the only cue.
