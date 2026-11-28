@@ -267,6 +267,55 @@ public static class ArtReview
         foreach (var ps in e.GetComponentsInChildren<ParticleSystem>()) ps.Simulate(8f, true, true);
     }, 1280, 720);
 
+
+    // Per-part pictures for the inventory strip: each build part of each toy on its own, transparent, 256 px.
+    //   Assets/Art/UI/Parts/T_Part_<ToyPrefab>_<PartName>.png   (spaces removed from part names)
+    public static string PartIcons()
+    {
+        const string dir = "Assets/Art/UI/Parts";
+        Directory.CreateDirectory(dir);
+        int n = 0;
+        foreach (var toy in new[] { "Toy_BlockTower", "Toy_Train", "Toy_Teddy", "Toy_Rocket", "Toy_Robot" })
+        {
+            var src = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Art/Prefabs/{toy}.prefab");
+            foreach (Transform part in src.transform)
+            {
+                if (!part.GetComponent<Collider>()) continue;
+                var scene = EditorSceneManager.NewPreviewScene();
+                try
+                {
+                    var key = Add(scene, new GameObject("Key")).AddComponent<Light>();
+                    key.type = LightType.Directional; key.color = Palette.KeyLight; key.intensity = 1.4f; key.transform.rotation = Quaternion.Euler(40f, -30f, 0f);
+                    var fill = Add(scene, new GameObject("Fill")).AddComponent<Light>();
+                    fill.type = LightType.Directional; fill.color = Palette.AmbientSky; fill.intensity = 0.7f; fill.transform.rotation = Quaternion.Euler(20f, 160f, 0f);
+                    var p = Add(scene, Object.Instantiate(part.gameObject));
+                    p.transform.position = Vector3.zero; p.transform.rotation = Quaternion.Euler(0, 210, 0) * part.localRotation;
+                    var b = new Bounds(p.transform.position, Vector3.zero);
+                    foreach (var r in p.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+                    var cam = Add(scene, new GameObject("Cam")).AddComponent<Camera>();
+                    cam.scene = scene; cam.fieldOfView = 25f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0, 0, 0, 0);
+                    cam.transform.rotation = Quaternion.Euler(18f, 0f, 0f);
+                    cam.transform.position = b.center - cam.transform.forward * (b.extents.magnitude / Mathf.Sin(12.5f * Mathf.Deg2Rad) * 1.05f);
+                    var rt = new RenderTexture(256, 256, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+                    cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt;
+                    var tex = new Texture2D(256, 256, TextureFormat.RGBA32, false); tex.ReadPixels(new Rect(0, 0, 256, 256), 0, 0);
+                    RenderTexture.active = null; cam.targetTexture = null; Object.DestroyImmediate(rt);
+                    File.WriteAllBytes($"{dir}/T_Part_{toy}_{part.name.Replace(" ", "")}.png", tex.EncodeToPNG());
+                    Object.DestroyImmediate(tex);
+                    n++;
+                }
+                finally { EditorSceneManager.ClosePreviewScene(scene); }
+            }
+        }
+        AssetDatabase.Refresh();
+        foreach (var guid in AssetDatabase.FindAssets("T_Part_ t:Texture2D", new[] { dir }))
+        {
+            var ti = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
+            ti.textureType = TextureImporterType.Sprite; ti.alphaIsTransparency = true; ti.mipmapEnabled = false; ti.SaveAndReimport();
+        }
+        return $"{n} part icons in {dir}";
+    }
+
     // ---------- helpers ----------
 
     static GameObject Add(Scene scene, GameObject go) { SceneManager.MoveGameObjectToScene(go, scene); return go; }

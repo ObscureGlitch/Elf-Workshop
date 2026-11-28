@@ -364,25 +364,26 @@ floor("Belt Floor", 0, 12, 5, 13, shades=[mat("6E4429", tex="Wood"), mat(WOOD_DA
 ceiling("Belt", 0, 12, 5, 13)
 for i, lx in enumerate(LANE_X):
     st = [o for o in root.children if o.name == f"Station_{i + 1}"][0]
-    belt(f"S{i + 1}_OutBelt@0", st, lx, 6.0, 11.0)
+    belt(f"S{i + 1}_OutBelt@0", st, lx, 6.0, 12.5)   # into the "To Santa" hatch
     box("Lane Stripe", US(0.9, 0.006, 1.0), U(lx, 0.003, 5.6), mat(PCOL[i]), r=0, parent=G("Decor"))
     box("Lane Sign", US(0.38, 0.38, 0.05), U(lx, 2.95, 6.0), mat(PCOL[i]), r=0.08, parent=G("Decor"))   # above head height
     cyl("Sign Wire", 0.008, H - 3.15, U(lx, (H + 3.15) / 2, 6.0), IRON, verts=6, r=0, parent=G("Decor"))
-# the collector machine swallowing all four lanes at the north wall
-mc = G("Machine")
-box("Collector", US(8.6, 1.8, 1.4), U(5.0, 0.9, 12.15), mat(TIN), r=0.3, segs=4, parent=mc)
-box("Collector Roof", US(8.8, 0.25, 1.5), U(5.0, 1.9, 12.15), IRON, r=0.1, parent=mc)
-for lx in LANE_X:
-    box("Mouth", US(0.95, 0.8, 0.1), U(lx, 0.95, 11.42), mat("2A1A14"), r=0.06, parent=mc)
+# "To Santa" hatches: each OUT lane runs into a flap door in the north wall with a warm glow behind it.
+# Santa is never seen; a red hat silhouette on a cream plaque says where the gifts go.
+hs = G("Hatches")
+for i, lx in enumerate(LANE_X):
+    box("Hatch Frame", US(1.1, 1.05, 0.3), U(lx, 0.95, 12.78), TRIM, r=0.06, parent=hs)
+    box("Hatch Glow", US(0.85, 0.75, 0.05), U(lx, 0.92, 12.9), mat(FLAME, glow=3.5), r=0.03, parent=hs)
     for k in range(4):
-        box("Flap", US(0.2, 0.6, 0.03), U(lx - 0.3 + k * 0.2, 1.0, 11.36), mat(WALLS), r=0.02, parent=mc)
-cyl("Gear", 0.55, 0.12, U(10.1, 1.4, 12.0), mat(YELLOW), rot=(0, 90, 0), verts=12, r=0.03, parent=mc)
-cyl("Gear Hub", 0.18, 0.18, U(10.1, 1.4, 12.0), IRON, rot=(0, 90, 0), verts=20, r=0.02, parent=mc)
-for k in range(5):
-    ball("Light", 0.08, U(2.6 + k * 1.2, 1.7, 11.42), mat([RED, GOLD, GREEN][k % 3], glow=4.0), parent=mc)
-for px in (2.0, 8.0):
-    cyl("Pipe", 0.16, 1.6, U(px, 2.8, 12.6), IRON, verts=20, r=0.03, parent=mc)
-col("Collector", (5.0, 1.0, 12.15), (8.8, 2.0, 1.5))
+        box("Hatch Flap", US(0.2, 0.68, 0.03), U(lx - 0.3 + k * 0.2, 0.96, 12.62), mat(WALLS), rot=(random.uniform(-3, 3), 0, 0), r=0.02, parent=hs)
+    box("Plaque", US(0.62, 0.34, 0.05), U(lx, 1.75, 12.83), mat(CREAM), r=0.06, parent=hs)
+    cyl("Plaque Hat", 0.1, 0.2, U(lx - 0.02, 1.79, 12.79), mat(RED), r2=0.02, rot=(0, 0, -15), verts=16, r=0.01, parent=hs)
+    box("Plaque Hat Brim", US(0.26, 0.05, 0.03), U(lx, 1.68, 12.79), mat(WHITE_FUR), r=0.02, parent=hs)
+    ball("Plaque Hat Pom", 0.035, U(lx + 0.07, 1.89, 12.79), mat(WHITE_FUR), parent=hs)
+    box("Lane Number", US(0.22, 0.22, 0.04), U(lx, 2.2, 12.83), mat(PCOL[i]), r=0.05, parent=hs)
+    col(f"Hatch {i + 1}", (lx, 1.4, 12.8), (1.1, 2.0, 0.3))
+for x_ in (2.4, 7.6):
+    light("FFC870", 0.9, 3.5, (x_, 1.0, 12.3))
 mark("MARK_PileUp", (5.0, 0, 7.0))
 for x_ in (3.0, 9.0):
     lantern(x_, 8.5)
@@ -532,7 +533,145 @@ gift_pile(-10.8, -12.0, 5)
 candy_cane((3.0, 0, -12.6), 210)
 mark("MARK_Cane5", (3.0, 0.15, -12.6))
 mark("MARK_Podium", (0, 0, -8.6), 0)
-mark("MARK_Santa", (2.6, 0, -11.2), 0)
+
+
+
+# ============================================================================ Christmas density pass (emissive, WebGL-cheap)
+BULBS = [mat("FFE6A8", glow=6.0), mat(RED, glow=5.0), mat("3CB05A", glow=5.0), mat(GOLD, glow=6.0), mat("5AA0FF", glow=5.0)]
+_bulb_i = [0]
+
+
+def string_lights(pts, sag=0.18, spacing=0.34):
+    """Fairy lights strung through pts (Unity coords): a thin wire that sags between hooks, glowing bulbs along it."""
+    g = G("Lights Deco")
+    for a, b in zip(pts[:-1], pts[1:]):
+        ax, ay, az = a
+        bx, by, bz = b
+        L = math.dist((ax, az), (bx, bz)) + abs(ay - by)
+        n = max(2, int(L / spacing))
+        path = []
+        for i in range(n + 1):
+            t = i / n
+            p = (ax + (bx - ax) * t, ay + (by - ay) * t - sag * math.sin(t * math.pi), az + (bz - az) * t)
+            path.append(p)
+            if 0 < i < n:
+                m = BULBS[_bulb_i[0] % len(BULBS)]
+                _bulb_i[0] += 1
+                ball("Bulb", 0.028, U(p[0], p[1] - 0.04, p[2]), m, scale=(1, 1, 1.3), seg=6, parent=g)
+        kit.tube("Light Wire", [U(*p) for p in path[::max(1, len(path) // 6)]] + [U(*path[-1])], [0.006] * (len(path[::max(1, len(path) // 6)]) + 1), mat("1F3A2A"), parent=g)
+
+
+def perimeter(x0, x1, z0, z1, y=3.28, inset=0.18, step=1.6):
+    """Hooks every `step` metres around a room just under the ceiling, swagged lights between them."""
+    corners = [(x0 + inset, z0 + inset), (x1 - inset, z0 + inset), (x1 - inset, z1 - inset), (x0 + inset, z1 - inset), (x0 + inset, z0 + inset)]
+    pts = []
+    for (ax, az), (bx, bz) in zip(corners[:-1], corners[1:]):
+        n = max(1, int(math.dist((ax, az), (bx, bz)) / step))
+        for i in range(n):
+            t = i / n
+            pts.append((ax + (bx - ax) * t, y, az + (bz - az) * t))
+    pts.append((corners[-1][0], y, corners[-1][1]))
+    string_lights(pts)
+
+
+for room in ((-12, 12, -5, 5), (-12, 0, 5, 13), (0, 12, 5, 13), (-12, 12, -13, -5)):
+    perimeter(*room)
+# ceiling drapes across the hall and lounge (from wall to wall, sagging low and cosy)
+for z in (-3.2, 3.2):
+    string_lights([(-11.8, 3.3, z), (-4, 3.3, z * 0.4), (4, 3.3, z * 0.4), (11.8, 3.3, z)], sag=0.55, spacing=0.4)
+for x in (-8, 0, 8):
+    string_lights([(x, 3.3, -12.8), (x * 0.5, 3.3, -9), (x, 3.3, -5.2)], sag=0.5, spacing=0.4)
+# lights round every doorway
+for (dx, dz, w, h, ax) in ((-5, 5, 2.2, 2.6, "x"), (5, 5, 2.2, 2.6, "x"), (0, -5, 3.0, 2.8, "x"), (0, 7, 2.2, 2.6, "z")):
+    r = w / 2
+    spring = h - r
+    arc = []
+    for i in range(13):
+        t = math.pi * i / 12
+        a_ = math.cos(t) * (r + 0.12)
+        y_ = spring + math.sin(t) * (r + 0.12)
+        arc.append((dx + a_, y_, dz - 0.2) if ax == "x" else (dx - 0.2, y_, dz + a_))
+    string_lights(arc, sag=0.02, spacing=0.25)
+
+
+def wreath(at, facing="z", s=1.0):
+    g = G("Decor")
+    rot = (90, 0, 0) if facing == "z" else (90, 0, 90)
+    ring("Wreath", 0.3 * s, 0.1 * s, U(*at), mat(PINE), rot=rot, seg=18, parent=g)
+    for k in range(8):
+        a = k / 8 * math.tau
+        off = (math.cos(a) * 0.3 * s, math.sin(a) * 0.3 * s)
+        p = (at[0] + off[0], at[1] + off[1], at[2]) if facing == "z" else (at[0], at[1] + off[1], at[2] + off[0])
+        ball("Berry", 0.035 * s, U(*p), mat(RED, gloss=True), seg=8, parent=g)
+    bow_at = (at[0], at[1] - 0.3 * s, at[2]) if facing == "z" else (at[0], at[1] - 0.3 * s, at[2])
+    for sx in (-1, 1):
+        ball("Wreath Bow", 0.08 * s, U(bow_at[0] + (sx * 0.08 * s if facing == "z" else 0), bow_at[1], bow_at[2] + (0 if facing == "z" else sx * 0.08 * s)), mat(RED), scale=(1.4, 0.6, 0.8), seg=10, parent=g)
+
+
+# wreaths on the walls (between windows, over door headers, on the hatches wall)
+for at in ((-11.0, 2.3, -12.88), (11.0, 2.3, -12.88), (-2.6, 2.4, -12.88), (2.6, 2.4, -12.88)):
+    wreath(at, "z")
+for at in ((-5.0, 3.15, 4.82), (5.0, 3.15, 4.82), (0.0, 3.15, -4.82), (5.0, 2.4, 12.82), (-6.2, 2.5, 12.82)):
+    wreath(at, "z", 0.8)
+for at in ((-11.85, 2.3, -3.0), (11.85, 2.3, -3.0), (-11.85, 2.3, 3.0), (11.85, 2.3, 3.0), (-11.85, 2.3, -9.0), (11.85, 2.3, -9.0)):
+    wreath(at, "x")
+
+# ornaments hanging from the hall and lounge beams on little strings
+for k in range(26):
+    x = random.uniform(-11, 11)
+    z = random.choice([random.uniform(-4.5, -1.5), random.uniform(-12.5, -6)])
+    drop = random.uniform(0.25, 0.7)
+    cyl("Hook String", 0.004, drop, U(x, H - 0.28 - drop / 2, z), mat(GOLD), verts=4, r=0, parent=G("Decor"))
+    ball("Hanging Bauble", random.uniform(0.06, 0.1), U(x, H - 0.3 - drop, z), mat(random.choice([RED, GOLD, "3A86FF", "3CB05A", WALLS]), gloss=True), seg=10, parent=G("Decor"))
+    if k % 4 == 0:
+        kit.star("Hanging Star", 0.09, 0.04, 0.02, U(x + 0.3, H - 0.4 - drop, z), mat(GOLD, glow=1.5), parent=G("Decor"))
+
+# second, smaller tree in the hall's north-east corner, presents underneath
+T2X, T2Z = 10.6, 3.6
+t2 = G("Tree 2")
+cyl("Pot", 0.26, 0.3, U(T2X, 0.15, T2Z), mat("3CB05A"), r2=0.22, r=0.03, parent=t2)
+for k in range(3):
+    rad = 0.75 - k * 0.2
+    t = cyl("Tier", rad, 0.6, U(T2X, 0.65 + k * 0.36, T2Z), mat(GREEN), r2=rad * 0.25, verts=24, r=0.05, parent=t2)
+    subsurf(t, 1)
+    for j in range(8):
+        a = j / 8 * math.tau + k
+        ball("Bulb", 0.04, U(T2X + math.cos(a) * rad * 0.8, 0.45 + k * 0.36, T2Z + math.sin(a) * rad * 0.8), random.choice(BULBS), seg=8, parent=t2)
+kit.star("Star", 0.15, 0.07, 0.05, U(T2X, 1.95, T2Z), mat(GOLD, glow=2.0), parent=t2)
+col("Tree 2", (T2X, 0.9, T2Z), (1.4, 1.8, 1.4))
+gift_pile(T2X - 0.6, T2Z - 0.8, 4, 0.8)
+
+# snowflake decals stuck on the window glass (flat white stars on every window)
+for (cx, cz, ax, r) in ((0.0, -13.0, "x", 1.4), (-6.5, -13.0, "x", 0.8), (5.0, -13.0, "x", 0.8), (-12.0, 0.0, "z", 0.8), (12.0, 0.0, "z", 0.8)):
+    for k in range(5):
+        off = random.uniform(-r * 0.7, r * 0.7)
+        y = random.uniform(1.3, 2.5)
+        p = (cx + off, y, cz + (0.12 if cz < 0 else 0)) if ax == "x" else (cx + (0.12 if cx < 0 else -0.12), y, cz + off)
+        kit.star("Window Flake", random.uniform(0.06, 0.11), 0.03, 0.008, U(*p), mat("FFFFFF", glow=0.6), rot=(0, 0, 90 if ax == "z" else 0), parent=G("Decor"))
+
+# warm floor lamps in the lounge: cream shades glowing, a little pool of light each
+for (lx, lz) in ((-10.6, -6.2), (-3.4, -10.6)):
+    g = G("Decor")
+    cyl("Lamp Base", 0.18, 0.05, U(lx, 0.025, lz), IRON, verts=16, r=0.01, parent=g)
+    cyl("Lamp Pole", 0.025, 1.45, U(lx, 0.75, lz), IRON, verts=8, r=0, parent=g)
+    cyl("Lamp Shade", 0.28, 0.32, U(lx, 1.55, lz), mat("FFE3B0", glow=2.2), r2=0.18, verts=20, r=0.02, parent=g)
+    light("FFD9A0", 1.0, 4.5, (lx, 1.4, lz))
+    col("Lamp", (lx, 0.8, lz), (0.4, 1.6, 0.4))
+
+# candy canes hung on the hall walls, stockings over the hatch wall
+for (x, z, rot) in ((-9.5, 4.85, 0), (-1.5, 4.85, 0), (9.0, 4.85, 0), (-11.85, -1.5, 90), (11.85, -1.5, -90)):
+    candy_cane((x, 2.4, z), rot)
+for i, c in enumerate(PCOL):
+    sx = LANE_X[i]
+    kit.tube("Hatch Stocking", [U(sx + 0.45, 2.1, 12.82), U(sx + 0.45, 1.86, 12.8), U(sx + 0.45, 1.72, 12.8), U(sx + 0.55, 1.64, 12.8)], [0.06, 0.065, 0.065, 0.055], mat(c, tex="Felt"), parent=G("Decor"))
+
+# ============================================================================ scavenging pickup spots (empties, Game Dev spawns parts here)
+MATS = [(-11.2, 0.4, 4.3), (11.2, 0.4, 1.4), (0.0, 0.4, -4.4),            # hall corners and by the lounge door
+        (11.4, 0.4, 7.5), (0.6, 0.4, 12.2), (5.0, 0.4, 9.2),              # belt room
+        (-11.7, 2.6, 9.6), (-9.0, 0.4, 6.0), (-2.6, 0.4, 6.2),            # repair: on the tool shelf, by the boiler, by the returns bin
+        (-5.0, 0.4, -6.0), (-6.7, 0.8, -7.2), (9.9, 0.4, -10.0)]          # lounge: by the hearth, on the coffee table, under the tree
+for k, at in enumerate(MATS):
+    empty(f"MAT_{k + 1:02d}", U(*at), G("Markers"))
 
 # ============================================================================ walls + outside
 W = "Walls"

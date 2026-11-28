@@ -17,7 +17,7 @@ public static class Imports
     public static string All()
     {
         var made = new List<string>();
-        foreach (var name in new[] { "Env_Workshop", "Santa", "ShakeStage", "GoldenHat", "Coal", "Conveyor", "FixStation", "Chute", "Siren", "Gift_Spare_Red", "Gift_Spare_Green", "Gift_Spare_Gold" })
+        foreach (var name in new[] { "Gift_Spare_Red", "Gift_Spare_Green", "Gift_Spare_Gold", "Env_Workshop", "Santa", "ShakeStage", "GoldenHat", "Coal", "Conveyor", "FixStation", "Chute", "Siren" })
         {
             string path = $"{ModelDir}/{name}.fbx";
             if (!AssetDatabase.LoadAssetAtPath<GameObject>(path)) { made.Add($"{name}: missing {path}"); continue; }
@@ -282,6 +282,16 @@ public static class Imports
                     bc.center = m.bounds.center - new Vector3(0, 0.03f, 0); bc.size = new Vector3(m.bounds.size.x, 0.06f, m.bounds.size.z);
                     t.gameObject.AddComponent<ElfWorkshop.BeltScroll>();
                     t.gameObject.isStatic = false;
+                    if (clean == "InBelt")
+                    {
+                        var riders = t.gameObject.AddComponent<ElfWorkshop.BeltRiders>();
+                        var rso = new SerializedObject(riders);
+                        var rp = rso.FindProperty("riderPrefabs");
+                        string[] gifts = { "Gift_Spare_Red", "Gift_Spare_Green", "Gift_Spare_Gold" };
+                        rp.arraySize = gifts.Length;
+                        for (int g = 0; g < gifts.Length; g++) rp.GetArrayElementAtIndex(g).objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/{gifts[g]}.prefab");
+                        rso.ApplyModifiedPropertiesWithoutUndo();
+                    }
                 }
                 else t.rotation = Quaternion.Euler(0, yaw, 0);
                 if (clean == "MARK_TVScreen") tvMark = t;
@@ -394,6 +404,8 @@ public static class Imports
             checks[i] = I("Done", slot, check, new Vector2(64, 64), new Vector2(-15, 40));
         }
         var flash = T("Flash", rtc, "", 260, new Vector2(1100, 400), new Vector2(0, 20), Palette.Accent);
+        var letter = I("From Santa", rtc, S("Assets/Art/UI/T_SantaLetter.png"), new Vector2(170, 136), new Vector2(470, 40));
+        letter.transform.localRotation = Quaternion.Euler(0, 0, -8);
 
         var icons = new List<Sprite>();
         foreach (var guid in AssetDatabase.FindAssets("T_Icon_Toy_ t:Texture2D", new[] { "Assets/Art/UI/Icons" }))
