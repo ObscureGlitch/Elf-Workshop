@@ -27,12 +27,12 @@ namespace ElfWorkshop
         public void SetToy(Wrappable newToy) => toy = newToy;
 
         // NightFlow calls this when a turn ends.
-        public void Judge()
+        public void Judge(float buildShortfall = 0f)
         {
-            if (!Judging && toy) StartCoroutine(Run());
+            if (!Judging && toy) StartCoroutine(Run(buildShortfall));
         }
 
-        IEnumerator Run()
+        IEnumerator Run(float buildShortfall)
         {
             Judging = true;
             bool toolWasOn = wrapTool.enabled;
@@ -42,6 +42,9 @@ namespace ElfWorkshop
             Vector3 home = t.position;
             Quaternion homeRot = t.rotation;
             int before = GiftMeasure.StuckSheets(t);
+            Juice.ShakeWindup(t.position);
+            yield return new WaitForSeconds(0.7f);
+            Sfx.Play("sfx_shake_rattle", t.position);
 
             // Shake: a wobble that grows from nothing to full force.
             for (float time = 0; time < shakeSeconds; time += Time.fixedDeltaTime)
@@ -74,6 +77,7 @@ namespace ElfWorkshop
                 coverage = GiftMeasure.Coverage(t),
                 integrity = before == 0 ? 0f : (float)after / before,
                 pieceCount = before,
+                buildShortfall = buildShortfall,
             };
             LastResult = result;
             LastScore = ScoreCalculator.Score(result, ScoreWeights.Default);

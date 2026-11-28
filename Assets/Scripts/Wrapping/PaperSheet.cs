@@ -10,14 +10,18 @@ namespace ElfWorkshop
     public class PaperSheet : MonoBehaviour
     {
         // Glue on bare toy is strongest; every layer of paper-on-paper holds a bit less.
-        // Tuned with GiftJudge's forces: paper on bare toy always holds; only tall piles (~8+ deep) rip
-        // off. Gentle falloff because a ripped sheet takes its whole stack with it.
-        const float MinGlue = 0.6f, MaxGlue = 1.2f, LayerFalloff = 0.95f;
+        // Tuned with GiftJudge's forces: paper on bare toy always holds; piles from ~2-3 deep start to
+        // rip, taking their stack with them, so neat beats spam (Critique G1).
+        const float MinGlue = 0.6f, MaxGlue = 1.2f, LayerFalloff = 0.85f;
+        const float LooseLifetime = 3f; // missed or ripped sheets vanish after this, keeping WebGL physics light
 
         public bool Stuck { get; private set; }
         public bool Torn { get; private set; }  // ripped off by the shake test; never re-sticks
         public int Depth { get; private set; }  // 0 = on the toy, 1 = on a sheet on the toy, ...
         public float Glue { get; private set; } // the shake test rips the sheet off when its force beats this
+
+        void Start() => Invoke(nameof(ExpireIfLoose), LooseLifetime);
+        void ExpireIfLoose() { if (!Stuck) Destroy(gameObject); }
 
         void OnCollisionEnter(Collision c)
         {
@@ -41,6 +45,7 @@ namespace ElfWorkshop
             Depth = ontoPaper ? hitSheet.Depth + 1 : 0;
             Glue = Random.Range(MinGlue, MaxGlue) * Mathf.Pow(LayerFalloff, Depth);
             Stuck = true;
+            Juice.SheetLanded(transform.GetChild(0), c.relativeVelocity.magnitude); // crinkle + squash on the visual
         }
 
         // Rip off the toy. Sheets glued on top of this one stay parented and fly off with it.
@@ -55,6 +60,8 @@ namespace ElfWorkshop
             rb.mass = 0.02f * (1 + GetComponentsInChildren<PaperSheet>().Length);
             rb.linearVelocity = velocity;
             rb.angularVelocity = Random.insideUnitSphere * 10f;
+            Invoke(nameof(ExpireIfLoose), LooseLifetime);
+            Juice.Ripped(transform.position, GetComponentsInChildren<PaperSheet>().Length);
         }
     }
 }

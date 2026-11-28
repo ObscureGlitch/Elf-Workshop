@@ -7,7 +7,7 @@ namespace ElfWorkshop
     // The scoreboard UI should subscribe to the events and read Totals.
     public class RoundManager : MonoBehaviour
     {
-        [SerializeField, Range(2, 4)] int playerCount = 2;
+        [SerializeField, Range(1, 4)] int playerCount = 2;
         [SerializeField, Min(1)] int roundsPerNight = 5;
 
         int[] totals = new int[0];
@@ -26,7 +26,7 @@ namespace ElfWorkshop
         // Player count is picked on the title screen, so it can't only come from the Inspector.
         public void StartNight(int players)
         {
-            playerCount = Mathf.Clamp(players, 2, 4);
+            playerCount = Mathf.Clamp(players, 1, 4); // 1 = solo (no Coal Elf)
             StartNight();
         }
 

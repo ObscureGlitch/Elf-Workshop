@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using TMPro;
@@ -8,59 +9,76 @@ using UnityEngine.InputSystem;
 namespace ElfWorkshop
 {
     // Runs a night: title -> 5 rounds -> Golden Hat / Coal Elf -> title.
-    // Each round Santa posts one toy; every elf wraps a fresh copy of it, then Santa judges it.
-    // shortcut: hot-seat turns on one mouse until per-elf input lands (task 8); then turns run at once.
+    // Each round Santa posts one toy. Every elf, in turn, builds it from parts on the bench, wraps it
+    // in first person, and hands it in; then Santa shakes and scores it.
+    // shortcut: hot-seat turns with one elf body and one mouse (split screen is cut).
     public class NightFlow : MonoBehaviour
     {
         [Header("Game")]
         [SerializeField] RoundManager rounds;
         [SerializeField] GiftJudge judge;
         [SerializeField] WrapTool wrapTool;
-        [SerializeField] Transform toySpot;             // bench top, where Santa's toy appears
-        [SerializeField] Wrappable[] toyPrefabs;         // one per round, in order (wraps around)
-        [SerializeField] float wrapSeconds = 25f;
-        [SerializeField] float revealSeconds = 3f;
+        [SerializeField] ElfController elf;
+        [SerializeField] Camera overviewCamera;          // top-down rig for title, standings and finale
+        [SerializeField] Transform elfSpawn;             // where the elf starts each turn (its forward = facing)
+        [SerializeField] Transform toySpot;              // bench top, where the toy gets built
+        [SerializeField] Transform partsRow;             // bench top, where loose parts are laid out (+X = along the row)
+        [SerializeField] Wrappable[] toyPrefabs;         // round 1 is always [0]; 2-3 and 4-5 get shuffled
+        [SerializeField] float toyScale = 0.5f;          // prefabs are diorama-sized; half size reads in first person
+        [SerializeField] float buildSeconds = 20f;
+        [SerializeField] float wrapSeconds = 30f;
+        [SerializeField] float revealSeconds = 3.5f;
         [SerializeField] float standingsSeconds = 3.5f;
+        [SerializeField] float reach = 3f;               // how far the elf can grab a part
 
         [Header("HUD")]
-        [SerializeField] TMP_Text roundText;            // top-left
-        [SerializeField] TMP_Text timerText;            // top-right
-        [SerializeField] TMP_Text scoresText;           // bottom-left
-        [SerializeField] TMP_Text bannerText;           // centre: announcements
-        [SerializeField] TMP_Text scoreText;            // centre: Santa's number (ScorePop animates it)
-        [SerializeField] TMP_Text detailText;           // under the score: why
+        [SerializeField] TMP_Text roundText;             // top-left
+        [SerializeField] TMP_Text timerText;             // top-right
+        [SerializeField] TMP_Text scoresText;            // bottom-left
+        [SerializeField] TMP_Text bannerText;            // centre: announcements
+        [SerializeField] TMP_Text scoreText;             // centre: Santa's number (ScorePop animates it)
+        [SerializeField] TMP_Text detailText;            // under the score: points breakdown and title
+        [SerializeField] TMP_Text hintText;              // bottom-centre: what to do now
+        [SerializeField] GameObject crosshairRing;       // UI_Crosshair/Ring: looking at something usable
+        [SerializeField] GameObject crosshairPrompt;     // UI_Crosshair/Prompt
+        [SerializeField] TMP_Text crosshairLabel;        // UI_Crosshair/Prompt/Label
 
-        int players = 2;
-        bool confirmPressed; // set by Confirm(), consumed by the flow
-        Wrappable currentToy;
+        const string BestKey = "ElfWorkshop.BestNight";
 
-        // Actions any input source can call (keyboard today, per-elf gamepads with task 8).
-        public void Confirm() => confirmPressed = true;           // start / done wrapping / play again
-        public void SetPlayers(int count) => players = Mathf.Clamp(count, 2, 4);
+        int players = 1;
+        bool confirmPressed;
+        ToyAssembly currentToy;
+        int lastScore;
+        int[] roundScores = new int[0];
+        int goldenHat = -1, coalElf = -1;
+        readonly List<Wrappable> nightToys = new List<Wrappable>();
 
-        // shortcut: shared keyboard; per-elf input will call Confirm()/SetPlayers() too.
+        // Actions any input source can call (keyboard/mouse today).
+        public void Confirm() => confirmPressed = true;                // start / hand in the gift / play again
+        public void SetPlayers(int count) => players = Mathf.Clamp(count, 1, 4);
+
         void Update()
         {
             var kb = Keyboard.current;
             if (kb == null) return;
-            if (kb.spaceKey.wasPressedThisFrame) Confirm();
+            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) Confirm();
+            if (kb.digit1Key.wasPressedThisFrame) SetPlayers(1);
             if (kb.digit2Key.wasPressedThisFrame) SetPlayers(2);
             if (kb.digit3Key.wasPressedThisFrame) SetPlayers(3);
             if (kb.digit4Key.wasPressedThisFrame) SetPlayers(4);
         }
 
         bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
-        int lastScore;
-        int[] roundScores = new int[0];
-        int goldenHat = -1, coalElf = -1;
+        static bool Clicked() => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
         void OnEnable() => judge.Judged += OnJudged;
         void OnDisable() => judge.Judged -= OnJudged;
+
         void OnJudged(GiftResult r, int score)
         {
             lastScore = score;
             scoreText.text = score.ToString();
-            detailText.text = $"covered {r.coverage:P0}  ·  held on {r.integrity:P0}  ·  {r.pieceCount} pieces";
+            detailText.text = $"<size=120%><b>{Title(r)}</b></size>\n{Breakdown(r)}";
         }
 
         void Start()
@@ -79,30 +97,39 @@ namespace ElfWorkshop
             }
         }
 
+        // ---- screens -------------------------------------------------------------------------
+
         IEnumerator Title()
         {
-            wrapTool.enabled = false;
-            SetHud("", "", "", "", "");
+            UseOverview(true);
+            SetHud("", "", "", "", "", "");
+            Sfx.Play("sfx_jingle");
             TakeConfirm();
-            while (!TakeConfirm())
+            while (true)
             {
-                bannerText.text = $"<size=150%>ELF WORKSHOP</size>\n\nElves: <b>{players}</b>   (press 2, 3 or 4)\nSpace to start the night";
+                bannerText.text = "<size=160%><b>ELF WORKSHOP</b></size>\nBuild and wrap Santa's toys before the timer runs out!\n\n"
+                                + "<b>WASD</b> move   <b>Mouse</b> look   <b>Space</b> jump   <b>E</b> / right-click attach part\n"
+                                + "<b>Left click</b> spray paper   <b>Enter</b> hand it in   <b>Esc</b> free the mouse\n\n"
+                                + $"Elves: <b>{players}</b> (press 1-4, take turns)   <b>Click</b> to start";
+                if (TakeConfirm() || Clicked()) break;
                 yield return null;
             }
+            yield return null;
         }
 
         IEnumerator Night()
         {
             goldenHat = coalElf = -1;
+            PickNightToys();
             rounds.StartNight(players);
             bool nightOver = false;
-            rounds.NightEnded += EndFlag;
             void EndFlag(int a, int b) => nightOver = true;
+            rounds.NightEnded += EndFlag;
 
             while (!nightOver)
             {
                 int round = rounds.CurrentRound;
-                var prefab = toyPrefabs[(round - 1) % toyPrefabs.Length];
+                var prefab = nightToys[(round - 1) % nightToys.Count];
                 roundScores = new int[players];
                 for (int p = 0; p < players; p++)
                 {
@@ -110,45 +137,69 @@ namespace ElfWorkshop
                     rounds.SubmitScore(p, lastScore);
                     roundScores[p] = lastScore;
                 }
-                ShowScores();
                 rounds.EndRound(); // adds to totals; starts the next round or ends the night
                 ShowScores();
-                bannerText.text = Standings(round);
-                yield return new WaitForSeconds(standingsSeconds);
-                bannerText.text = "";
+                if (players > 1 && !nightOver)
+                {
+                    UseOverview(true);
+                    bannerText.text = Standings(round);
+                    yield return new WaitForSeconds(standingsSeconds);
+                    bannerText.text = "";
+                }
             }
             rounds.NightEnded -= EndFlag;
         }
 
         IEnumerator Turn(int round, int player, Wrappable prefab)
         {
+            UseOverview(false);
+            elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y);
             SpawnToy(prefab);
-            roundText.text = $"Round {round} / {rounds.RoundsPerNight}";
-            timerText.text = "";
-            bannerText.text = $"Santa wants a <b>{Nice(prefab.name)}</b>!\n{Elf(player)}, start wrapping";
+            roundText.text = $"Round {round} / {rounds.RoundsPerNight}" + (players > 1 ? $"   ·   {Elf(player)}'s turn" : "");
+            Sfx.Play("sfx_jingle");
+            bannerText.text = $"Santa wants a <b>{Nice(prefab.name)}</b>!";
             yield return new WaitForSeconds(1.5f);
             bannerText.text = "";
 
+            // Build: look at a part on the bench, E / right-click to attach it. Bottom part first.
+            for (float left = buildSeconds; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
+            {
+                timerText.text = Mathf.CeilToInt(left).ToString();
+                hintText.text = $"BUILD   ·   next: <b>{currentToy.NextPartName}</b>   ·   look at it, <b>E</b> / right-click";
+                var part = LookedAtPart();
+                ShowPrompt(part ? $"<b>[E]</b> attach {part.name}" : null);
+                if (part && InteractPressed())
+                {
+                    if (currentToy.TryPlace(part)) Sfx.Play("sfx_pop", part.position);
+                    else { Sfx.Play("sfx_bonk", part.position); StartCoroutine(Flash("Not that one yet!")); }
+                }
+                yield return null;
+            }
+            ShowPrompt(null);
+
+            // Wrap: hold left click to spray paper at the crosshair. Enter hands it in.
+            wrapTool.Clear();
             wrapTool.enabled = true;
-            TakeConfirm(); // ignore presses from before the turn began
+            TakeConfirm();
             for (float left = wrapSeconds; left > 0f; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
-                if (TakeConfirm()) break; // "done!"
+                hintText.text = "WRAP   ·   hold <b>left click</b> to spray paper   ·   walk around it   ·   <b>Enter</b> = hand it in";
+                if (TakeConfirm()) break;
                 yield return null;
             }
             wrapTool.enabled = false;
-            timerText.text = "";
+            timerText.text = hintText.text = "";
 
+            // Santa's test.
             bannerText.text = "Santa shakes it...";
             lastScore = 0;
-            judge.Judge();
+            judge.Judge(currentToy.Shortfall);
             yield return null;
             while (judge.Judging) yield return null;
             bannerText.text = "";
             yield return new WaitForSeconds(revealSeconds);
-            scoreText.text = "";
-            detailText.text = "";
+            scoreText.text = detailText.text = "";
 
             wrapTool.Clear();
             Destroy(currentToy.gameObject);
@@ -156,27 +207,84 @@ namespace ElfWorkshop
 
         IEnumerator Finale()
         {
-            wrapTool.enabled = false;
-            roundText.text = timerText.text = "";
-            bannerText.text = $"{Elf(goldenHat)} wins the <color=#{Hex(Palette.Accent)}>Golden Hat</color>!\n"
-                            + $"{Elf(coalElf)} gets a lump of coal.\n\n<size=70%>Space to play again</size>";
+            UseOverview(true);
+            roundText.text = timerText.text = hintText.text = "";
+            var totals = rounds.Totals;
+            int best = 0; foreach (var t in totals) best = Mathf.Max(best, t);
+            int oldBest = PlayerPrefs.GetInt(BestKey, 0);
+            bool newBest = best > oldBest;
+            if (newBest) { PlayerPrefs.SetInt(BestKey, best); PlayerPrefs.Save(); }
+            string bestLine = newBest ? $"Best night: {best}   ·   <color=#{Hex(Palette.Accent)}>NEW BEST!</color>" : $"Best night: {oldBest}";
+
+            bannerText.text = players == 1
+                ? $"Night over: <b>{best}</b> points\n<size=70%>{bestLine}</size>\n\n<size=70%>Click to play again</size>"
+                : $"P{goldenHat + 1} wins the <color=#{Hex(Palette.Accent)}>Golden Hat</color>!\n"
+                + $"P{coalElf + 1} gets a lump of coal.\n<size=70%>{bestLine}</size>\n\n<size=70%>Click to play again</size>";
+            yield return new WaitForSeconds(0.5f);
             TakeConfirm();
-            while (!TakeConfirm()) yield return null;
+            while (!(TakeConfirm() || Clicked())) yield return null;
+            yield return null;
+        }
+
+        // ---- helpers ---------------------------------------------------------------------------
+
+        void PickNightToys()
+        {
+            // Round 1 stays the easy toy; rounds 2-3 and 4-5 swap at random so nights differ.
+            nightToys.Clear();
+            nightToys.AddRange(toyPrefabs);
+            for (int i = 1; i + 1 < nightToys.Count; i += 2)
+                if (Random.value < 0.5f) (nightToys[i], nightToys[i + 1]) = (nightToys[i + 1], nightToys[i]);
         }
 
         void SpawnToy(Wrappable prefab)
         {
-            // Facing the camera; sits on the bench by its lowest collider.
-            currentToy = Instantiate(prefab, toySpot.position, Quaternion.Euler(0f, 180f, 0f));
-            var cols = currentToy.GetComponentsInChildren<Collider>();
-            float bottom = float.MaxValue;
-            foreach (var c in cols) bottom = Mathf.Min(bottom, c.bounds.min.y);
-            if (cols.Length > 0) currentToy.transform.position += Vector3.up * (toySpot.position.y - bottom);
-
-            var body = currentToy.gameObject.AddComponent<Rigidbody>();
+            var toy = Instantiate(prefab, toySpot.position, toySpot.rotation);
+            toy.transform.localScale = Vector3.one * toyScale;
+            float bottom = float.MaxValue; // sit the finished toy on the bench by its lowest part
+            foreach (var c in toy.GetComponentsInChildren<Collider>()) bottom = Mathf.Min(bottom, c.bounds.min.y);
+            if (bottom < float.MaxValue) toy.transform.position += Vector3.up * (toySpot.position.y - bottom);
+            var body = toy.gameObject.AddComponent<Rigidbody>();
             body.isKinematic = true;
-            currentToy.gameObject.AddComponent<Turntable>().Init(judge);
-            judge.SetToy(currentToy);
+            currentToy = toy.gameObject.AddComponent<ToyAssembly>();
+            currentToy.Disassemble(partsRow.position, partsRow.right * 0.4f, partsRow.position.y);
+            judge.SetToy(toy);
+        }
+
+        Transform LookedAtPart()
+        {
+            if (!Physics.Raycast(elf.AimRay, out var hit, reach)) return null;
+            return currentToy.IsLoosePart(hit.collider.transform) ? hit.collider.transform : null;
+        }
+
+        static bool InteractPressed() =>
+            (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) ||
+            (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame);
+
+        void ShowPrompt(string label)
+        {
+            if (crosshairRing) crosshairRing.SetActive(label != null);
+            if (crosshairPrompt) crosshairPrompt.SetActive(label != null);
+            if (crosshairLabel && label != null) crosshairLabel.text = label;
+        }
+
+        IEnumerator Flash(string msg)
+        {
+            bannerText.text = msg;
+            yield return new WaitForSeconds(0.8f);
+            if (bannerText.text == msg) bannerText.text = "";
+        }
+
+        void UseOverview(bool overview)
+        {
+            overviewCamera.enabled = overview;
+            if (overviewCamera.TryGetComponent<AudioListener>(out var a)) a.enabled = overview;
+            elf.Eye.enabled = !overview;
+            if (elf.Eye.TryGetComponent<AudioListener>(out var b)) b.enabled = !overview;
+            elf.CanMove = !overview;
+            if (crosshairRing) crosshairRing.transform.parent.gameObject.SetActive(!overview);
+            wrapTool.enabled = false; // only the wrap phase turns it on
+            if (overview) ElfController.SetPointerLocked(false);
         }
 
         void ShowScores()
@@ -194,10 +302,34 @@ namespace ElfWorkshop
             return sb.ToString();
         }
 
-        void SetHud(string round, string timer, string scores, string banner, string score)
+        // Points per part of the score, matching ScoreCalculator.Score.
+        static string Breakdown(GiftResult r)
         {
-            roundText.text = round; timerText.text = timer; scoresText.text = scores;
-            bannerText.text = banner; scoreText.text = score; detailText.text = "";
+            var w = ScoreWeights.Default;
+            float sum = w.coverage + w.integrity + w.absurdity;
+            float build = 1f - 0.4f * Mathf.Clamp01(r.buildShortfall);
+            int Pts(float weight, float v) => Mathf.RoundToInt(ScoreCalculator.MaxScore * weight * Mathf.Clamp01(v) / sum * build);
+            var s = $"Covered {r.coverage:P0} +{Pts(w.coverage, r.coverage)}   ·   Held {r.integrity:P0} +{Pts(w.integrity, r.integrity)}"
+                  + $"   ·   Silly {r.pieceCount} pcs +{Pts(w.absurdity, ScoreCalculator.Absurdity01(r.pieceCount))}";
+            if (r.buildShortfall > 0f) s += $"   ·   Wonky build ×{build:0.00}";
+            return s;
+        }
+
+        static string Title(GiftResult r)
+        {
+            if (r.pieceCount == 0) return "Forgot the Paper";
+            if (r.pieceCount > 100) return "Tape Goblin";
+            if (r.buildShortfall >= 0.5f) return "Some Assembly Required";
+            if (r.integrity >= 0.95f && r.coverage >= 0.6f) return "Neat Freak";
+            if (r.integrity < 0.5f) return "Paper Pirate";
+            if (r.coverage < 0.3f) return "Peekaboo Present";
+            return "Busy Elf";
+        }
+
+        void SetHud(params string[] t)
+        {
+            roundText.text = t[0]; timerText.text = t[1]; scoresText.text = t[2];
+            bannerText.text = t[3]; scoreText.text = t[4]; detailText.text = t[5]; hintText.text = "";
         }
 
         static string Elf(int p) => p < 0 ? "Nobody" : $"<color=#{Hex(Palette.Players[p])}>P{p + 1}</color>";

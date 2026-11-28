@@ -1,10 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace ElfWorkshop
 {
-    // Hold the mouse button to spray paper sheets at whatever is under the cursor.
-    // shortcut: single player on the mouse; move to PlayerInput per elf when local multiplayer lands.
+    // Hold the left mouse button to spray paper sheets at whatever the crosshair (screen centre) is on.
+    // shortcut: mouse only; per-elf input / split screen will call Spray() with that elf's camera ray.
     public class WrapTool : MonoBehaviour
     {
         [SerializeField] Camera cam;
@@ -13,21 +14,24 @@ namespace ElfWorkshop
         [SerializeField] float launchDistance = 0.3f;
         [SerializeField] float launchSpeed = 3f;
         [SerializeField] Vector2 sheetSizeRange = new Vector2(0.18f, 0.3f);
-        // shortcut: hard cap keeps WebGL physics cheap; raise it after profiling a web build.
+        // shortcut: one hard cap per wrap keeps WebGL physics cheap; raise it after profiling a web build.
         [SerializeField] int maxSheets = 150;
 
         static Mesh cubeMesh;
         static Mesh CubeMesh => cubeMesh ? cubeMesh : cubeMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
 
-        public int SheetCount { get; private set; }
+        readonly List<PaperSheet> sheets = new List<PaperSheet>();
+        public int SheetCount { get; private set; } // sheets sprayed this wrap (the cap counts these)
         float nextSprayTime;
+
+        public void SetCamera(Camera c) => cam = c;
 
         void Update()
         {
             var mouse = Mouse.current;
-            if (mouse == null || !mouse.leftButton.isPressed || Time.time < nextSprayTime) return;
+            if (mouse == null || !mouse.leftButton.isPressed || Time.time < nextSprayTime || cam == null) return;
             nextSprayTime = Time.time + sprayInterval;
-            Spray(cam.ScreenPointToRay(mouse.position.ReadValue()));
+            Spray(cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)));
         }
 
         public PaperSheet Spray(Ray ray)
@@ -44,8 +48,8 @@ namespace ElfWorkshop
             }
             else
             {
-                // Missed: the sheet flutters off into the room.
-                pos = ray.GetPoint(3f);
+                // Missed: the sheet flutters off into the room (and expires).
+                pos = ray.GetPoint(1.5f);
                 up = -ray.direction;
                 velocity = ray.direction * launchSpeed;
             }
@@ -54,14 +58,16 @@ namespace ElfWorkshop
             var rot = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
             var sheet = BuildSheet(pos, rot, size);
             sheet.GetComponent<Rigidbody>().linearVelocity = velocity;
+            sheets.Add(sheet);
             SheetCount++;
             return sheet;
         }
 
-        // Remove every sheet, stuck or loose, for a fresh wrap.
+        // Remove this tool's sheets, stuck or loose, for a fresh wrap.
         public void Clear()
         {
-            foreach (var s in FindObjectsByType<PaperSheet>()) Destroy(s.gameObject);
+            foreach (var s in sheets) if (s) Destroy(s.gameObject);
+            sheets.Clear();
             SheetCount = 0;
         }
 
@@ -75,7 +81,7 @@ namespace ElfWorkshop
             col.size = new Vector3(size, 0.01f, size);
             var rb = root.AddComponent<Rigidbody>();
             rb.mass = 0.02f;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // cheaper than ContinuousDynamic on WebGL
 
             // Mesh only, no collider: a primitive's own collider would linger a frame and catch aim rays.
             var visual = new GameObject("Visual", typeof(MeshFilter), typeof(MeshRenderer));

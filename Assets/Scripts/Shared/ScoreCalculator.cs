@@ -25,12 +25,17 @@ namespace ElfWorkshop
     public static class ScoreCalculator
     {
         public const int MaxScore = 1000;
-        const float AbsurdityScale = 40f;   // pieces at which absurdity reaches about 63%
+        const float AbsurdityRamp = 40f;    // pieces at which absurdity peaks
+        const float AbsurdityPlateau = 60f; // past this, more pieces start to cost points
+        const float AbsurdityDecay = 60f;
         const float MaxBuildPenalty = 0.4f; // a toy with every part wrong keeps 60% of its score
 
-        // Diminishing returns: 40 pieces ~0.63, 100 ~0.92, so spamming pieces can't farm points.
-        public static float Absurdity01(int pieceCount) =>
-            1f - (float)Math.Exp(-Math.Max(0, pieceCount) / AbsurdityScale);
+        // Peaks at 40-60 pieces and falls after, so spamming paper can't farm points.
+        public static float Absurdity01(int pieceCount)
+        {
+            float n = Math.Max(0, pieceCount);
+            return Math.Min(1f, n / AbsurdityRamp) * (float)Math.Exp(-Math.Max(0f, n - AbsurdityPlateau) / AbsurdityDecay);
+        }
 
         public static int Score(GiftResult r, ScoreWeights w)
         {
@@ -58,6 +63,10 @@ namespace ElfWorkshop
             int half = Score(new GiftResult { coverage = 1f, integrity = 1f, pieceCount = 0, buildShortfall = 0.5f }, w);
             if (!(clean > half && half > lopsided)) throw new InvalidOperationException("a complete build must beat a half-built one, which must beat a fully wrong one");
             if (lopsided != 480) throw new InvalidOperationException($"a fully wrong build should keep 60% (480), got {lopsided}");
+            // The real contest: a neat 20-piece wrap must beat a 150-piece paper spam that rips half off.
+            int neat = Score(new GiftResult { coverage = 0.85f, integrity = 1f, pieceCount = 20 }, w);
+            int realSpam = Score(new GiftResult { coverage = 0.95f, integrity = 0.5f, pieceCount = 150 }, w);
+            if (neat <= realSpam) throw new InvalidOperationException($"a neat wrap ({neat}) must beat paper spam ({realSpam})");
         }
     }
 }
