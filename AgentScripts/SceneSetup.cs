@@ -258,6 +258,28 @@ public static class SceneSetup
         go.GetComponent<Renderer>().sharedMaterial = Mat(c);
     }
 
+    // Candy-cane gift paper for WrapTool sheets. The only textured material in the game (see ART_DIRECTION.md).
+    public static string PaperMaterial()
+    {
+        const string texPath = "Assets/Art/Textures/T_GiftPaper_Stripes.png";
+        const string matPath = MatDir + "/M_GiftPaper.mat";
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+        if (!tex) return "missing " + texPath;
+        var m = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (!m)
+        {
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(m, matPath);
+        }
+        m.SetTexture("_BaseMap", tex);
+        m.SetColor("_BaseColor", Color.white); // the colors live in the texture
+        m.SetFloat("_Smoothness", 0.1f);       // paper is a bit duller than the plastic toys
+        m.SetFloat("_Metallic", 0f);
+        EditorUtility.SetDirty(m);
+        AssetDatabase.SaveAssets();
+        return matPath;
+    }
+
     static readonly Dictionary<Color, Material> cache = new();
 
     // One material per palette color, as the art bible says.
