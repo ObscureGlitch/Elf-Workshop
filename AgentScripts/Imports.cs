@@ -60,7 +60,7 @@ public static class Imports
         mi.importAnimation = false;
         mi.animationType = ModelImporterAnimationType.None;
         mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
-        mi.isReadable = false;
+        mi.isReadable = true;   // so Build can copy meshes and recalculate their bounds (baked axis conversion leaves them unrotated)
         mi.meshCompression = ModelImporterMeshCompression.Medium;   // smaller WebGL download
         mi.importNormals = ModelImporterNormals.Import;
         mi.SaveAndReimport();
@@ -77,6 +77,15 @@ public static class Imports
             PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             go.name = name;
             go.transform.position = Vector3.zero;
+            // The FBX root carries the axis conversion (90 deg on X). Fold it into the children so the prefab root is
+            // identity: scene instances override the root rotation (placing or turning a prefab), which would tip it over.
+            var rootRot = go.transform.rotation;
+            foreach (Transform c in go.transform)
+            {
+                c.localPosition = rootRot * c.localPosition;
+                c.localRotation = rootRot * c.localRotation;
+            }
+            go.transform.rotation = Quaternion.identity;
 
             int swapped = 0;
             foreach (var r in go.GetComponentsInChildren<Renderer>())
@@ -87,6 +96,7 @@ public static class Imports
                 r.sharedMaterials = mats;
             }
 
+            FixBounds(go, name);
             if (name == "Env_Workshop") Room(go);
             else foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.On;
 
@@ -94,6 +104,31 @@ public static class Imports
             return $"{name}: {swapped} material slots";
         }
         finally { EditorSceneManager.ClosePreviewScene(preview); }
+    }
+
+    // Unity's bakeAxisConversion rotates the vertices but keeps the old (unrotated) mesh bounds, which breaks culling
+    // and anything that measures renderer bounds. Copy each mesh into Assets/Art/Meshes/<name>_Fixed.asset with fresh bounds.
+    static void FixBounds(GameObject go, string name)
+    {
+        string path = $"Assets/Art/Meshes/{name}_Fixed.asset";
+        AssetDatabase.DeleteAsset(path);
+        bool first = true;
+        var done = new Dictionary<Mesh, Mesh>();
+        foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+        {
+            var src = mf.sharedMesh;
+            if (!src) continue;
+            if (!done.TryGetValue(src, out var copy))
+            {
+                copy = Object.Instantiate(src);
+                copy.name = src.name;
+                copy.RecalculateBounds();
+                copy.UploadMeshData(true);   // not readable at runtime: keeps WebGL memory down
+                if (first) { AssetDatabase.CreateAsset(copy, path); first = false; } else AssetDatabase.AddObjectToAsset(copy, path);
+                done[src] = copy;
+            }
+            mf.sharedMesh = copy;
+        }
     }
 
     // ---------- room: colliders where the elf can bump, warm lights, snow, no ceiling shadows ----------
