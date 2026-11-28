@@ -565,7 +565,7 @@ public static class SceneSetup
             main.maxParticles = 300;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             var colors = new Gradient { mode = GradientMode.Fixed };
-            colors.SetKeys(new[] { new GradientColorKey(Palette.ElfPrimary, 0.6f), new GradientColorKey(Palette.Walls, 1f) },
+            colors.SetKeys(new[] { new GradientColorKey(Palette.Props, 0.6f), new GradientColorKey(Palette.Walls, 1f) }, // paper colors: candy red + cream
                            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
             main.startColor = new ParticleSystem.MinMaxGradient(colors) { mode = ParticleSystemGradientMode.RandomColor };
             var em = ps.emission; em.rateOverTime = 0f;

@@ -185,6 +185,30 @@ public static class ArtReview
         return "Screenshots/model_VM_*.png";
     }
 
+
+    // The Blender room in Unity: first person from the spawn, and a wide shot from the front corner.
+    public static string Room()
+    {
+        void Scene(Scene scene, Camera cam)
+        {
+            var env = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Env_Workshop.prefab");
+            Add(scene, (GameObject)PrefabUtility.InstantiatePrefab(env));
+            var t = Spawn(scene, "Toy_Teddy", new Vector3(0, 0.6f, 1.4f)); t.transform.localScale = Vector3.one * 0.5f;
+            var santa = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Santa.prefab");
+            if (santa) { var s = Add(scene, (GameObject)PrefabUtility.InstantiatePrefab(santa)); s.transform.position = new Vector3(1.4f, 0, 3.0f); s.transform.rotation = Quaternion.Euler(0, 200, 0); }
+            var e1 = Spawn(scene, "Elf_P2", new Vector3(-2.4f, 0, 1.2f)); e1.transform.rotation = Quaternion.Euler(0, 150, 0);
+            var gh = Spawn(scene, "Elf_P1", new Vector3(3.2f, 0, 2.2f)); gh.transform.rotation = Quaternion.Euler(0, 220, 0);
+            gh.GetComponent<ElfWorkshop.ElfLook>()?.SetGolden(true);
+        }
+        Shoot("Screenshots/room_fp.png", 70f, Quaternion.Euler(12f, 0f, 0f), new Vector3(0.2f, 1.0f, -0.3f), 0f, (scene, cam) =>
+        {
+            Scene(scene, cam);
+            var vm = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/VM_PaperSpray.prefab");
+            var v = (GameObject)PrefabUtility.InstantiatePrefab(vm); v.transform.SetParent(cam.transform, false);
+        }, 1280, 720);
+        return Shoot("Screenshots/room_wide.png", 62f, Quaternion.Euler(14f, -12f, 0f), new Vector3(1.5f, 1.7f, -5.3f), 0f, Scene, 1280, 720);
+    }
+
     // ---------- helpers ----------
 
     static GameObject Add(Scene scene, GameObject go) { SceneManager.MoveGameObjectToScene(go, scene); return go; }

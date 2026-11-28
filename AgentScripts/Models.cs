@@ -218,16 +218,22 @@ public static class Models
     public static string Elves()
     {
         var made = new List<string>();
-        for (int p = 0; p < 4; p++)
+        detail = 0.5f; // elves are barely on screen in first person; half the mesh detail keeps the itch download small
+        try
         {
-            int player = p;
-            Build($"Elf_P{p + 1}", root =>
+            for (int p = 0; p < 4; p++)
             {
-                Elf(root, player);
-                var col = root.gameObject.AddComponent<CapsuleCollider>();
-                col.center = new Vector3(0, 0.65f, 0); col.radius = 0.28f; col.height = 1.3f;
-            }, made);
+                int player = p;
+                Build($"Elf_P{p + 1}", root =>
+                {
+                    Elf(root, player);
+                    Accessories(root);
+                    var col = root.gameObject.AddComponent<CapsuleCollider>();
+                    col.center = new Vector3(0, 0.65f, 0); col.radius = 0.28f; col.height = 1.3f;
+                }, made);
+            }
         }
+        finally { detail = 1f; }
         return string.Join("\n", made);
     }
 
@@ -312,6 +318,37 @@ public static class Models
         }
     }
 
+    // Finale toggles (ElfLook): a Golden Hat that replaces the elf's own hat, and soot smudges with a smoke puff.
+    static void Accessories(Transform elf)
+    {
+        var own = new List<GameObject>();
+        foreach (Transform c in elf)
+            if (c.name.StartsWith("Hat") || c.name == "Band Edge" || c.name == "Pom") own.Add(c.gameObject);
+
+        GameObject golden = null;
+        var gh = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/GoldenHat.prefab");
+        if (gh)
+        {
+            golden = (GameObject)PrefabUtility.InstantiatePrefab(gh, elf);
+            golden.name = "Golden Hat";
+            golden.transform.localPosition = new Vector3(0, 1.03f, -0.02f);
+            golden.transform.localRotation = Quaternion.Euler(-6, 0, 0);
+            golden.transform.localScale = Vector3.one * 0.72f;   // crown fits the elf's head like the band does
+            golden.SetActive(false);
+        }
+
+        var coal = new GameObject("Coal Smudge").transform;
+        coal.SetParent(elf, false);
+        var soot = new Color(0.22f, 0.22f, 0.27f);
+        foreach (var (pos, size) in new[] { (new Vector3(0.13f, 0.86f, 0.205f), 0.045f), (new Vector3(-0.1f, 0.97f, 0.215f), 0.035f), (new Vector3(-0.05f, 0.45f, 0.24f), 0.05f) })
+            Deco(coal, "Soot", Lathe(Ellipse(size, size * 0.7f), 16), soot, pos, Quaternion.identity).transform.localScale = new Vector3(1, 1, 0.3f);
+        for (int i = 0; i < 3; i++)
+            Deco(coal, "Smoke", Lathe(Ellipse(0.06f - i * 0.012f, 0.055f - i * 0.01f), 16), new Color(0.75f, 0.76f, 0.8f), new Vector3(0.12f + i * 0.04f, 1.25f + i * 0.11f, -0.05f), Quaternion.identity);
+        coal.gameObject.SetActive(false);
+
+        elf.gameObject.AddComponent<ElfWorkshop.ElfLook>().Wire(golden, coal.gameObject, own.ToArray());
+    }
+
     // Felt cone that rises, then flops over to one side and back, ending in a gold bell.
     static void DroopHat(Transform elf, Color green, float side)
     {
@@ -394,6 +431,7 @@ public static class Models
     }
 
     static bool lowRes;
+    static float detail = 1f;   // < 1 thins out lathes, tubes and box bevels (used for the elves)
 
     // Visual only (no collider).
     static GameObject Deco(Transform parent, string name, Mesh mesh, Color c, Vector3 pos, Quaternion rot, bool glossy = false)
@@ -501,6 +539,7 @@ public static class Models
     static Mesh Lathe(Vector2[] prof, int seg, Func<Vector3, float, float, Vector3> warp = null, bool uv = false)
     {
         if (lowRes) { seg = Mathf.Min(seg, 10); prof = Decimate(prof, 8); }
+        else if (detail < 1f) { seg = Mathf.Max(10, Mathf.RoundToInt(seg * detail)); prof = Decimate(prof, Mathf.Max(7, Mathf.CeilToInt(prof.Length * detail))); }
         int rows = prof.Length, cols = seg + 1;
         var v = new List<Vector3>(rows * cols); var n = new List<Vector3>(rows * cols); var uvs = new List<Vector2>(rows * cols);
         for (int i = 0; i < rows; i++)
@@ -532,6 +571,7 @@ public static class Models
     static Mesh RoundBox(Vector3 size, float radius, int edgeSteps = 5, int mid = 2)
     {
         if (lowRes) { edgeSteps = 1; mid = 1; }
+        else if (detail < 1f) edgeSteps = Mathf.Max(2, Mathf.RoundToInt(edgeSteps * detail));
         var h = size * 0.5f;
         radius = Mathf.Min(radius, h.x, h.y, h.z);
         var inner = h - Vector3.one * radius;
@@ -572,6 +612,7 @@ public static class Models
     static Mesh Tube(Func<float, Vector3> center, Func<float, float> radius, int rings, int seg, Vector2 ellipse, Vector3 normalHint)
     {
         if (lowRes) { rings = Mathf.Min(rings, 6); seg = Mathf.Min(seg, 6); }
+        else if (detail < 1f) { rings = Mathf.Max(6, Mathf.RoundToInt(rings * detail)); seg = Mathf.Max(8, Mathf.RoundToInt(seg * detail)); }
         var v = new List<Vector3>(); var guess = new List<Vector3>(); var t = new List<int>();
         Vector3 N = Vector3.zero;
         for (int i = 0; i <= rings; i++)
