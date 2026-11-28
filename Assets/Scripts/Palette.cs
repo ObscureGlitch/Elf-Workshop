@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Art bible: cel-shaded toy workshop on Christmas Eve. Every color in the project reads from here.
+// Art bible (see ART_DIRECTION.md): soft-shaded toy workshop on Christmas Eve. Every color in the project reads from here.
 public static class Palette
 {
     public static readonly Color Floor = Hex("#7A4E32");          // walnut planks
@@ -10,6 +10,9 @@ public static class Palette
     public static readonly Color Props = Hex("#D2393D");          // candy red, gift paper
     public static readonly Color Shadow = Hex("#4A5A7A");         // twilight blue
     public static readonly Color Accent = Hex("#F5C542");         // gold star, score
+
+    // Player hat + ground ring, index = player number. Hat tip shape also differs so color isn't the only cue.
+    public static readonly Color[] Players = { Hex("#3A86FF"), Hex("#FF9F1C"), Hex("#FF5DA2"), Hex("#F7F7F2") };
 
     // Light story: warm firelight key, cool moonlit bounce.
     public static readonly Color KeyLight = Hex("#FFE8C8");
