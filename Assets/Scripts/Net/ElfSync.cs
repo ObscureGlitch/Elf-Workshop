@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace ElfWorkshop
 {
-    // Owner-authoritative elf poses: every device sends its own elf's feet position, yaw and a "fixing" flag ~15 times a second;
+    // Owner-authoritative elf poses: every device sends its own elf's feet position, yaw and fixing/carrying flags ~15 times a second;
     // the host forwards each one to the other players, who draw it as a RemoteElf. Your own elf is never
     // spawned, so it can't get in your first-person camera.
     public class ElfSync : MonoBehaviour
@@ -56,18 +56,18 @@ namespace ElfWorkshop
             if (!local) return;
             var feet = localBody ? new Vector3(local.transform.position.x, localBody.bounds.min.y, local.transform.position.z) : local.transform.position;
             if (!director) director = FindAnyObjectByType<EventDirector>();
-            bool fixing = director && (director.PanelOpen || director.FixProgress > 0f);
-            Send(nm, nm.LocalClientId, feet, local.transform.eulerAngles.y, fixing, Time.unscaledTime < emoteUntil ? emote : (byte)0, nm.LocalClientId);
+            byte flags = (byte)((director && (director.PanelOpen || director.FixProgress > 0f) ? RemoteElf.Fixing : 0) | (local.Carrying ? RemoteElf.Carrying : 0));
+            Send(nm, nm.LocalClientId, feet, local.transform.eulerAngles.y, flags, Time.unscaledTime < emoteUntil ? emote : (byte)0, nm.LocalClientId);
         }
 
         // Server: to everyone except the sender. Client: to the server, which forwards it.
-        void Send(NetworkManager nm, ulong id, Vector3 pos, float yaw, bool fixing, byte emote, ulong except)
+        void Send(NetworkManager nm, ulong id, Vector3 pos, float yaw, byte flags, byte emote, ulong except)
         {
             using var w = new FastBufferWriter(32, Allocator.Temp);
             w.WriteValueSafe(id);
             w.WriteValueSafe(pos);
             w.WriteValueSafe(yaw);
-            w.WriteValueSafe(fixing);
+            w.WriteValueSafe(flags);
             w.WriteValueSafe(emote);
             if (!nm.IsServer) { nm.CustomMessagingManager.SendNamedMessage(Msg, NetworkManager.ServerClientId, w, NetworkDelivery.UnreliableSequenced); return; }
             foreach (var c in nm.ConnectedClientsIds)
@@ -80,15 +80,15 @@ namespace ElfWorkshop
             r.ReadValueSafe(out ulong id);
             r.ReadValueSafe(out Vector3 pos);
             r.ReadValueSafe(out float yaw);
-            r.ReadValueSafe(out bool fixing);
+            r.ReadValueSafe(out byte flags);
             r.ReadValueSafe(out byte emote);
-            if (nm.IsServer) { id = sender; Send(nm, id, pos, yaw, fixing, emote, sender); } // trust the connection, not the payload
+            if (nm.IsServer) { id = sender; Send(nm, id, pos, yaw, flags, emote, sender); } // trust the connection, not the payload
             if (id == nm.LocalClientId) return;
-            if (remotes.TryGetValue(id, out var elf) && elf) { elf.SetPose(pos, yaw, fixing, emote); return; }
+            if (remotes.TryGetValue(id, out var elf) && elf) { elf.SetPose(pos, yaw, flags, emote); return; }
             int player = (int)(id % 4);
             var prefab = avatars && avatars.elves != null && avatars.elves.Length > player ? avatars.elves[player] : null;
             remotes[id] = RemoteElf.Spawn(prefab, player, pos, yaw);
-            remotes[id].SetPose(pos, yaw, fixing, emote);
+            remotes[id].SetPose(pos, yaw, flags, emote);
         }
 
         // Keys 1-4 (online only; offline they pick the player count): an arm gesture on your elf for the others (wave, point, thumbs-up, facepalm).
@@ -96,7 +96,7 @@ namespace ElfWorkshop
         void ReadEmote()
         {
             var kb = Keyboard.current;
-            if (kb == null) return;
+            if (kb == null || !local || !local.CanMove) return; // only while playing: title, finale and shop use 1-4 too
             byte k = kb.digit1Key.wasPressedThisFrame ? (byte)1 : kb.digit2Key.wasPressedThisFrame ? (byte)2
                    : kb.digit3Key.wasPressedThisFrame ? (byte)3 : kb.digit4Key.wasPressedThisFrame ? (byte)4 : (byte)0;
             if (k == 0) return;

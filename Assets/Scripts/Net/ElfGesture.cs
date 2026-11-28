@@ -13,7 +13,8 @@ namespace ElfWorkshop
         Quaternion rightRest, leftRest;
         float sideSign = 1f; // which way "Arm R" sits along the elf's local x
         int gesture;
-        float started = -10f;
+        float started = -10f, carryWeight;
+        public bool Carrying { get; set; } // the player holds a toy part
 
         void Awake()
         {
@@ -38,7 +39,16 @@ namespace ElfWorkshop
             float t = Time.time - started;
             right.localRotation = rightRest;
             if (left) left.localRotation = leftRest;
-            if (gesture == 0 || t > Duration) return;
+            carryWeight = Mathf.MoveTowards(carryWeight, Carrying ? 1f : 0f, Time.deltaTime / Blend);
+            if (gesture == 0 || t > Duration)
+            {
+                // Holding a part: both mittens out front.
+                if (carryWeight <= 0f) return;
+                var hold = Quaternion.Slerp(Quaternion.identity, Quaternion.AngleAxis(-60f, Vector3.right), carryWeight);
+                Apply(right, hold);
+                if (left) Apply(left, hold);
+                return;
+            }
             float w = Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, t / Blend, (Duration - t) / Blend));
 
             // Angles are in the elf's own frame (+Z forward). The arm hangs down; about Z swings it out sideways,

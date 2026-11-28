@@ -6,6 +6,7 @@ namespace ElfWorkshop
     public class RemoteElf : MonoBehaviour
     {
         const float Smooth = 12f; // per second; poses arrive at ~15 Hz, this hides the steps
+        public const byte Fixing = 1, Carrying = 2; // pose flags
 
         Vector3 targetPos;
         float targetYaw, smoothYaw, walkPhase;
@@ -27,7 +28,7 @@ namespace ElfWorkshop
             go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
             r.smoothPos = pos;
             r.smoothYaw = yaw;
-            r.SetPose(pos, yaw, false, 0);
+            r.SetPose(pos, yaw, 0, 0);
             return r;
         }
 
@@ -50,9 +51,10 @@ namespace ElfWorkshop
             t.transform.localPosition = Vector3.up * 1.7f;
         }
 
-        public void SetPose(Vector3 pos, float yaw, bool fixing, byte emote)
+        public void SetPose(Vector3 pos, float yaw, byte flags, byte emote)
         {
-            if (tag) tag.text = label + (fixing ? "\n<size=36>fixing!</size>" : "");
+            if (tag) tag.text = label + ((flags & Fixing) != 0 ? "\n<size=36>fixing!</size>" : "");
+            if (gestures) gestures.Carrying = (flags & Carrying) != 0;
             if (emote != lastEmote && emote != 0 && gestures) gestures.Play(emote); // a new gesture started over there
             lastEmote = emote;
             targetPos = pos;
