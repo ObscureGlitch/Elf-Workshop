@@ -25,12 +25,12 @@ namespace ElfWorkshop
     public static class ScoreCalculator
     {
         public const int MaxScore = 1000;
-        const float AbsurdityRamp = 15f;    // pieces at which absurdity peaks (real sheets: a neat wrap is ~15-25)
-        const float AbsurdityPlateau = 30f; // past this, more pieces start to cost points
-        const float AbsurdityDecay = 30f;
+        const float AbsurdityRamp = 6f;     // pieces at which absurdity peaks (folded flaps + tape: a neat wrap is ~5-11)
+        const float AbsurdityPlateau = 12f; // past this, more pieces start to cost points
+        const float AbsurdityDecay = 10f;
         const float MaxBuildPenalty = 0.4f; // a toy with every part wrong keeps 60% of its score
 
-        // Peaks at 15-30 pieces and falls after, so spamming paper can't farm points.
+        // Peaks at 6-12 pieces and falls after, so spamming paper can't farm points.
         public static float Absurdity01(int pieceCount)
         {
             float n = Math.Max(0, pieceCount);

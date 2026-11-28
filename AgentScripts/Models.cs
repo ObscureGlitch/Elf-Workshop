@@ -146,25 +146,37 @@ public static class Models
     public static string Tools()
     {
         var made = new List<string>();
+        // Empty hands, low and wide: the carried part floats about 0.75 m out and 0.15 m low, right between them.
         Build("VM_Hands", vm =>
         {
-            Hand(vm, -1f, new Vector3(-0.24f, -0.27f, 0.45f), Quaternion.Euler(-50, 12, -12));
-            Hand(vm, 1f, new Vector3(0.24f, -0.27f, 0.45f), Quaternion.Euler(-50, -12, 12));
+            Hand(vm, -1f, new Vector3(-0.32f, -0.33f, 0.48f), Quaternion.Euler(-48, 18, -16));
+            Hand(vm, 1f, new Vector3(0.32f, -0.33f, 0.48f), Quaternion.Euler(-48, -18, 16));
         }, made, viewModel: true);
 
+        // Tape gun: pistol grip, red frame, the tape roll on top, a toothed cutter at the front, a strip hanging off it.
         Build("VM_Tape", vm =>
         {
-            Hand(vm, -1f, new Vector3(-0.25f, -0.29f, 0.45f), Quaternion.Euler(-50, 12, -12));
-            var hand = Hand(vm, 1f, new Vector3(0.2f, -0.27f, 0.45f), Quaternion.Euler(-55, -20, 10));
+            Hand(vm, -1f, new Vector3(-0.32f, -0.34f, 0.48f), Quaternion.Euler(-48, 18, -16));
+            var gun = new GameObject("Tape Gun").transform;
+            gun.SetParent(vm, false);
+            gun.localPosition = new Vector3(0.2f, -0.2f, 0.52f);
+            gun.localRotation = Quaternion.Euler(-6, -12, 0);
+            Color red = Palette.Props, cream = Palette.Walls, tin = Palette.ToyMetal;
+            Deco(gun, "Frame", RoundBox(new Vector3(0.05f, 0.14f, 0.2f), 0.02f), red, new Vector3(0, 0.01f, 0.02f), Quaternion.identity);
+            Deco(gun, "Grip", RoundBox(new Vector3(0.045f, 0.13f, 0.06f), 0.02f), Palette.ElfLeather, new Vector3(0, -0.1f, -0.05f), Quaternion.Euler(-18, 0, 0));
             var roll = new GameObject("Tape Roll").transform;
-            roll.SetParent(vm, false);
-            roll.localPosition = new Vector3(0.17f, -0.13f, 0.48f);
-            roll.localRotation = Quaternion.Euler(70, -25, 0); // ring face turned toward the camera, like 05-tape-tool
-            Deco(roll, "Tape", Lathe(Ring(0.05f, 0.085f, 0.06f, 0.012f), 48), Palette.Walls, new Vector3(0, -0.03f, 0), Quaternion.identity);
-            Deco(roll, "Core", Lathe(Ring(0.042f, 0.052f, 0.064f, 0.006f), 40), Palette.ToyBrown, new Vector3(0, -0.032f, 0), Quaternion.identity);
-            // A loose strip hanging from the roll.
-            Deco(roll, "Strip", Tube(t => new Vector3(0.085f + 0.03f * t, -0.09f * t * t, 0.01f), t => 0.032f, 10, 12, new Vector2(1f, 0.12f), Vector3.up),
-                Palette.Walls, Vector3.zero, Quaternion.identity);
+            roll.SetParent(gun, false);
+            roll.localPosition = new Vector3(0.035f, 0.07f, -0.01f);
+            roll.localRotation = Quaternion.Euler(0, 0, 90);   // roll axis sideways, ring faces left/right
+            Deco(roll, "Tape", Lathe(Ring(0.045f, 0.08f, 0.05f, 0.01f), 48), cream, new Vector3(0, -0.025f, 0), Quaternion.identity);
+            Deco(roll, "Core", Lathe(Ring(0.036f, 0.046f, 0.054f, 0.005f), 36), Palette.ToyBrown, new Vector3(0, -0.027f, 0), Quaternion.identity);
+            Deco(roll, "Hub", Lathe(RoundCyl(0.03f, 0.07f, 0.01f), 20), red, new Vector3(0, -0.035f, 0), Quaternion.identity);
+            Deco(gun, "Cutter", RoundBox(new Vector3(0.06f, 0.018f, 0.03f), 0.006f), tin, new Vector3(0, -0.035f, 0.12f), Quaternion.Euler(30, 0, 0));
+            for (int i = 0; i < 4; i++)   // little teeth on the cutter
+                Deco(gun, "Tooth", Lathe(Cone(0.006f, 0.014f, 0.001f, 0.001f), 6), tin, new Vector3(-0.022f + i * 0.015f, -0.05f, 0.13f), Quaternion.Euler(180, 0, 0));
+            Deco(gun, "Strip", Tube(t => new Vector3(0.035f, 0.07f - 0.13f * t, 0.09f + 0.04f * t), t => 0.024f, 10, 12, new Vector2(1f, 0.12f), Vector3.right),
+                cream, Vector3.zero, Quaternion.identity);
+            Hand(vm, 1f, new Vector3(0.2f, -0.33f, 0.47f), Quaternion.Euler(-30, -10, 8));
         }, made, viewModel: true);
 
         Build("VM_PaperSpray", vm =>

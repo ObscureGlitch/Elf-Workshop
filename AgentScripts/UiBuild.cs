@@ -35,6 +35,11 @@ public static class UiBuild
             made.Add(Save(Waiting()));
             made.Add(Save(Rewire()));
             made.Add(Save(Gears()));
+            made.Add(Save(AwardCardPrefab(hats)));
+            made.Add(Save(QuotaBar()));
+            made.Add(Save(Cancelled()));
+            made.Add(Save(Shop()));
+            made.Add(Save(Inventory()));
             for (int i = 0; i < 4; i++) made.Add(Save(MoodChip(moods[i], Palette.Moods[i], SpriteAt($"T_Mood_{moods[i]}.png", Vector4.zero))));
         }
         finally { EditorSceneManager.ClosePreviewScene(preview); }
@@ -185,6 +190,165 @@ public static class UiBuild
         so.FindProperty("gearSprite").objectReferenceValue = SpriteAt("T_Gear.png", Vector4.zero);
         so.ApplyModifiedPropertiesWithoutUndo();
         root.gameObject.SetActive(false);
+        return root;
+    }
+
+    // End-of-night award card: gift tag, title on the red ribbon, big icon, one funny line, winner's hat and name.
+    static RectTransform AwardCardPrefab(Sprite[] hats)
+    {
+        var root = Rect("UI_AwardCard", null);
+        root.sizeDelta = new Vector2(390, 480);
+        root.pivot = new Vector2(0.5f, 1f);   // hangs from its string
+        var bg = root.gameObject.AddComponent<Image>(); bg.sprite = SpriteAt("T_AwardCard.png", Vector4.zero); bg.preserveAspect = true; bg.raycastTarget = false;
+        var icon = Img("Icon", root, null, new Vector2(150, 150), new Vector2(0, 90));
+        var title = Text("Title", root, "Paper Goblin", 34, Palette.Walls, new Vector2(300, 56));
+        title.rectTransform.anchoredPosition = new Vector2(0, 2); title.fontStyle = FontStyles.Bold;
+        title.enableAutoSizing = true; title.fontSizeMin = 20; title.fontSizeMax = 34;
+        var blurb = Text("Blurb", root, "Used paper like it was free.", 24, Palette.ElfLeather, new Vector2(300, 90));
+        blurb.rectTransform.anchoredPosition = new Vector2(0, -80); blurb.textWrappingMode = TextWrappingModes.Normal;
+        var hat = Img("Hat", root, hats[0], new Vector2(64, 64), new Vector2(-90, -175));
+        var winner = Text("Winner", root, "Red Elf", 30, Palette.Props, new Vector2(220, 50));
+        winner.rectTransform.anchoredPosition = new Vector2(30, -175); winner.fontStyle = FontStyles.Bold;
+        // the icon/title positions are relative to the card's top-centre pivot
+        foreach (RectTransform c in root) c.anchoredPosition += new Vector2(0, -240);
+        var card = root.gameObject.AddComponent<ElfWorkshop.AwardCard>();
+        var so = new SerializedObject(card);
+        so.FindProperty("icon").objectReferenceValue = icon;
+        so.FindProperty("hat").objectReferenceValue = hat;
+        so.FindProperty("title").objectReferenceValue = title;
+        so.FindProperty("blurb").objectReferenceValue = blurb;
+        so.FindProperty("winner").objectReferenceValue = winner;
+        string[] keys = { "Butterfingers", "Fixer", "PaperGoblin", "NeatFreak", "SpeedElf", "CandyCaneHunter", "Chatterbox" };
+        var ic = so.FindProperty("icons"); ic.arraySize = keys.Length;
+        for (int i = 0; i < keys.Length; i++) ic.GetArrayElementAtIndex(i).objectReferenceValue = SpriteAt($"T_Award_{keys[i]}.png", Vector4.zero);
+        var hp = so.FindProperty("hats"); hp.arraySize = 4;
+        for (int i = 0; i < 4; i++) hp.GetArrayElementAtIndex(i).objectReferenceValue = hats[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+        icon.sprite = SpriteAt("T_Award_PaperGoblin.png", Vector4.zero);
+        return root;
+    }
+
+    // ---------- economy: quota bar, "Christmas is cancelled", Santa's Shop, inventory strip ----------
+
+    // Team quota bar, top centre: candy-cane frame, gold fill (Image Filled), coin on the left, label on the bar.
+    static RectTransform QuotaBar()
+    {
+        var root = Rect("UI_QuotaBar", null);
+        root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 1f);
+        root.sizeDelta = new Vector2(760, 96); root.anchoredPosition = new Vector2(0, -20);
+        var frame = Img("Frame", root, SpriteAt("T_QuotaFrame.png", new Vector4(44, 44, 44, 44)), new Vector2(760, 96), Vector2.zero);
+        frame.type = Image.Type.Sliced; frame.preserveAspect = false;
+        var fill = Img("Fill", root, SpriteAt("T_QuotaFill.png", Vector4.zero), new Vector2(700, 56), new Vector2(10, 0));
+        fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal; fill.fillAmount = 0.35f; fill.preserveAspect = false;
+        var coin = Img("Coin", root, SpriteAt("T_Coin.png", Vector4.zero), new Vector2(110, 110), new Vector2(-370, 0));
+        var label = Text("Label", root, "Team: 0 of 100 coins", 34, Palette.Walls, new Vector2(640, 56));
+        label.rectTransform.anchoredPosition = new Vector2(20, 0); label.fontStyle = FontStyles.Bold;
+        label.outlineWidth = 0.3f; label.outlineColor = Palette.ElfLeather;
+        var q = root.gameObject.AddComponent<ElfWorkshop.QuotaBar>();
+        var so = new SerializedObject(q);
+        so.FindProperty("fill").objectReferenceValue = fill;
+        so.FindProperty("coin").objectReferenceValue = coin.rectTransform;
+        so.FindProperty("label").objectReferenceValue = label;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return root;
+    }
+
+    // Soft fail: dim the screen, a flopped crying Santa hat (never Santa), a broken bauble, big title and three short lines.
+    static RectTransform Cancelled()
+    {
+        var root = Stretch(Rect("UI_Cancelled", null));
+        var dim = root.gameObject.AddComponent<Image>(); dim.color = new Color(0.08f, 0.09f, 0.16f, 0.78f);
+        var flake = SpriteAt("T_Snowflake.png", Vector4.zero);
+        var rnd = new System.Random(9);
+        for (int i = 0; i < 10; i++)
+        {
+            var f = Img("Snowflake", root, flake, Vector2.one * (20 + rnd.Next(26)), new Vector2(rnd.Next(-900, 900), rnd.Next(-500, 500)));
+            f.color = new Color(1, 1, 1, 0.5f);
+            Wobble(f.gameObject, bob: 0f, wiggle: 30f, fall: 30f, hover: 1f);
+        }
+        var hat = Img("Sad Hat", root, SpriteAt("T_SadHat.png", Vector4.zero), new Vector2(420, 360), new Vector2(0, 170));
+        Wobble(hat.gameObject, bob: 4f, wiggle: 3f, fall: 0f, hover: 1f);
+        Img("Broken Bauble", root, SpriteAt("T_BrokenBauble.png", Vector4.zero), new Vector2(120, 120), new Vector2(300, 60)).transform.localRotation = Quaternion.Euler(0, 0, -20);
+        var title = Text("Title", root, "CHRISTMAS IS CANCELLED", 84, Palette.Props, new Vector2(1500, 110));
+        title.rectTransform.anchoredPosition = new Vector2(0, -60); title.fontStyle = FontStyles.Bold;
+        title.outlineWidth = 0.25f; title.outlineColor = Palette.Walls;
+        var line = Text("Line", root, "The team fell 20 coins short.", 40, Palette.Walls, new Vector2(1200, 60));
+        line.rectTransform.anchoredPosition = new Vector2(0, -150);
+        var sub = Text("Sub", root, "Santa gives you one more try.", 34, Palette.Accent, new Vector2(1200, 50));
+        sub.rectTransform.anchoredPosition = new Vector2(0, -210);
+        var keep = Text("Keep", root, "You keep everything you bought.", 28, new Color(1, 1, 1, 0.7f), new Vector2(1200, 44));
+        keep.rectTransform.anchoredPosition = new Vector2(0, -260);
+        ArtButton("Btn_Retry", root, "T_Btn_Play.png", "Again!", new Vector2(0, -400)).GetComponent<RectTransform>().sizeDelta = new Vector2(150, 150);
+        return root;
+    }
+
+    // Santa's Shop between nights: title tag, wallet, four catalog cards, "start night" play button.
+    // Each card: Icon, Name, Blurb, Btn_Buy/Label ("Buy · 30" with a coin), Owned (stamp, hidden by default).
+    static RectTransform Shop()
+    {
+        var root = Stretch(Rect("UI_Shop", null));
+        var dim = root.gameObject.AddComponent<Image>(); dim.color = new Color(0.12f, 0.08f, 0.06f, 0.6f);
+        var garland = Img("Garland", root, SpriteAt("T_Garland.png", Vector4.zero), new Vector2(1920, 140), Vector2.zero);
+        garland.rectTransform.anchorMin = new Vector2(0, 1); garland.rectTransform.anchorMax = new Vector2(1, 1); garland.rectTransform.pivot = new Vector2(0.5f, 1);
+        garland.rectTransform.sizeDelta = new Vector2(0, 140); garland.preserveAspect = false; garland.type = Image.Type.Tiled;
+        var titleTag = Panel("Title Tag", root, new Vector2(760, 130), new Vector2(0, 380));
+        var title = Text("Title", titleTag, "Santa's Shop", 76, Palette.Props, new Vector2(700, 110));
+        title.fontStyle = FontStyles.Bold;
+        var wallet = Panel("Wallet", root, new Vector2(330, 90), new Vector2(0, 260));
+        Img("Coin", wallet, SpriteAt("T_Coin.png", Vector4.zero), new Vector2(76, 76), new Vector2(-110, 0));
+        var amount = Text("Amount", wallet, "120", 52, Palette.ElfLeather, new Vector2(200, 80));
+        amount.rectTransform.anchoredPosition = new Vector2(30, 0); amount.fontStyle = FontStyles.Bold;
+        var overflow = Text("Overflow", root, "+20 coins left over from the quota!", 30, Palette.Accent, new Vector2(1000, 44));
+        overflow.rectTransform.anchoredPosition = new Vector2(0, 195); overflow.outlineWidth = 0.25f; overflow.outlineColor = Palette.ElfLeather;
+        var items = new[] { ("BigRoll", "Big Roll", "Bigger sheets. Fewer gaps.", "40"), ("TapeGun", "Tape Gun", "Longer strips, more tape.", "40"),
+                            ("HotGlue", "Hot Glue", "3 instant fixes per night.", "60"), ("StressScanner", "Stress Scanner", "Weak spots glow red.", "50") };
+        var card = SpriteAt("T_ShopCard.png", Vector4.zero);
+        for (int i = 0; i < items.Length; i++)
+        {
+            var (key, name, blurb, price) = items[i];
+            var c = Rect($"Card_{key}", root);
+            c.sizeDelta = new Vector2(360, 480); c.anchoredPosition = new Vector2(-600 + i * 400, -70);
+            var bg = c.gameObject.AddComponent<Image>(); bg.sprite = card; bg.preserveAspect = true; bg.raycastTarget = false;
+            var icon = Img("Icon", c, SpriteAt($"T_Item_{key}.png", Vector4.zero), new Vector2(190, 190), new Vector2(0, 85));
+            Wobble(icon.gameObject, bob: 4f, wiggle: 3f, fall: 0f, hover: 1f);
+            var n = Text("Name", c, name, 38, Palette.ElfLeather, new Vector2(320, 50)); n.rectTransform.anchoredPosition = new Vector2(0, -42); n.fontStyle = FontStyles.Bold;
+            n.enableAutoSizing = true; n.fontSizeMin = 24; n.fontSizeMax = 38;
+            var b = Text("Blurb", c, blurb, 24, Palette.Shadow, new Vector2(300, 60)); b.rectTransform.anchoredPosition = new Vector2(0, -92); b.textWrappingMode = TextWrappingModes.Normal;
+            var buy = Button("Btn_Buy", c, $"Buy · {price}", Palette.ElfPrimary, new Vector2(240, 72), new Vector2(0, -176));
+            Img("Coin", buy.transform, SpriteAt("T_Coin.png", Vector4.zero), new Vector2(44, 44), new Vector2(98, 0));
+            var owned = Panel("Owned", c, new Vector2(230, 70), new Vector2(0, -176));
+            owned.GetComponent<Image>().color = Palette.Accent;
+            var ot = Text("Label", owned, "Owned", 34, Palette.ElfLeather, new Vector2(210, 60)); ot.fontStyle = FontStyles.Bold;
+            owned.localRotation = Quaternion.Euler(0, 0, -8);
+            owned.gameObject.SetActive(false);   // Game Dev: show this (and hide Btn_Buy) once bought
+        }
+        var next = ArtButton("Btn_NextNight", root, "T_Btn_Play.png", "Next night", new Vector2(0, -410));
+        next.GetComponent<RectTransform>().sizeDelta = new Vector2(140, 140);
+        return root;
+    }
+
+    // HUD pocket strip, bottom centre: 5 felt slots, part pictures + checks (InventoryStrip).
+    static RectTransform Inventory()
+    {
+        var root = Rect("UI_Inventory", null);
+        root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 0f);
+        root.sizeDelta = new Vector2(660, 140); root.anchoredPosition = new Vector2(0, 24);
+        var slot = SpriteAt("T_InvSlot.png", Vector4.zero);
+        var check = SpriteAt("T_Check.png", Vector4.zero);
+        var icons = new Image[5]; var checks = new Image[5];
+        for (int i = 0; i < 5; i++)
+        {
+            var s = Img($"Slot_{i + 1}", root, slot, new Vector2(118, 118), new Vector2(-260 + i * 130, 60));
+            icons[i] = Img("Icon", s.transform, null, new Vector2(88, 88), Vector2.zero);
+            checks[i] = Img("Check", s.transform, check, new Vector2(42, 42), new Vector2(40, 40));
+            checks[i].enabled = false;
+        }
+        var strip = root.gameObject.AddComponent<ElfWorkshop.InventoryStrip>();
+        var so = new SerializedObject(strip);
+        var ip = so.FindProperty("icons"); ip.arraySize = 5;
+        var cp = so.FindProperty("checks"); cp.arraySize = 5;
+        for (int i = 0; i < 5; i++) { ip.GetArrayElementAtIndex(i).objectReferenceValue = icons[i]; cp.GetArrayElementAtIndex(i).objectReferenceValue = checks[i]; }
+        so.ApplyModifiedPropertiesWithoutUndo();
         return root;
     }
 

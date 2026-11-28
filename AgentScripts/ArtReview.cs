@@ -189,26 +189,30 @@ public static class ArtReview
     // The Blender room in Unity: first person from the spawn, and a wide shot from the front corner.
     public static string Room()
     {
+        // The big map: first person from Station_2's spawn, then a wide shot of every area.
         void Scene(Scene scene, Camera cam)
         {
             var env = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Env_Workshop.prefab");
             Add(scene, (GameObject)PrefabUtility.InstantiatePrefab(env));
-            var t = Spawn(scene, "Toy_Teddy", new Vector3(0, 0.6f, 1.4f)); t.transform.localScale = Vector3.one * 0.5f;
+            var t = Spawn(scene, "Toy_Teddy", new Vector3(-2.5f, 0.6f, 0f)); t.transform.localScale = Vector3.one * 0.5f;
             var santa = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Santa.prefab");
-            if (santa) { var s = Add(scene, (GameObject)PrefabUtility.InstantiatePrefab(santa)); s.transform.position = new Vector3(1.4f, 0, 3.0f); s.transform.rotation = Quaternion.Euler(0, 200, 0); }
-            var e1 = Spawn(scene, "Elf_P2", new Vector3(-2.4f, 0, 1.2f)); e1.transform.rotation = Quaternion.Euler(0, 150, 0);
-            var gh = Spawn(scene, "Elf_P1", new Vector3(3.2f, 0, 2.2f)); gh.transform.rotation = Quaternion.Euler(0, 220, 0);
-            gh.GetComponent<ElfWorkshop.ElfLook>()?.SetGolden(true);
+            if (santa) { var s = Add(scene, (GameObject)PrefabUtility.InstantiatePrefab(santa)); s.transform.position = new Vector3(2.6f, 0, -11.2f); s.transform.rotation = Quaternion.Euler(0, 20, 0); }
+            var e1 = Spawn(scene, "Elf_P1", new Vector3(-7.5f, 0, -1.5f)); e1.transform.rotation = Quaternion.Euler(0, 20, 0);
+            var e3 = Spawn(scene, "Elf_P3", new Vector3(2.5f, 0, -1.5f)); e3.transform.rotation = Quaternion.Euler(0, -30, 0);
+            var e4 = Spawn(scene, "Elf_P4", new Vector3(5.0f, 0, 8.0f)); e4.transform.rotation = Quaternion.Euler(0, 160, 0);
+            var e2 = Spawn(scene, "Elf_P2", new Vector3(-6.5f, 0, -8.0f)); e2.transform.rotation = Quaternion.Euler(0, 150, 0);
         }
-        Shoot("Screenshots/room_fp.png", 70f, Quaternion.Euler(12f, 0f, 0f), new Vector3(0.2f, 1.0f, -0.3f), 0f, (scene, cam) =>
+        Shoot("Screenshots/room_fp.png", 70f, Quaternion.Euler(10f, 0f, 0f), new Vector3(-2.5f, 1.0f, -1.5f), 0f, (scene, cam) =>
         {
             Scene(scene, cam);
-            var vm = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/VM_PaperSpray.prefab");
+            var vm = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/VM_Hands.prefab");
             var v = (GameObject)PrefabUtility.InstantiatePrefab(vm); v.transform.SetParent(cam.transform, false);
         }, 1280, 720);
-        return Shoot("Screenshots/room_wide.png", 62f, Quaternion.Euler(14f, -12f, 0f), new Vector3(1.5f, 1.7f, -5.3f), 0f, Scene, 1280, 720);
+        Shoot("Screenshots/map_hall.png", 70f, Quaternion.Euler(14f, -35f, 0f), new Vector3(11.0f, 2.4f, -4.4f), 0f, Scene, 1280, 720);
+        Shoot("Screenshots/map_lounge.png", 70f, Quaternion.Euler(10f, -140f, 0f), new Vector3(10.5f, 1.8f, -6.0f), 0f, Scene, 1280, 720);
+        Shoot("Screenshots/map_belt.png", 70f, Quaternion.Euler(14f, 20f, 0f), new Vector3(1.0f, 2.2f, 5.6f), 0f, Scene, 1280, 720);
+        return Shoot("Screenshots/map_repair.png", 70f, Quaternion.Euler(12f, -20f, 0f), new Vector3(-0.8f, 2.0f, 5.6f), 0f, Scene, 1280, 720);
     }
-
 
     // Toy pictures for the order TV: each toy prefab, three-quarter view, transparent background, 512 px.
     public static string ToyIcons()
@@ -252,6 +256,64 @@ public static class ArtReview
         }
         AssetDatabase.Refresh();
         return string.Join(", ", made);
+    }
+
+
+    // The 2D snow for the Manager: from inside the lounge, looking out of the big south window, particles simulated.
+    public static string Snow() => Shoot("Screenshots/map_snow.png", 60f, Quaternion.Euler(-4f, 180f, 0f), new Vector3(0f, 1.6f, -10.2f), 0f, (scene, cam) =>
+    {
+        var env = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Env_Workshop.prefab");
+        var e = Add(scene, (GameObject)PrefabUtility.InstantiatePrefab(env));
+        foreach (var ps in e.GetComponentsInChildren<ParticleSystem>()) ps.Simulate(8f, true, true);
+    }, 1280, 720);
+
+
+    // Per-part pictures for the inventory strip: each build part of each toy on its own, transparent, 256 px.
+    //   Assets/Art/UI/Parts/T_Part_<ToyPrefab>_<PartName>.png   (spaces removed from part names)
+    public static string PartIcons()
+    {
+        const string dir = "Assets/Art/UI/Parts";
+        Directory.CreateDirectory(dir);
+        int n = 0;
+        foreach (var toy in new[] { "Toy_BlockTower", "Toy_Train", "Toy_Teddy", "Toy_Rocket", "Toy_Robot" })
+        {
+            var src = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Art/Prefabs/{toy}.prefab");
+            foreach (Transform part in src.transform)
+            {
+                if (!part.GetComponent<Collider>()) continue;
+                var scene = EditorSceneManager.NewPreviewScene();
+                try
+                {
+                    var key = Add(scene, new GameObject("Key")).AddComponent<Light>();
+                    key.type = LightType.Directional; key.color = Palette.KeyLight; key.intensity = 1.4f; key.transform.rotation = Quaternion.Euler(40f, -30f, 0f);
+                    var fill = Add(scene, new GameObject("Fill")).AddComponent<Light>();
+                    fill.type = LightType.Directional; fill.color = Palette.AmbientSky; fill.intensity = 0.7f; fill.transform.rotation = Quaternion.Euler(20f, 160f, 0f);
+                    var p = Add(scene, Object.Instantiate(part.gameObject));
+                    p.transform.position = Vector3.zero; p.transform.rotation = Quaternion.Euler(0, 210, 0) * part.localRotation;
+                    var b = new Bounds(p.transform.position, Vector3.zero);
+                    foreach (var r in p.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+                    var cam = Add(scene, new GameObject("Cam")).AddComponent<Camera>();
+                    cam.scene = scene; cam.fieldOfView = 25f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0, 0, 0, 0);
+                    cam.transform.rotation = Quaternion.Euler(18f, 0f, 0f);
+                    cam.transform.position = b.center - cam.transform.forward * (b.extents.magnitude / Mathf.Sin(12.5f * Mathf.Deg2Rad) * 1.05f);
+                    var rt = new RenderTexture(256, 256, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+                    cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt;
+                    var tex = new Texture2D(256, 256, TextureFormat.RGBA32, false); tex.ReadPixels(new Rect(0, 0, 256, 256), 0, 0);
+                    RenderTexture.active = null; cam.targetTexture = null; Object.DestroyImmediate(rt);
+                    File.WriteAllBytes($"{dir}/T_Part_{toy}_{part.name.Replace(" ", "")}.png", tex.EncodeToPNG());
+                    Object.DestroyImmediate(tex);
+                    n++;
+                }
+                finally { EditorSceneManager.ClosePreviewScene(scene); }
+            }
+        }
+        AssetDatabase.Refresh();
+        foreach (var guid in AssetDatabase.FindAssets("T_Part_ t:Texture2D", new[] { dir }))
+        {
+            var ti = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
+            ti.textureType = TextureImporterType.Sprite; ti.alphaIsTransparency = true; ti.mipmapEnabled = false; ti.SaveAndReimport();
+        }
+        return $"{n} part icons in {dir}";
     }
 
     // ---------- helpers ----------

@@ -601,6 +601,67 @@ public static class SceneSetup
         return $"MSAA {asset.msaaSampleCount}, scale {asset.renderScale}, shadows {asset.shadowDistance} m";
     }
 
+    // FX_PartBeam: a soft gold light column with rising sparkles, so scattered toy parts can be spotted across rooms.
+    // Parent one to each part (pivot at the floor). No collider, no shadows, one transparent mesh + one small particle system.
+    public static string PartBeam()
+    {
+        const string path = "Assets/Art/Prefabs/FX_PartBeam.prefab";
+        const string matPath = MatDir + "/M_Beam.mat";
+        var beamMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (!beamMat) { beamMat = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(beamMat, matPath); }
+        beamMat.SetFloat("_Surface", 1f); beamMat.SetFloat("_Blend", 1f);   // additive: glows without darkening what's behind it
+        beamMat.SetFloat("_ZWrite", 0f);
+        beamMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        beamMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+        beamMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        beamMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        beamMat.SetOverrideTag("RenderType", "Transparent");
+        beamMat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.45f, 0.22f));
+        beamMat.EnableKeyword("_EMISSION");
+        beamMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        beamMat.SetColor("_EmissionColor", new Color(1f, 0.8f, 0.4f) * 0.8f);
+        EditorUtility.SetDirty(beamMat);
+
+        var preview = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = new GameObject("FX_PartBeam");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, preview);
+            var beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            beam.name = "Beam";
+            beam.transform.SetParent(root.transform, false);
+            beam.transform.localPosition = new Vector3(0, 1.4f, 0);
+            beam.transform.localScale = new Vector3(0.28f, 1.4f, 0.28f);   // 2.8 m column
+            Object.DestroyImmediate(beam.GetComponent<Collider>());
+            var r = beam.GetComponent<MeshRenderer>();
+            r.sharedMaterial = beamMat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
+
+            var sp = new GameObject("Sparkles");
+            sp.transform.SetParent(root.transform, false);
+            sp.transform.localRotation = Quaternion.Euler(-90, 0, 0);   // emit upward
+            var ps = sp.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true; main.prewarm = true; main.playOnAwake = true;
+            main.startLifetime = 1.8f; main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.05f);
+            main.startColor = new ParticleSystem.MinMaxGradient(Palette.Accent, Color.white);
+            main.maxParticles = 40; main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 14f;
+            var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Circle; shape.radius = 0.18f;
+            var size = ps.sizeOverLifetime; size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.2f, 1f), new Keyframe(1f, 0f)));
+            var pr = sp.GetComponent<ParticleSystemRenderer>();
+            pr.renderMode = ParticleSystemRenderMode.Billboard;
+            pr.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_Snowflake.mat") ?? ConfettiMaterial();
+            pr.shadowCastingMode = ShadowCastingMode.Off;
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+        }
+        finally { EditorSceneManager.ClosePreviewScene(preview); }
+        AssetDatabase.SaveAssets();
+        return path;
+    }
+
     // Chunky confetti burst for ScorePop: little cubes in palette colors that pop up, tumble and fall. Prefab only, no scene.
     public static string ConfettiPrefab()
     {
