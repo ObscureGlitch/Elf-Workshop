@@ -14,12 +14,14 @@ namespace ElfWorkshop
         [SerializeField] float lookSensitivity = 0.12f; // degrees per pixel of mouse movement
         [SerializeField] float jumpSpeed = 4f;
         [SerializeField] float gravity = -15f;
+        [SerializeField] float arrowLookSpeed = 120f;   // degrees per second, arrow-key fallback look
 
         CharacterController body;
         float pitch, fallSpeed;
 
         public Camera Eye => eye;
         public bool CanMove { get; set; } = true;
+        public static bool PointerLocked => Cursor.lockState == CursorLockMode.Locked;
 
         // Centre-of-screen ray, for aiming tools and picking parts.
         public Ray AimRay => eye.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
@@ -34,11 +36,18 @@ namespace ElfWorkshop
                 SetPointerLocked(true);
             if (kb != null && kb.escapeKey.wasPressedThisFrame) SetPointerLocked(false);
 
-            if (CanMove && mouse != null && Cursor.lockState == CursorLockMode.Locked)
+            // Look: mouse when the pointer is locked. If the browser refuses the lock (itch iframes can),
+            // hold right mouse to drag-look; arrow keys always work.
+            Vector2 look = Vector2.zero;
+            if (CanMove && mouse != null && (PointerLocked || mouse.rightButton.isPressed))
+                look = mouse.delta.ReadValue() * lookSensitivity;
+            if (CanMove && kb != null)
+                look += new Vector2((kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0),
+                                    (kb.upArrowKey.isPressed ? 1 : 0) - (kb.downArrowKey.isPressed ? 1 : 0)) * (arrowLookSpeed * Time.deltaTime);
+            if (look != Vector2.zero)
             {
-                var d = mouse.delta.ReadValue() * lookSensitivity;
-                transform.Rotate(0f, d.x, 0f);
-                pitch = Mathf.Clamp(pitch - d.y, -85f, 85f);
+                transform.Rotate(0f, look.x, 0f);
+                pitch = Mathf.Clamp(pitch - look.y, -85f, 85f);
                 eye.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
             }
 

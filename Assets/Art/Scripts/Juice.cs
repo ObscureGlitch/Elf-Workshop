@@ -28,6 +28,15 @@ namespace ElfWorkshop
         }
 
         public static void ShakeWindup(Vector3 at) => Sfx.Play("sfx_windup", at);
+
+        // Eased move into a local pose with a small scale overshoot at the end, instead of teleporting.
+        // Parent first with worldPositionStays = true, so the glide starts where the part is now:
+        //   t.SetParent(toy, true); Juice.GlideTo(t, localPos, localRot);
+        public static void GlideTo(Transform t, Vector3 localPos, Quaternion localRot, float dur = 0.15f)
+        {
+            if (!t) return;
+            JuiceRunner.Get().Glide(t, localPos, localRot, Mathf.Max(0.01f, dur));
+        }
     }
 
     // Hidden helper that runs the squashes. Created on first use.
@@ -43,6 +52,50 @@ namespace ElfWorkshop
         readonly float[] amp = new float[Slots];
         ParticleSystem scraps;
         bool scrapsLoaded;
+
+        // Glide slots (separate from squash so a part can glide and later squash).
+        readonly Transform[] gTarget = new Transform[Slots];
+        readonly Vector3[] gFromPos = new Vector3[Slots], gToPos = new Vector3[Slots], gScale = new Vector3[Slots];
+        readonly Quaternion[] gFromRot = new Quaternion[Slots], gToRot = new Quaternion[Slots];
+        readonly float[] gAge = new float[Slots], gDur = new float[Slots];
+
+        public void Glide(Transform t, Vector3 toPos, Quaternion toRot, float dur)
+        {
+            int slot = -1;
+            for (int i = 0; i < Slots; i++)
+            {
+                if (gTarget[i] == t) { slot = i; t.localScale = gScale[i]; break; } // restart: undo any overshoot first
+                if (slot < 0 && !gTarget[i]) slot = i;
+            }
+            if (slot < 0) { t.localPosition = toPos; t.localRotation = toRot; return; } // all busy: just snap
+            gTarget[slot] = t;
+            gFromPos[slot] = t.localPosition; gFromRot[slot] = t.localRotation; gScale[slot] = t.localScale;
+            gToPos[slot] = toPos; gToRot[slot] = toRot;
+            gAge[slot] = 0f; gDur[slot] = dur;
+        }
+
+        void UpdateGlides(float dt)
+        {
+            for (int i = 0; i < Slots; i++)
+            {
+                var t = gTarget[i];
+                if (!t) { gTarget[i] = null; continue; }
+                gAge[i] += dt;
+                float x = gAge[i] / gDur[i];
+                if (x >= 1f)
+                {
+                    // Overshoot tail: a quick 8% scale bump after arriving, then exact rest pose.
+                    float tail = (gAge[i] - gDur[i]) / 0.12f;
+                    t.localPosition = gToPos[i]; t.localRotation = gToRot[i];
+                    if (tail >= 1f) { t.localScale = gScale[i]; gTarget[i] = null; continue; }
+                    t.localScale = gScale[i] * (1f + 0.08f * Mathf.Sin(tail * Mathf.PI));
+                    continue;
+                }
+                float e = 1f - (1f - x) * (1f - x) * (1f - x); // ease-out cubic
+                t.localPosition = Vector3.LerpUnclamped(gFromPos[i], gToPos[i], e);
+                t.localRotation = Quaternion.SlerpUnclamped(gFromRot[i], gToRot[i], e);
+            }
+        }
 
         public static JuiceRunner Get()
         {
@@ -81,6 +134,7 @@ namespace ElfWorkshop
         void Update()
         {
             float dt = Time.deltaTime;
+            UpdateGlides(dt);
             for (int i = 0; i < Slots; i++)
             {
                 var t = targets[i];

@@ -42,12 +42,13 @@ namespace ElfWorkshop
         [SerializeField] GameObject crosshairRing;       // UI_Crosshair/Ring: looking at something usable
         [SerializeField] GameObject crosshairPrompt;     // UI_Crosshair/Prompt
         [SerializeField] TMP_Text crosshairLabel;        // UI_Crosshair/Prompt/Label
+        [SerializeField] StarsView starsView;            // Game art's 0-3 star row on the finale
 
         [Header("Online")]
         [SerializeField] OnlineLobby online;              // host / join by code; null = local only
         [SerializeField] float waitForOthersSeconds = 120f;
 
-        const string BestKey = "ElfWorkshop.BestNight";
+        const string BestKey = "ElfWorkshop.BestNight", BestStarsKey = "ElfWorkshop.BestStars";
         static readonly string[] ElfNames = { "Gold Elf", "Red Elf", "Cream Elf", "Blue Elf" };
 
         bool Online => online && online.InSession;
@@ -143,6 +144,7 @@ namespace ElfWorkshop
         {
             UseOverview(true);
             SetHud("", "", "", "", "", "");
+            if (starsView) starsView.Hide();
             Sfx.Play("sfx_jingle");
             TakeConfirm();
             typingCode = false; code = "";
@@ -232,7 +234,7 @@ namespace ElfWorkshop
             for (float left = buildSeconds; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
-                hintText.text = $"BUILD   ·   next: <b>{currentToy.NextPartName}</b>   ·   look at it, <b>E</b> / right-click";
+                hintText.text = CaptureHint + $"BUILD   ·   next: <b>{currentToy.NextPartName}</b>   ·   look at it, <b>E</b> / right-click";
                 var part = LookedAtPart();
                 ShowPrompt(part ? $"<b>[E]</b> attach {part.name}" : null);
                 if (part && InteractPressed())
@@ -251,7 +253,7 @@ namespace ElfWorkshop
             for (float left = wrapSeconds; left > 0f; left -= Time.deltaTime)
             {
                 timerText.text = Mathf.CeilToInt(left).ToString();
-                hintText.text = "WRAP   ·   hold <b>left click</b> to spray paper   ·   walk around it   ·   <b>Enter</b> = hand it in";
+                hintText.text = CaptureHint + "WRAP   ·   hold <b>left click</b> to spray paper   ·   walk around it   ·   <b>Enter</b> = hand it in";
                 if (TakeConfirm()) break;
                 yield return null;
             }
@@ -301,10 +303,21 @@ namespace ElfWorkshop
             if (newBest) { PlayerPrefs.SetInt(BestKey, mine); PlayerPrefs.Save(); }
             string bestLine = newBest ? $"Best night: {mine}   ·   <color=#{Hex(Palette.Accent)}>NEW BEST!</color>" : $"Best night: {oldBest}";
 
-            bannerText.text = elves == 1
-                ? $"Night over: <b>{mine}</b> points\n<size=70%>{bestLine}</size>\n\n<size=70%>Click to play again</size>"
+            // Team stars: everyone's points together against a quota for this many elves (solo: just yours).
+            int team = 0; foreach (var v in totals) team += v;
+            int quota = Progression.Quota(elves, rounds.RoundsPerNight);
+            int stars = Progression.Stars(team, quota);
+            int bestStars = Progression.BestStars(PlayerPrefs.GetInt(BestStarsKey, 0), stars);
+            PlayerPrefs.SetInt(BestStarsKey, bestStars); PlayerPrefs.Save();
+            int toNext = Progression.ToNextStar(team, quota);
+            string starLine = toNext > 0 ? $"\n<size=70%>{toNext} points from the next star!</size>" : "";
+            if (starsView) starsView.Show(stars, bestStars);
+
+            bannerText.text = (elves == 1
+                ? $"Night over: <b>{mine}</b> points\n<size=70%>{bestLine}</size>"
                 : $"{Elf(goldenHat)} wins the <color=#{Hex(Palette.Accent)}>Golden Hat</color>!\n"
-                + $"{Elf(coalElf)} gets a lump of <b>coal</b>.\n<size=70%>{bestLine}</size>\n\n<size=70%>Click to play again</size>";
+                + $"{Elf(coalElf)} gets a lump of <b>coal</b>.\n<size=70%>{bestLine}</size>")
+                + starLine + "\n\n<size=70%>Click to play again</size>";
             yield return new WaitForSeconds(0.5f);
             TakeConfirm();
             while (!(TakeConfirm() || Clicked())) yield return null;
@@ -430,6 +443,7 @@ namespace ElfWorkshop
 
         // Cream Elf's colour would vanish on the cream banner tag, so it uses the leather brown.
         static string Elf(int p) => p < 0 ? "Nobody" : $"<color=#{Hex(p == 2 ? Palette.ElfLeather : Palette.Players[p])}>{ElfNames[p]}</color>";
+        static string CaptureHint => ElfController.PointerLocked ? "" : "<b>Click</b> to capture the mouse   ·   or hold <b>right mouse</b> / <b>arrow keys</b> to look\n";
         static int Max(int[] a) { int m = 0; foreach (var v in a) m = Mathf.Max(m, v); return m; }
         bool AllOnlineDone() { foreach (var s in online.Standings) if (!s.done) return false; return online.Standings.Count > 0; }
         static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);

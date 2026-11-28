@@ -12,11 +12,8 @@ namespace ElfWorkshop
     {
         [SerializeField] Wrappable toy;
         [SerializeField] WrapTool wrapTool;
-        [SerializeField] float shakeSeconds = 1.5f;
-        [SerializeField] float shakeAmplitude = 0.12f;   // metres at full intensity
-        [SerializeField] float shakeFrequency = 9f;      // shakes per second
+        [SerializeField] float shakeSeconds = 1.5f;      // the shaking part of Game art's ShakeCurve
         [SerializeField] float shakeForce = 0.45f;       // rips sheets with Glue below this at full shake
-        [SerializeField] float dropHeight = 0.4f;
         [SerializeField] float dropForce = 0.55f;        // rips sheets with Glue below this on landing
 
         public bool Judging { get; private set; }
@@ -44,33 +41,28 @@ namespace ElfWorkshop
             Quaternion homeRot = t.rotation;
             int before = GiftMeasure.StuckSheets(t);
             t.GetComponentsInChildren(sheetsOnToy);
+            // Game art's ShakeCurve: wind-up lift and tilt, hold, k² shake, drop, landing bounces.
             Juice.ShakeWindup(t.position);
-            yield return new WaitForSeconds(0.7f);
-            Sfx.Play("sfx_shake_rattle", t.position);
-
-            // Shake: a wobble that grows from nothing to full force.
-            for (float time = 0; time < shakeSeconds; time += Time.fixedDeltaTime)
+            float total = ShakeCurve.Total(shakeSeconds);
+            float shakeEnd = ShakeCurve.ShakeStart + shakeSeconds;
+            float landAt = shakeEnd + ShakeCurve.Drop;
+            bool rattling = false, landed = false;
+            for (float time = 0f; time <= total; time += Time.fixedDeltaTime)
             {
-                float k = time / shakeSeconds;
-                float wave = Mathf.Sin(time * shakeFrequency * 2f * Mathf.PI);
-                rb.MovePosition(home + new Vector3(wave, 0.3f * Mathf.Abs(wave), 0) * shakeAmplitude * k);
-                rb.MoveRotation(homeRot * Quaternion.Euler(0, 0, wave * 15f * k));
-                RipWeakerThan(shakeForce * k, t, new Vector3(wave, 0.5f, 0) * 3f);
-                yield return new WaitForFixedUpdate();
-            }
-
-            // Drop: lift, fall under gravity, thud.
-            rb.MovePosition(home + Vector3.up * dropHeight);
-            rb.MoveRotation(homeRot);
-            yield return new WaitForFixedUpdate();
-            float fall = Mathf.Sqrt(2f * dropHeight / -Physics.gravity.y);
-            for (float time = 0; time < fall; time += Time.fixedDeltaTime)
-            {
-                rb.MovePosition(home + Vector3.up * (dropHeight + 0.5f * Physics.gravity.y * time * time));
+                ShakeCurve.Pose(time, shakeSeconds, out var offset, out var rot);
+                rb.MovePosition(home + offset);
+                rb.MoveRotation(homeRot * rot);
+                if (!rattling && time >= ShakeCurve.ShakeStart) { rattling = true; Sfx.Play("sfx_shake_rattle", t.position); }
+                if (time >= ShakeCurve.ShakeStart && time < shakeEnd)
+                {
+                    float k = (time - ShakeCurve.ShakeStart) / shakeSeconds;
+                    RipWeakerThan(shakeForce * k, t, new Vector3(Mathf.Sign(offset.x), 0.5f, 0f) * 3f);
+                }
+                if (!landed && time >= landAt) { landed = true; RipWeakerThan(dropForce, t, Vector3.up * 2.5f); }
                 yield return new WaitForFixedUpdate();
             }
             rb.MovePosition(home);
-            RipWeakerThan(dropForce, t, Vector3.up * 2.5f);
+            rb.MoveRotation(homeRot);
             yield return new WaitForSeconds(0.5f); // let scraps clear before Santa looks
 
             int after = GiftMeasure.StuckSheets(t);

@@ -57,9 +57,8 @@ namespace ElfWorkshop
         {
             if (Complete || !IsLoosePart(t)) return false;
             if (parts[placed].t != t) { Mistakes++; return false; }
-            t.SetParent(transform, false);
-            t.localPosition = parts[placed].localPos;
-            t.localRotation = parts[placed].localRot;
+            t.SetParent(transform, true);
+            Juice.GlideTo(t, parts[placed].localPos, parts[placed].localRot); // eases in with a small bump, no teleport
             placed++;
             if (Complete) foreach (var d in decorations) d.SetActive(true);
             return true;
