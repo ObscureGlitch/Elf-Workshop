@@ -25,8 +25,31 @@ public static class Imports
             made.Add(Build(name, path));
         }
         made.Add(TapeMaterial());
+        made.Add(GhostMaterial());
         AssetDatabase.SaveAssets();
         return string.Join("\n", made);
+    }
+
+    // M_Ghost: see-through glowing pale gold for the toy-building ghost (GhostPulse animates it). No shadows: the
+    // ghost's renderers should have shadowCastingMode Off (Game Dev's ghost builder).
+    static string GhostMaterial()
+    {
+        const string path = MatDir + "/M_Ghost.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (!m) { m = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(m, path); }
+        m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f); m.SetFloat("_ZWrite", 0f);
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.SetColor("_BaseColor", new Color(1f, 0.92f, 0.62f, 0.35f));
+        m.EnableKeyword("_EMISSION");
+        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        m.SetColor("_EmissionColor", new Color(1f, 0.82f, 0.4f) * 1.4f);
+        m.SetFloat("_Smoothness", 0.6f);
+        m.SetFloat("_Metallic", 0f);
+        EditorUtility.SetDirty(m);
+        return path;
     }
 
     // M_Tape: glossy cream, a little see-through, like the clear tape in 14-tape-strips.
@@ -184,7 +207,7 @@ public static class Imports
 
     static void Room(GameObject root)
     {
-        // The roof and walls must not throw the key light's shadow over the whole room.
+        // The roof, walls and floors must not throw the key light's shadow over the whole map.
         foreach (var r in root.GetComponentsInChildren<Renderer>())
         {
             string n = r.gameObject.name + " " + r.transform.parent?.name;
@@ -193,56 +216,130 @@ public static class Imports
             r.gameObject.isStatic = true;
         }
 
-        // The decorative belt along the right wall is replaced by Game Dev's working Conveyor prefabs.
-        var deco = root.transform.Find("Conveyor");
-        if (deco) Object.DestroyImmediate(deco.gameObject);
-
-        var cols = new GameObject("Colliders").transform;
-        cols.SetParent(root.transform, false);
-        void Box(string n, Vector3 center, Vector3 size)
+        // Blender helpers (Tools/blender/workshop.py): COL_* boxes -> colliders, LIGHT_* empties -> lights, MARK_*@yaw -> anchors.
+        var all = root.GetComponentsInChildren<Transform>(true);
+        Transform tvMark = null;
+        var snowMarks = new List<Transform>();
+        foreach (var t in all)
         {
-            var b = new GameObject(n).AddComponent<BoxCollider>();
-            b.transform.SetParent(cols, false);
-            b.center = center; b.size = size;
+            if (!t) continue;
+            string n = t.name;
+            if (n.StartsWith("COL_"))
+            {
+                var mf = t.GetComponent<MeshFilter>();
+                if (mf && mf.sharedMesh)
+                {
+                    var b = t.gameObject.AddComponent<BoxCollider>();
+                    b.center = mf.sharedMesh.bounds.center; b.size = mf.sharedMesh.bounds.size;
+                }
+                Object.DestroyImmediate(t.GetComponent<MeshRenderer>());
+                Object.DestroyImmediate(mf);
+                t.gameObject.isStatic = true;
+            }
+            else if (n.StartsWith("LIGHT_"))
+            {
+                var p = n.Split('_');   // LIGHT_<hex>_<intensity>_<range>[_F]
+                var l = t.gameObject.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = ColorUtility.TryParseHtmlString("#" + p[1], out var c) ? c : Color.white;
+                l.intensity = float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
+                l.range = float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture);
+                l.shadows = LightShadows.None;
+                if (p.Length > 4 && p[4] == "F") t.gameObject.AddComponent<ElfWorkshop.FlickerLight>();
+                t.name = "Light " + p[1];
+            }
+            else if (n.StartsWith("MARK_") || (t.parent && t.parent.name.StartsWith("Station_") && n.Length > 3 && n[0] == 'S' && n[2] == '_'))
+            {
+                // MARK_Name@yaw anywhere, and the station contract: Station_N/SN_Child@yaw -> Station_N/Child
+                int at = n.IndexOf('@');
+                float yaw = at > 0 ? float.Parse(n.Substring(at + 1), System.Globalization.CultureInfo.InvariantCulture) : 0f;
+                string clean = at > 0 ? n.Substring(0, at) : n;
+                if (!clean.StartsWith("MARK_")) clean = clean.Substring(3);
+                t.name = clean;
+                if (clean == "InBelt" || clean == "OutBelt")
+                {
+                    // Game Dev's ConveyorBelt reads transform.forward as the travel direction, so the object must carry only
+                    // the yaw. Bake the import's axis conversion into a copy of the mesh, then set rotation = yaw.
+                    var mf = t.GetComponent<MeshFilter>();
+                    var want = Quaternion.Euler(0, yaw, 0);
+                    var bake = Quaternion.Inverse(want) * t.rotation;
+                    var src = mf.sharedMesh;
+                    var m = Object.Instantiate(src);
+                    m.name = $"{t.parent.name}_{clean}";
+                    var vs = src.vertices; var ns = src.normals;
+                    for (int k = 0; k < vs.Length; k++) { vs[k] = bake * vs[k]; if (k < ns.Length) ns[k] = bake * ns[k]; }
+                    m.vertices = vs; m.normals = ns; m.RecalculateBounds();
+                    if (Mathf.Abs(Mathf.DeltaAngle(yaw, 180f)) < 1f)   // texture V must run along this belt's travel, not world +Z
+                    {
+                        var uvs = src.uv;
+                        for (int k = 0; k < uvs.Length; k++) uvs[k].y = -uvs[k].y;
+                        m.uv = uvs;
+                    }
+                    AssetDatabase.AddObjectToAsset(m, "Assets/Art/Meshes/Env_Workshop_Fixed.asset");
+                    mf.sharedMesh = m;
+                    t.rotation = want;
+                    var bc = t.gameObject.AddComponent<BoxCollider>();   // thin box at the belt top
+                    bc.center = m.bounds.center - new Vector3(0, 0.03f, 0); bc.size = new Vector3(m.bounds.size.x, 0.06f, m.bounds.size.z);
+                    t.gameObject.AddComponent<ElfWorkshop.BeltScroll>();
+                    t.gameObject.isStatic = false;
+                }
+                else t.rotation = Quaternion.Euler(0, yaw, 0);
+                if (clean == "MARK_TVScreen") tvMark = t;
+                if (clean.StartsWith("MARK_Snow")) snowMarks.Add(t);
+            }
         }
-        // Same walls as before (inner faces x +-7, z 5.25 and -6), and Game Dev's bench footprint.
-        Box("Wall Back", new Vector3(0, 1.8f, 5.38f), new Vector3(14.6f, 3.6f, 0.25f));
-        Box("Wall Front", new Vector3(0, 1.8f, -6.13f), new Vector3(14.6f, 3.6f, 0.25f));
-        Box("Wall Left", new Vector3(-7.13f, 1.8f, -0.4f), new Vector3(0.25f, 3.6f, 11.8f));
-        Box("Wall Right", new Vector3(7.13f, 1.8f, -0.4f), new Vector3(0.25f, 3.6f, 11.8f));
-        var bench = new GameObject("Bench Collider").AddComponent<BoxCollider>();   // ToySpot sits on this at y 0.6
-        bench.transform.SetParent(root.transform, false);
-        bench.center = new Vector3(0, 0.3f, 1.5f); bench.size = new Vector3(4f, 0.6f, 1.6f);
-        Box("Fireplace", new Vector3(-4.3f, 0.9f, 4.85f), new Vector3(2.8f, 1.8f, 0.9f));
-        Box("Tree", new Vector3(-1.6f, 0.9f, 4.3f), new Vector3(1.6f, 1.8f, 1.6f));
-        Box("Machine", new Vector3(5.7f, 0.9f, 4.2f), new Vector3(1.8f, 1.8f, 1.7f));
-        Box("Shelves", new Vector3(-6.75f, 1.2f, -1.0f), new Vector3(0.45f, 2.4f, 3.3f));
-        Box("Side Table", new Vector3(-4.6f, 0.35f, 0.8f), new Vector3(1.6f, 0.7f, 0.8f));
 
-        // Warm practical lights (no shadows: cheap on WebGL); bloom catches the emissive glass and flames.
-        var lights = new GameObject("Lights").transform;
-        lights.SetParent(root.transform, false);
-        void Point(string n, Vector3 at, string hex, float intensity, float range, bool flicker)
+        foreach (var m in snowMarks) Snow2D(root.transform, m);
+        if (tvMark) TvCanvas(root.transform, tvMark.position);
+    }
+
+    // Real 2D snow: billboarded flake sprites in three parallax layers between the trees and the windows.
+    static void Snow2D(Transform root, Transform mark)
+    {
+        var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/M_Snowflake.mat");
+        if (!mat)
         {
-            var l = new GameObject(n).AddComponent<Light>();
-            l.transform.SetParent(lights, false);
-            l.transform.localPosition = at;
-            l.type = LightType.Point;
-            l.color = ColorUtility.TryParseHtmlString("#" + hex, out var c) ? c : Color.white;
-            l.intensity = intensity; l.range = range; l.shadows = LightShadows.None;
-            if (flicker) l.gameObject.AddComponent<ElfWorkshop.FlickerLight>();
+            mat = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Textures/T_SnowSoft.png"));
+            mat.SetFloat("_Surface", 1f); mat.SetFloat("_Blend", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            mat.SetColor("_BaseColor", Color.white);
+            AssetDatabase.CreateAsset(mat, $"{MatDir}/M_Snowflake.mat");
         }
-        Point("Fire Light", new Vector3(-4.3f, 0.7f, 4.4f), "FF8A2A", 2.5f, 6f, true);
-        Point("Lantern Light A", new Vector3(-2.6f, 2.4f, 0.2f), "FFD27A", 1.2f, 5f, false);
-        Point("Lantern Light B", new Vector3(2.6f, 2.4f, 0.2f), "FFD27A", 1.2f, 5f, false);
-        Point("Tree Light", new Vector3(-1.6f, 1.4f, 3.6f), "FFC870", 0.8f, 3f, true);
-
-        Snow(root.transform);
-        TvCanvas(root.transform);
+        var layers = new[] { (depth: 0.4f, size: 0.09f, speed: 0.55f, rate: 70f), (depth: 2.0f, size: 0.06f, speed: 0.4f, rate: 90f), (depth: 4.5f, size: 0.035f, speed: 0.28f, rate: 120f) };
+        for (int i = 0; i < layers.Length; i++)
+        {
+            var (depth, size, speed, rate) = layers[i];
+            var go = new GameObject($"{mark.name.Replace("MARK_", "")} Layer {i + 1}");
+            go.transform.SetParent(root, false);
+            go.transform.position = mark.position + mark.forward * depth;          // outward from the window, further = smaller and slower
+            go.transform.rotation = mark.rotation * Quaternion.Euler(90, 0, 0);    // emit downward; box spans the marker's right
+            bool wide = mark.name.Contains("South");
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true; main.prewarm = true; main.playOnAwake = true;
+            main.startLifetime = 4.2f / speed;
+            main.startSpeed = speed;
+            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.6f, size * 1.4f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new Color(1f, 1f, 1f, 0.95f - i * 0.2f);   // far layers fainter
+            main.maxParticles = wide ? 600 : 200;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = wide ? rate : rate * 0.3f;
+            var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = new Vector3(wide ? 26f : 6f, 0.6f, 0.01f);
+            var noise = ps.noise; noise.enabled = true; noise.strength = 0.25f; noise.frequency = 0.35f; noise.scrollSpeed = 0.2f;
+            var rot = ps.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-1f, 1f);
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
+        }
     }
 
     // World-space canvas on the TV glass (room.py: screen centre x 3.01, y 1.98, front at z 4.645), wired to TvScreen.
-    static void TvCanvas(Transform root)
+    static void TvCanvas(Transform root, Vector3 glass)
     {
         Sprite S(string p)
         {
@@ -275,9 +372,9 @@ public static class Imports
         var go = new GameObject("TV Screen", typeof(RectTransform));
         go.transform.SetParent(root, false);
         var rtc = (RectTransform)go.transform;
-        rtc.localPosition = new Vector3(3.01f, 1.98f, 4.635f);   // just in front of the glass face (z 4.645)
+        rtc.position = glass;   // MARK_TVScreen sits just in front of the glass
         rtc.sizeDelta = new Vector2(1160, 740);
-        rtc.localScale = Vector3.one * 0.001f;   // 1 canvas unit = 1 mm
+        rtc.localScale = Vector3.one * 0.00138f;   // 1160 x 740 layout fills the 1.6 x 1.02 m screen
         var canvas = go.AddComponent<Canvas>(); canvas.renderMode = RenderMode.WorldSpace;
 
         I("Glass", rtc, S("Assets/Art/UI/T_Screen.png"), new Vector2(1160, 740), Vector2.zero).preserveAspect = false;

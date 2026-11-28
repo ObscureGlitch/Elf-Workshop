@@ -35,6 +35,7 @@ public static class UiBuild
             made.Add(Save(Waiting()));
             made.Add(Save(Rewire()));
             made.Add(Save(Gears()));
+            made.Add(Save(AwardCardPrefab(hats)));
             for (int i = 0; i < 4; i++) made.Add(Save(MoodChip(moods[i], Palette.Moods[i], SpriteAt($"T_Mood_{moods[i]}.png", Vector4.zero))));
         }
         finally { EditorSceneManager.ClosePreviewScene(preview); }
@@ -185,6 +186,41 @@ public static class UiBuild
         so.FindProperty("gearSprite").objectReferenceValue = SpriteAt("T_Gear.png", Vector4.zero);
         so.ApplyModifiedPropertiesWithoutUndo();
         root.gameObject.SetActive(false);
+        return root;
+    }
+
+    // End-of-night award card: gift tag, title on the red ribbon, big icon, one funny line, winner's hat and name.
+    static RectTransform AwardCardPrefab(Sprite[] hats)
+    {
+        var root = Rect("UI_AwardCard", null);
+        root.sizeDelta = new Vector2(390, 480);
+        root.pivot = new Vector2(0.5f, 1f);   // hangs from its string
+        var bg = root.gameObject.AddComponent<Image>(); bg.sprite = SpriteAt("T_AwardCard.png", Vector4.zero); bg.preserveAspect = true; bg.raycastTarget = false;
+        var icon = Img("Icon", root, null, new Vector2(150, 150), new Vector2(0, 90));
+        var title = Text("Title", root, "Paper Goblin", 34, Palette.Walls, new Vector2(300, 56));
+        title.rectTransform.anchoredPosition = new Vector2(0, 2); title.fontStyle = FontStyles.Bold;
+        title.enableAutoSizing = true; title.fontSizeMin = 20; title.fontSizeMax = 34;
+        var blurb = Text("Blurb", root, "Used paper like it was free.", 24, Palette.ElfLeather, new Vector2(300, 90));
+        blurb.rectTransform.anchoredPosition = new Vector2(0, -80); blurb.textWrappingMode = TextWrappingModes.Normal;
+        var hat = Img("Hat", root, hats[0], new Vector2(64, 64), new Vector2(-90, -175));
+        var winner = Text("Winner", root, "Red Elf", 30, Palette.Props, new Vector2(220, 50));
+        winner.rectTransform.anchoredPosition = new Vector2(30, -175); winner.fontStyle = FontStyles.Bold;
+        // the icon/title positions are relative to the card's top-centre pivot
+        foreach (RectTransform c in root) c.anchoredPosition += new Vector2(0, -240);
+        var card = root.gameObject.AddComponent<ElfWorkshop.AwardCard>();
+        var so = new SerializedObject(card);
+        so.FindProperty("icon").objectReferenceValue = icon;
+        so.FindProperty("hat").objectReferenceValue = hat;
+        so.FindProperty("title").objectReferenceValue = title;
+        so.FindProperty("blurb").objectReferenceValue = blurb;
+        so.FindProperty("winner").objectReferenceValue = winner;
+        string[] keys = { "Butterfingers", "Fixer", "PaperGoblin", "NeatFreak", "SpeedElf", "CandyCaneHunter", "Chatterbox" };
+        var ic = so.FindProperty("icons"); ic.arraySize = keys.Length;
+        for (int i = 0; i < keys.Length; i++) ic.GetArrayElementAtIndex(i).objectReferenceValue = SpriteAt($"T_Award_{keys[i]}.png", Vector4.zero);
+        var hp = so.FindProperty("hats"); hp.arraySize = 4;
+        for (int i = 0; i < 4; i++) hp.GetArrayElementAtIndex(i).objectReferenceValue = hats[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+        icon.sprite = SpriteAt("T_Award_PaperGoblin.png", Vector4.zero);
         return root;
     }
 

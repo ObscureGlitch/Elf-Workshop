@@ -80,33 +80,42 @@ def subsurf(obj, levels=1):
     return obj
 
 
+def _obj(name, bm):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
 def box(name, size, loc=(0, 0, 0), m=None, rot=(0, 0, 0), r=0.02, segs=3, parent=None):
     """Rounded box: size (x, y, z) in meters, bevel radius r."""
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    o = bpy.context.active_object
-    o.scale = size
-    bpy.ops.object.transform_apply(scale=True)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co.x *= size[0]; v.co.y *= size[1]; v.co.z *= size[2]
+    o = _obj(name, bm)
     if r > 0:
         bevel(o, min(r, min(size) * 0.49), segs)
     return _finish(o, name, m, loc, rot, parent)
 
 
 def cyl(name, radius, depth, loc=(0, 0, 0), m=None, rot=(0, 0, 0), verts=32, r=0.01, parent=None, r2=None):
-    if r2 is None:
-        bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth)
-    else:
-        bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=radius, radius2=r2, depth=depth)
-    o = bpy.context.active_object
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=radius, radius2=radius if r2 is None else r2, depth=depth)
+    o = _obj(name, bm)
     if r > 0:
         bevel(o, r, 3)
     return _finish(o, name, m, loc, rot, parent)
 
 
-def ball(name, radius, loc=(0, 0, 0), m=None, scale=(1, 1, 1), rot=(0, 0, 0), seg=24, parent=None):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg // 2, radius=radius)
-    o = bpy.context.active_object
-    o.scale = scale
-    bpy.ops.object.transform_apply(scale=True)
+def ball(name, radius, loc=(0, 0, 0), m=None, scale=(1, 1, 1), rot=(0, 0, 0), seg=14, parent=None):   # 14 segs: smooth enough with smooth shading, a quarter of the triangles
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=seg // 2, radius=radius)
+    for v in bm.verts:
+        v.co.x *= scale[0]; v.co.y *= scale[1]; v.co.z *= scale[2]
+    o = _obj(name, bm)
     return _finish(o, name, m, loc, rot, parent)
 
 
@@ -147,13 +156,17 @@ def empty(name, loc=(0, 0, 0), parent=None):
 
 
 def apply_all():
-    """Apply modifiers so exports and joins see the final shape."""
+    """Apply modifiers so exports and joins see the final shape (one depsgraph pass for the whole scene)."""
+    dg = bpy.context.evaluated_depsgraph_get()
     for o in list(bpy.context.scene.objects):
         if o.type != "MESH" or not o.modifiers:
             continue
-        bpy.context.view_layer.objects.active = o
-        for md in list(o.modifiers):
-            bpy.ops.object.modifier_apply(modifier=md.name)
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+        old = o.data
+        o.modifiers.clear()
+        o.data = me
+        if old.users == 0:
+            bpy.data.meshes.remove(old)
 
 
 def join_by_material(group_parent, prefix):
