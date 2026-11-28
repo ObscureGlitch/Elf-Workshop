@@ -184,6 +184,8 @@ public static class SceneSetup
 
         // Hat: band in the player's color, green felt stepped cone, gold bells.
         Prim(elf, PrimitiveType.Cylinder, "Hat Band", Palette.Players[player], new Vector3(0, 1.07f, -0.02f), new Vector3(0.56f, 0.05f, 0.54f));
+        if (player == 2) // cream band next to cream hair-line and face: a thin chocolate edge keeps it readable
+            Prim(elf, PrimitiveType.Cylinder, "Band Edge", leather, new Vector3(0, 1.045f, -0.02f), new Vector3(0.575f, 0.012f, 0.555f));
         Prim(elf, PrimitiveType.Cylinder, "Hat", green, new Vector3(0, 1.15f, -0.03f), new Vector3(0.48f, 0.07f, 0.46f));
         void Droop(float s, string side)
         {
@@ -421,6 +423,182 @@ public static class SceneSetup
         const string path = "Assets/Art/Prefabs/UI_Crosshair.prefab";
         PrefabUtility.SaveAsPrefabAsset(root.gameObject, path);
         return path;
+    }
+
+    // ---------- Critique pass: room, paper scraps, URP quality ----------
+
+    // Env_Workshop: Christmas Eve room around the existing play area (floor at y 0, back wall at z 5.25).
+    // Walls keep their colliders (the first-person elf must not walk out); everything else is visual only.
+    public static string Environment()
+    {
+        var preview = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = new GameObject("Env_Workshop").transform;
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root.gameObject, preview);
+            const float h = 3.2f;
+            Prim(root, PrimitiveType.Cube, "Wall Back", Palette.Walls, new Vector3(0, h / 2, 5.4f), new Vector3(14.6f, h, 0.3f), null, true);
+            Prim(root, PrimitiveType.Cube, "Wall Front", Palette.Walls, new Vector3(0, h / 2, -6.15f), new Vector3(14.6f, h, 0.3f), null, true);
+            Prim(root, PrimitiveType.Cube, "Wall Left", Palette.Walls, new Vector3(-7.15f, h / 2, -0.4f), new Vector3(0.3f, h, 11.8f), null, true);
+            Prim(root, PrimitiveType.Cube, "Wall Right", Palette.Walls, new Vector3(7.15f, h / 2, -0.4f), new Vector3(0.3f, h, 11.8f), null, true);
+            Prim(root, PrimitiveType.Cube, "Skirting", Palette.Floor, new Vector3(0, 0.08f, 5.24f), new Vector3(14.2f, 0.16f, 0.04f));
+
+            // Workbench, same footprint as the current scene bench (0.9 m top at z 1.5), so it swaps in place.
+            // Caramel body + walnut top (critique A1: not cream). The body keeps its collider; to lower it, move Bench and ToySpot together.
+            var bench = new GameObject("Bench").transform;
+            bench.SetParent(root, false);
+            bench.localPosition = new Vector3(0, 0, 1.5f);
+            Prim(bench, PrimitiveType.Cube, "Body", Palette.ToyBrown, new Vector3(0, 0.425f, 0), new Vector3(3.8f, 0.85f, 1.5f), null, true);
+            Prim(bench, PrimitiveType.Cube, "Top", Palette.Floor, new Vector3(0, 0.875f, 0), new Vector3(4f, 0.05f, 1.6f), null, true);
+
+            // Window: night sky, cream frame and cross bars, snow falling between glass and frame.
+            var win = new GameObject("Window").transform;
+            win.SetParent(root, false);
+            win.localPosition = new Vector3(-3f, 1.75f, 5.24f);
+            Prim(win, PrimitiveType.Cube, "Sky", Palette.Backdrop, Vector3.zero, new Vector3(2.0f, 1.4f, 0.02f));
+            Prim(win, PrimitiveType.Cube, "Frame Top", Palette.ElfSecondary, new Vector3(0, 0.74f, -0.04f), new Vector3(2.2f, 0.1f, 0.08f));
+            Prim(win, PrimitiveType.Cube, "Frame Bottom", Palette.ElfSecondary, new Vector3(0, -0.74f, -0.06f), new Vector3(2.3f, 0.1f, 0.14f));
+            Prim(win, PrimitiveType.Cube, "Frame Left", Palette.ElfSecondary, new Vector3(-1.05f, 0, -0.04f), new Vector3(0.1f, 1.5f, 0.08f));
+            Prim(win, PrimitiveType.Cube, "Frame Right", Palette.ElfSecondary, new Vector3(1.05f, 0, -0.04f), new Vector3(0.1f, 1.5f, 0.08f));
+            Prim(win, PrimitiveType.Cube, "Bar V", Palette.ElfSecondary, new Vector3(0, 0, -0.04f), new Vector3(0.06f, 1.4f, 0.05f));
+            Prim(win, PrimitiveType.Cube, "Bar H", Palette.ElfSecondary, new Vector3(0, 0, -0.04f), new Vector3(2.0f, 0.06f, 0.05f));
+            Snow(win);
+
+            // Tree: trunk, three felt tiers, gold star, glowing bulbs in the player colors (bloom catches them).
+            var tree = new GameObject("Tree").transform;
+            tree.SetParent(root, false);
+            tree.localPosition = new Vector3(5.6f, 0, 4.2f);
+            Prim(tree, PrimitiveType.Cylinder, "Trunk", Palette.ToyBrown, new Vector3(0, 0.2f, 0), new Vector3(0.25f, 0.2f, 0.25f));
+            Prim(tree, PrimitiveType.Cylinder, "Pot", Palette.Props, new Vector3(0, 0.15f, 0), new Vector3(0.5f, 0.15f, 0.5f));
+            float[] tierY = { 0.65f, 1.15f, 1.6f }, tierW = { 1.5f, 1.1f, 0.7f };
+            for (int i = 0; i < 3; i++)
+                Prim(tree, PrimitiveType.Cylinder, $"Tier {i + 1}", Palette.ElfPrimary, new Vector3(0, tierY[i], 0), new Vector3(tierW[i], 0.22f, tierW[i]));
+            Prim(tree, PrimitiveType.Cube, "Star A", Palette.Accent, new Vector3(0, 1.98f, 0), new Vector3(0.22f, 0.22f, 0.06f), Quaternion.Euler(0, 0, 45));
+            Prim(tree, PrimitiveType.Cube, "Star B", Palette.Accent, new Vector3(0, 1.98f, 0), new Vector3(0.22f, 0.22f, 0.06f));
+            var rng = new System.Random(3);
+            for (int i = 0; i < 14; i++)
+            {
+                int tier = i % 3;
+                float a = i * 2.4f, r = tierW[tier] * 0.5f;
+                var pos = new Vector3(Mathf.Cos(a) * r, tierY[tier] - 0.12f + (float)rng.NextDouble() * 0.06f, Mathf.Sin(a) * r);
+                var bulb = Prim(tree, PrimitiveType.Sphere, "Bulb", Palette.Players[i % 4], pos, Vector3.one * 0.09f);
+                bulb.GetComponent<Renderer>().sharedMaterial = Glow(Palette.Players[i % 4]);
+            }
+
+            const string path = "Assets/Art/Prefabs/Env_Workshop.prefab";
+            PrefabUtility.SaveAsPrefabAsset(root.gameObject, path);
+            AssetDatabase.SaveAssets();
+            return path;
+        }
+        finally { EditorSceneManager.ClosePreviewScene(preview); }
+    }
+
+    static void Snow(Transform window)
+    {
+        var go = new GameObject("Snow");
+        go.transform.SetParent(window, false);
+        go.transform.localPosition = new Vector3(0, 0.66f, -0.02f);
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = true; main.prewarm = true; main.playOnAwake = true;
+        main.startLifetime = 3.2f;
+        main.startSpeed = 0.4f;                    // 0.4 m/s x 3.2 s = falls the 1.3 m window, then dies at the sill
+        main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.05f);
+        main.startColor = Color.white;
+        main.maxParticles = 120;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        var em = ps.emission; em.rateOverTime = 30f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(1.9f, 0.01f, 0.01f);
+        go.transform.localRotation = Quaternion.Euler(90, 0, 0); // emit downward
+        var noise = ps.noise; noise.enabled = true; noise.strength = 0.08f; noise.frequency = 0.6f; // gentle drift
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        r.renderMode = ParticleSystemRenderMode.Mesh;
+        r.mesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+        r.sharedMaterial = ConfettiMaterial();
+        r.shadowCastingMode = ShadowCastingMode.Off;
+    }
+
+    // Emissive bulb material: HDR emission above bloom's threshold of 1.
+    static Material Glow(Color c)
+    {
+        string path = $"{MatDir}/M_Glow_{ColorUtility.ToHtmlStringRGB(c)}.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (!m)
+        {
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(m, path);
+        }
+        m.SetColor("_BaseColor", c);
+        m.EnableKeyword("_EMISSION");
+        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        m.SetColor("_EmissionColor", c * 3f);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    // FX_PaperScraps in a Resources folder so Juice.Ripped can load it: flat torn bits in paper colors.
+    public static string PaperScraps()
+    {
+        const string dir = "Assets/Art/Resources";
+        if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder("Assets/Art", "Resources");
+        var preview = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var go = new GameObject("FX_PaperScraps");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, preview);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.playOnAwake = false; main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.4f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 3.5f);
+            main.startSize3D = true;
+            main.startSizeX = new ParticleSystem.MinMaxCurve(0.05f, 0.1f);
+            main.startSizeY = new ParticleSystem.MinMaxCurve(0.005f, 0.008f);
+            main.startSizeZ = new ParticleSystem.MinMaxCurve(0.04f, 0.08f);
+            main.startRotation3D = true;
+            main.startRotationX = main.startRotationY = main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.gravityModifier = 0.8f;
+            main.maxParticles = 300;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var colors = new Gradient { mode = GradientMode.Fixed };
+            colors.SetKeys(new[] { new GradientColorKey(Palette.ElfPrimary, 0.6f), new GradientColorKey(Palette.Walls, 1f) },
+                           new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+            main.startColor = new ParticleSystem.MinMaxGradient(colors) { mode = ParticleSystemGradientMode.RandomColor };
+            var em = ps.emission; em.rateOverTime = 0f;
+            var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Sphere; shape.radius = 0.15f;
+            var drag = ps.limitVelocityOverLifetime; drag.enabled = true; drag.drag = 1.5f; // paper flutters, it doesn't fly off
+            var rot = ps.rotationOverLifetime; rot.enabled = true; rot.separateAxes = true;
+            rot.x = rot.y = rot.z = new ParticleSystem.MinMaxCurve(-8f, 8f);
+            var size = ps.sizeOverLifetime; size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.7f, 1f), new Keyframe(1f, 0f)));
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Mesh;
+            r.mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            r.sharedMaterial = ConfettiMaterial();
+            string path = dir + "/FX_PaperScraps.prefab";
+            PrefabUtility.SaveAsPrefabAsset(go, path);
+            AssetDatabase.SaveAssets();
+            return path;
+        }
+        finally { EditorSceneManager.ClosePreviewScene(preview); }
+    }
+
+    // Critique A2: crisper WebGL image. Mobile tier is the WebGL tier.
+    public static string UrpQuality()
+    {
+        var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/Mobile_RPAsset.asset");
+        var so = new SerializedObject(asset);
+        so.FindProperty("m_MSAA").intValue = 2;
+        so.FindProperty("m_RenderScale").floatValue = 1f;
+        so.FindProperty("m_ShadowDistance").floatValue = 10f;
+        so.FindProperty("m_SoftShadowsSupported").boolValue = true;
+        so.ApplyModifiedProperties();
+        AssetDatabase.SaveAssets();
+        return $"MSAA {asset.msaaSampleCount}, scale {asset.renderScale}, shadows {asset.shadowDistance} m";
     }
 
     // Chunky confetti burst for ScorePop: little cubes in palette colors that pop up, tumble and fall. Prefab only, no scene.

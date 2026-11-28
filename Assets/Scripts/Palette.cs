@@ -24,6 +24,9 @@ public static class Palette
     public static readonly Color[] Skin = { Hex("#F4C8A4"), Hex("#F4C8A4"), Hex("#9C6644"), Hex("#F4C8A4") };
     public static readonly Color[] Hair = { Hex("#C0562B"), Hex("#4A2C1E"), Hex("#3A2418"), Hex("#E3A845") };
 
+    // Santa's mood chips on the order banner, in order Tidy, Weird, Rush, Fragile (icons: bow, spiral, bolt, glass).
+    public static readonly Color[] Moods = { Hex("#2E7D3E"), Hex("#8E5CC7"), Hex("#D2393D"), Hex("#4FA3D9") };
+
     // Light story: warm firelight key, cool moonlit bounce.
     public static readonly Color KeyLight = Hex("#FFE8C8");
     public static readonly Color AmbientSky = Hex("#6E7FA3");

@@ -153,6 +153,31 @@ def bonk():  # something lands or hits
     return mix(sweep(190, 85, 0.14, 0.04), thud, 0.0, 1.5)
 
 
+def tear():  # a stack of paper ripping off in one piece: longer, lower rip with a crinkly tail
+    sec = 0.38
+    body = bandpass(noise(sec), 300, 3500)
+    out, ph = [], 0.0
+    for i, v in enumerate(body):
+        t = i / SR
+        ph += 2 * math.pi * (55 - 25 * t / sec) / SR   # tooth rate slows as it lets go
+        env = min(1.0, t / 0.01) * (1 - t / sec) ** 0.5
+        out.append(v * (0.4 + 0.6 * abs(math.sin(ph))) * env)
+    return mix(out + silence(0.1), crinkle(), 0.25, 0.4)
+
+
+def windup():  # before the shake: ratchet clicks that speed up and rise in pitch
+    sec = 0.7
+    out = silence(sec + 0.05)
+    t, gap = 0.0, 0.09
+    while t < sec:
+        f = 600 + 900 * t / sec
+        click = tone(f, 0.02, 0.005, ((1, 1.0), (2.3, 0.4)))
+        mix(out, click, t, 0.5 + 0.5 * t / sec)
+        t += gap
+        gap = max(0.025, gap * 0.88)
+    return out
+
+
 SOUNDS = {
     "sfx_crinkle": crinkle,
     "sfx_tape_rip": tape_rip,
@@ -162,6 +187,8 @@ SOUNDS = {
     "sfx_jingle": jingle,
     "sfx_pop": pop,
     "sfx_bonk": bonk,
+    "sfx_tear": tear,
+    "sfx_windup": windup,
 }
 
 

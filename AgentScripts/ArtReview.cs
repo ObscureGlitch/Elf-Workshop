@@ -60,6 +60,65 @@ public static class ArtReview
         }
     });
 
+
+    // itch cover, rendered at 2x (1260x1000) for supersampling; Tools/make_cover.py downsizes it to 630x500 and adds the logo.
+    public static string Cover() => Shoot("Screenshots/cover_raw.png", 38f, Quaternion.Euler(18f, -20f, 0f), new Vector3(0.3f, 0.95f, 1.5f), 4.2f, (scene, cam) =>
+    {
+        Floor(scene, new Vector3(14, 0.5f, 12), new Vector3(0, 0, -0.4f));
+        var env = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Env_Workshop.prefab");
+        if (env) Add(scene, (GameObject)PrefabUtility.InstantiatePrefab(env));
+        Box(scene, "M_D08F4E", new Vector3(2.4f, 0.6f, 1.1f), new Vector3(0, 0.3f, 1.5f));        // caramel bench
+        Box(scene, "M_7A4E32", new Vector3(2.5f, 0.05f, 1.2f), new Vector3(0, 0.625f, 1.5f));
+
+        var teddy = Spawn(scene, "Toy_Teddy", new Vector3(0.1f, 0.65f, 1.5f));
+        teddy.transform.rotation = Quaternion.Euler(0, 200, 0);
+        WrapSome(scene, teddy.transform, 26);
+        Spawn(scene, "Toy_Rocket", new Vector3(-0.8f, 0.65f, 1.6f)).transform.localScale = Vector3.one * 0.6f;
+        Spawn(scene, "Toy_BlockTower", new Vector3(0.95f, 0.65f, 1.35f)).transform.localScale = Vector3.one * 0.6f;
+
+        var p1 = Spawn(scene, "Elf_P1", new Vector3(-1.25f, 0, 0.75f)); p1.transform.rotation = Quaternion.Euler(0, 150, 0);
+        var p2 = Spawn(scene, "Elf_P2", new Vector3(1.4f, 0, 0.9f));    p2.transform.rotation = Quaternion.Euler(0, 215, 0);
+        var p3 = Spawn(scene, "Elf_P3", new Vector3(-0.4f, 0, 2.6f));   p3.transform.rotation = Quaternion.Euler(0, 165, 0);
+        var p4 = Spawn(scene, "Elf_P4", new Vector3(0.9f, 0, 2.5f));    p4.transform.rotation = Quaternion.Euler(0, 200, 0);
+
+        var fxSrc = AssetDatabase.LoadAssetAtPath<ParticleSystem>("Assets/Art/Prefabs/FX_Confetti.prefab");
+        if (fxSrc)
+        {
+            var fx = Add(scene, Object.Instantiate(fxSrc.gameObject)).GetComponent<ParticleSystem>();
+            fx.transform.position = new Vector3(0.1f, 1.1f, 1.5f);
+            fx.Simulate(0.35f, true, true);
+        }
+    }, 1260, 1000);
+
+    // Sticks gift-paper sheets onto a toy's colliders so it looks half wrapped (the real game does this with physics).
+    static void WrapSome(Scene scene, Transform toy, int count)
+    {
+        var paper = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/M_GiftPaper.mat");
+        var cols = toy.GetComponentsInChildren<Collider>();
+        Physics.SyncTransforms();
+        var rng = new System.Random(5);
+        var center = toy.position + Vector3.up * 0.45f;
+        for (int i = 0; i < count; i++)
+        {
+            // Aim from a random point around the toy toward its middle, keep the hit on the nearest collider.
+            var dir = new Vector3((float)rng.NextDouble() * 2 - 1, (float)rng.NextDouble() * 1.4f - 0.4f, (float)rng.NextDouble() * 2 - 1).normalized;
+            var from = center + dir * 2f;
+            Vector3 best = Vector3.zero, normal = Vector3.up; float bestD = float.MaxValue;
+            foreach (var c in cols)
+            {
+                var p = c.ClosestPoint(from);
+                float d = (p - from).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = p; normal = (from - p).normalized; }
+            }
+            var s = Add(scene, GameObject.CreatePrimitive(PrimitiveType.Cube));
+            float size = 0.16f + (float)rng.NextDouble() * 0.1f;
+            s.transform.localScale = new Vector3(size, 0.01f, size);
+            s.transform.position = best + normal * 0.006f;
+            s.transform.rotation = Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, rng.Next(360), 0);
+            s.GetComponent<Renderer>().sharedMaterial = paper;
+        }
+    }
+
     // ---------- helpers ----------
 
     static GameObject Add(Scene scene, GameObject go) { SceneManager.MoveGameObjectToScene(go, scene); return go; }
@@ -85,7 +144,7 @@ public static class ArtReview
     static void Floor(Scene scene, Vector3 size, Vector3 center) =>
         Box(scene, "M_7A4E32", size, center + new Vector3(0, -size.y / 2f, 0));
 
-    static string Shoot(string outPath, float fov, Quaternion camRot, Vector3 lookAt, float distance, System.Action<Scene, Camera> build)
+    static string Shoot(string outPath, float fov, Quaternion camRot, Vector3 lookAt, float distance, System.Action<Scene, Camera> build, int width = 1280, int height = 720)
     {
         var scene = EditorSceneManager.NewPreviewScene();
         try
@@ -110,7 +169,7 @@ public static class ArtReview
 
             build(scene, cam);
 
-            var rt = new RenderTexture(1280, 720, 24) { antiAliasing = 4 };
+            var rt = new RenderTexture(width, height, 24) { antiAliasing = 4 };
             cam.targetTexture = rt;
             cam.Render();
             RenderTexture.active = rt;
