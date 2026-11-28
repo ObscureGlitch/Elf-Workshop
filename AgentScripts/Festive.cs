@@ -130,6 +130,66 @@ public static class Festive
         return $"riders shot, {made.Count} temp riders removed";
     }
 
+    // New wing: one shot per room (real scene, with post).
+    public static string RoomShots()
+    {
+        Pose("Screenshots/room_living.png", new Vector3(-12.8f, 1.5f, -4.3f), Quaternion.Euler(8f, -55f, 0f));
+        Pose("Screenshots/room_kitchen.png", new Vector3(-12.9f, 1.5f, -5.8f), Quaternion.Euler(10f, -122f, 0f));
+        Pose("Screenshots/room_postal.png", new Vector3(12.9f, 1.5f, -5.8f), Quaternion.Euler(10f, 128f, 0f));
+        return "room shots";
+    }
+
+    static void Pose(string path, Vector3 pos, Quaternion rot)
+    {
+        var go = new GameObject("RoomCam") { hideFlags = HideFlags.HideAndDontSave };
+        try
+        {
+            var cam = go.AddComponent<Camera>(); cam.fieldOfView = 70f; cam.nearClipPlane = 0.05f;
+            go.transform.SetPositionAndRotation(pos, rot);
+            go.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
+            var rt = new RenderTexture(1280, 720, 24); cam.targetTexture = rt; cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            RenderTexture.active = null; cam.targetTexture = null;
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex); Object.DestroyImmediate(rt);
+        }
+        finally { Object.DestroyImmediate(go); }
+    }
+
+    // FX_PartBeam gets the PartBeacon (icy column, floor ring, bobbing part icon); NightFlow may also call SetIcon.
+    public static string Beacon()
+    {
+        const string path = "Assets/Art/Prefabs/FX_PartBeam.prefab";
+        var root = PrefabUtility.LoadPrefabContents(path);
+        try
+        {
+            if (!root.GetComponent<ElfWorkshop.PartBeacon>()) root.AddComponent<ElfWorkshop.PartBeacon>();
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        return "beacon on FX_PartBeam";
+    }
+
+    // Edit-mode preview of a beacon over the hall floor (Awake + LateUpdate by hand), then removed.
+    public static string ShotBeacon()
+    {
+        var src = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/FX_PartBeam.prefab");
+        var b = (GameObject)Object.Instantiate(src, new Vector3(-5.0f, 0.02f, -2.6f), Quaternion.identity);
+        try
+        {
+            var pb = b.GetComponent<ElfWorkshop.PartBeacon>();
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            typeof(ElfWorkshop.PartBeacon).GetMethod("Awake", flags).Invoke(pb, null);
+            var icon = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/UI/Parts/T_Part_Toy_BlockTower_BigBlock.png");
+            foreach (var o in icon) if (o is Sprite sp) pb.SetIcon(sp);
+            typeof(ElfWorkshop.PartBeacon).GetMethod("LateUpdate", flags).Invoke(pb, null);
+            Pose("Screenshots/part_beacon.png", new Vector3(2.0f, 1.0f, -3.4f), Quaternion.Euler(-4f, -84f, 0f));
+        }
+        finally { Object.DestroyImmediate(b); }
+        return "beacon shot";
+    }
+
     public static string ShotAfter() => Shot("Screenshots/festive_hall.png");
     public static string ShotBefore() => Shot("Screenshots/festive_hall_before.png");
 
