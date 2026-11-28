@@ -32,6 +32,15 @@ public static class Imports
 
     // M_Ghost: see-through glowing pale gold for the toy-building ghost (GhostPulse animates it). No shadows: the
     // ghost's renderers should have shadowCastingMode Off (Game Dev's ghost builder).
+    // Quick entry: just the two transparent materials (no FBX rebuild). Verifies they survive a reimport.
+    public static string Materials()
+    {
+        string r = GhostMaterial() + "\n" + TapeMaterial();
+        AssetDatabase.ImportAsset(MatDir + "/M_Ghost.mat", ImportAssetOptions.ForceUpdate);
+        var g = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_Ghost.mat");
+        return r + $"\nafter reimport: src {g.GetFloat("_SrcBlend")}, emission {g.IsKeywordEnabled("_EMISSION")}, transparent {g.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")}, alpha {g.GetColor("_BaseColor").a}";
+    }
+
     static string GhostMaterial()
     {
         const string path = MatDir + "/M_Ghost.mat";
@@ -48,8 +57,18 @@ public static class Imports
         m.SetColor("_EmissionColor", new Color(1f, 0.82f, 0.4f) * 1.4f);
         m.SetFloat("_Smoothness", 0.6f);
         m.SetFloat("_Metallic", 0f);
+        UrpValidate(m);
         EditorUtility.SetDirty(m);
-        return path;
+        AssetDatabase.SaveAssetIfDirty(m);
+        return $"{path} (src {m.GetFloat("_SrcBlend")}, emission {m.IsKeywordEnabled("_EMISSION")}, transparent {m.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")}, queue {m.renderQueue})";
+    }
+
+    // Run URP's own material setup (what its validation re-derives on import), so the saved state is already the
+    // validated one and Unity stops rewriting the file: blend factors from _Surface/_Blend (_SrcBlend becomes One with
+    // preserve-specular, which is still normal alpha translucency), keywords, render queue, emission flag.
+    static void UrpValidate(Material m)
+    {
+        BaseShaderGUI.SetMaterialKeywords(m, UnityEditor.Rendering.Universal.ShaderGUI.LitGUI.SetMaterialKeywords);
     }
 
     // M_Tape: glossy cream, a little see-through, like the clear tape in 14-tape-strips.
@@ -69,6 +88,7 @@ public static class Imports
         m.SetColor("_BaseColor", new Color(0.96f, 0.91f, 0.76f, 0.82f));
         m.SetFloat("_Smoothness", 0.85f);
         m.SetFloat("_Metallic", 0f);
+        UrpValidate(m);
         EditorUtility.SetDirty(m);
         return path;
     }
