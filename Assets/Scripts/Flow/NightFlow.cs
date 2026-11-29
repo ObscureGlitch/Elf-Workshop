@@ -172,7 +172,19 @@ namespace ElfWorkshop
             if (!alarm && emergencyMusic.isPlaying && emergencyMusic.volume <= 0f) emergencyMusic.Stop();
         }
 
-        bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
+        // Load every clip, FX pool and FX texture up front and compile the loaded shaders, so nothing loads,
+        // instantiates or compiles for the first time in the middle of a round.
+        IEnumerator Prewarm()
+        {
+            yield return null; // let the title draw first
+            foreach (var c in Resources.LoadAll<AudioClip>("")) if (c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
+            Resources.LoadAll<Texture2D>("FX");
+            foreach (var fx in Resources.LoadAll<ParticleSystem>("FX")) FxPool.Stop(FxPool.Play(fx.name, new Vector3(0f, -100f, 0f)));
+            yield return null;
+            Shader.WarmupAllShaders();
+        }
+
+                bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
         static bool Clicked() => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
         void OnEnable()
@@ -200,6 +212,7 @@ namespace ElfWorkshop
             rounds.NightEnded += (best, worst) => { goldenHat = best; coalElf = worst; };
             shop = ShopState.Deserialize(PlayerPrefs.GetString(ShopKey, ""));
             var santa = GameObject.Find("Santa"); if (santa) santa.SetActive(false); // players never see Santa
+            StartCoroutine(Prewarm()); // WebGL hitches are first-use costs: pay them on the title screen
             var music = Resources.Load<AudioClip>("music_festive"); // Game art's loop: quiet, all night long
             if (music)
             {
