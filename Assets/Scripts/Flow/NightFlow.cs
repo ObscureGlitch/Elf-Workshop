@@ -362,6 +362,7 @@ namespace ElfWorkshop
             UseOverview(false);
             UseStation(Online ? Mathf.Max(0, online.LocalIndex) : 0); // big map: your own bench, belts and panel
             turnRound = round;
+            emergencyFailed = false;
             curPlayer = Mathf.Clamp(player, 0, 3);
             wrapStation.SheetScale = shop.SheetScale; wrapStation.MaxTape = shop.MaxTapeLength;
             wrapStation.MaxStrips = shop.TapeStripCap; wrapStation.ShowWeakSpots = shop.ShowWeakSpots;
@@ -399,6 +400,7 @@ namespace ElfWorkshop
                     elf.CanMove = !(events && events.PanelOpen);
                     ScavengeTick();
                     UpdateEmergencyFx();
+                    if (events && events.Expired) { emergencyFailed = true; left = 0f; break; } // emergency not fixed in time
                     string glue = HotGlue(); // reads the G key: always runs, whatever the hint shows
                     if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{PropsHex}><b>{events.Prompt}</b></color>" + glue;
                     yield return null; continue;
@@ -451,6 +453,7 @@ namespace ElfWorkshop
                 CountFix(was);
                 UpdatePartArrow();
                 UpdateEmergencyFx();
+                if (events && events.Expired) { emergencyFailed = true; break; }
                 bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
                 elf.CanMove = !panel;
                 string prompt = panel || carryingGift ? null : wrapStation.Tick(elf.AimRay);
@@ -484,7 +487,7 @@ namespace ElfWorkshop
             wrapStation.End();
             ShowPrompt(null);
             bool unfixed = events && events.Blocking;
-            bool timedOut = left <= 0f; // the clock ran out before the gift was handed in
+            bool timedOut = left <= 0f || emergencyFailed; // the clock ran out, or an emergency did
             if (events) events.EndRound();
             UpdateEmergencyFx(); HidePartArrow();
             timerText.text = hintText.text = ""; shownSecond = -1;
@@ -492,7 +495,9 @@ namespace ElfWorkshop
             if (timedOut)
             {
                 lastScore = 0; scoreNotes = "";
-                bannerText.text = "<size=170%><color=#E0362B><b>TIME'S UP!</b></color></size>\nGift failed: no coins this round";
+                bannerText.text = emergencyFailed
+                    ? "<size=170%><color=#E0362B><b>EMERGENCY FAILED!</b></color></size>\nGift lost: no coins this round"
+                    : "<size=170%><color=#E0362B><b>TIME'S UP!</b></color></size>\nGift failed: no coins this round";
                 if (tv) tv.Flash("Time's up!");
                 Sfx.Play("sfx_bonk");
                 yield return new WaitForSeconds(revealSeconds);
@@ -914,6 +919,7 @@ namespace ElfWorkshop
 
         // Emergency: a beacon on the fix panel / pile and a big red pulsing line at the top centre.
         GameObject emergencyBeacon; TMP_Text emergencyBanner;
+        bool emergencyFailed;
         void UpdateEmergencyFx()
         {
             bool on = events && events.Blocking && events.Target;
@@ -931,7 +937,7 @@ namespace ElfWorkshop
                 emergencyBanner.name = "EmergencyBanner";
                 var rt = (RectTransform)emergencyBanner.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f);
-                rt.anchoredPosition = new Vector2(0f, -120f); rt.sizeDelta = new Vector2(1500f, 90f);
+                rt.anchoredPosition = new Vector2(0f, -120f); rt.sizeDelta = new Vector2(1500f, 170f);
                 emergencyBanner.enableAutoSizing = false; emergencyBanner.fontSize = 52f;
                 emergencyBanner.alignment = TextAlignmentOptions.Center;
                 emergencyBanner.color = new Color(0.95f, 0.2f, 0.15f);
@@ -940,8 +946,10 @@ namespace ElfWorkshop
             emergencyBanner.gameObject.SetActive(on);
             if (on)
             {
-                emergencyBanner.text = $"<b>{events.Prompt}</b>";
-                emergencyBanner.transform.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(Time.time * 8f));
+                int fixIn = Mathf.CeilToInt(events.TimeLeft);
+                bool urgent = events.TimeLeft <= 10f;
+                emergencyBanner.text = $"<b>{events.Prompt}</b>\n<size=120%><b>FIX IN {fixIn}s!</b></size>";
+                emergencyBanner.transform.localScale = Vector3.one * (1f + (urgent ? 0.16f : 0.08f) * Mathf.Sin(Time.time * (urgent ? 16f : 8f)));
             }
         }
 

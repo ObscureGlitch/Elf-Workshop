@@ -44,6 +44,18 @@ namespace ElfWorkshop
         Coroutine schedule;
         bool useGears;
 
+        // Fix it in time or the round fails (user: "if none of them fix the emergency within a set time, they fail").
+        public const float FixSeconds = 30f;
+        public float TimeLeft { get; private set; }
+        public bool Expired { get; private set; }
+
+        void Update()
+        {
+            if (Active == Kind.None || Expired) return;
+            TimeLeft -= Time.deltaTime; // keeps running while a fix mini-game is open
+            if (TimeLeft <= 0f) { TimeLeft = 0f; Expired = true; ClosePanels(); }
+        }
+
         void Awake()
         {
             if (gears) gears.Solved += Solved;
@@ -74,6 +86,7 @@ namespace ElfWorkshop
         // Called when the wrap phase ends (handed in or timed out): clear everything up.
         public void EndRound()
         {
+            Expired = false;
             if (schedule != null) StopCoroutine(schedule);
             schedule = null;
             ClosePanels();
@@ -96,6 +109,7 @@ namespace ElfWorkshop
 
         void SetActive(Kind k)
         {
+            if (k != Kind.None && Active == Kind.None) { TimeLeft = FixSeconds; Expired = false; } // a fresh emergency: the clock starts
             Active = k;
             FixProgress = 0f;
             if (siren) siren.SetOn(k != Kind.None);
