@@ -365,7 +365,7 @@ namespace ElfWorkshop
             curPlayer = Mathf.Clamp(player, 0, 3);
             wrapStation.SheetScale = shop.SheetScale; wrapStation.MaxTape = shop.MaxTapeLength;
             wrapStation.MaxStrips = shop.TapeStripCap; wrapStation.ShowWeakSpots = shop.ShowWeakSpots;
-            elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y);
+            if (round == 1 && player == 0) elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y); // only at night start: stay where you were between rounds
             SpawnToy(prefab);
             UpdateQuotaBar();
             roundText.text = $"Night {night}   ·   Round {round} / {rounds.RoundsPerNight}" + (players > 1 ? $"   ·   {Elf(player)}'s turn" : "")
@@ -398,6 +398,7 @@ namespace ElfWorkshop
                     CountFix(was);
                     elf.CanMove = !(events && events.PanelOpen);
                     ScavengeTick();
+                    UpdateEmergencyFx();
                     string glue = HotGlue(); // reads the G key: always runs, whatever the hint shows
                     if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{PropsHex}><b>{events.Prompt}</b></color>" + glue;
                     yield return null; continue;
@@ -448,6 +449,8 @@ namespace ElfWorkshop
                 if (events) events.Tick(elf.AimRay);
                 string glue = HotGlue();
                 CountFix(was);
+                UpdatePartArrow();
+                UpdateEmergencyFx();
                 bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
                 elf.CanMove = !panel;
                 string prompt = panel || carryingGift ? null : wrapStation.Tick(elf.AimRay);
@@ -481,8 +484,22 @@ namespace ElfWorkshop
             wrapStation.End();
             ShowPrompt(null);
             bool unfixed = events && events.Blocking;
+            bool timedOut = left <= 0f; // the clock ran out before the gift was handed in
             if (events) events.EndRound();
+            UpdateEmergencyFx(); HidePartArrow();
             timerText.text = hintText.text = ""; shownSecond = -1;
+            timerText.transform.localScale = Vector3.one; if (timerColor != Color.clear) timerText.color = timerColor;
+            if (timedOut)
+            {
+                lastScore = 0; scoreNotes = "";
+                bannerText.text = "<size=170%><color=#E0362B><b>TIME'S UP!</b></color></size>\nGift failed: no coins this round";
+                if (tv) tv.Flash("Time's up!");
+                Sfx.Play("sfx_bonk");
+                yield return new WaitForSeconds(revealSeconds);
+                bannerText.text = "";
+                Destroy(currentToy.gameObject);
+                yield break;
+            }
 
             // Off it goes on the outgoing belt, then Santa's test.
             // Scored the moment it's handed in (no shake, no wait); it rides off through the hatch while the score shows.
@@ -491,8 +508,11 @@ namespace ElfWorkshop
             lastScore = 0;
             judge.Judge(currentToy.Shortfall, (unfixed ? EventDirector.UnfixedMultiplier : 1f) * (doubled ? 2f : 1f));
             var ride = StartCoroutine(RideOutBelt());
+            int earned = Coins(turnRound - 1, lastScore);
+            detailText.text += $"\n<size=170%><color=#F5C542><b>+{earned} coins</b></color></size>"; // what you just earned
             if (tv) tv.Flash($"Santa says: {lastScore}!");
             if (quotaBar && !Online) quotaBar.Set(TeamCoins() + Coins(turnRound - 1, lastScore), quota, $"Team: {TeamCoins() + Coins(turnRound - 1, lastScore)} of {quota} coins");
+            if (!Online) Juice.CoinsEarned(Coins(turnRound - 1, lastScore), judge.Toy ? judge.Toy.transform.position : judge.transform.position); // VFX: "+N" flies into the coin bar
             yield return new WaitForSeconds(revealSeconds);
             scoreText.text = detailText.text = "";
 
@@ -623,7 +643,16 @@ namespace ElfWorkshop
 
         bool carryingGift;
         int shownSecond = -1;
-        void SetTimer(float left) { int sec = Mathf.CeilToInt(left); if (sec != shownSecond) { shownSecond = sec; timerText.text = sec.ToString(); } }
+        Color timerColor = Color.clear;
+        void SetTimer(float left)
+        {
+            if (timerColor == Color.clear) timerColor = timerText.color;
+            int sec = Mathf.CeilToInt(left);
+            if (sec != shownSecond) { shownSecond = sec; timerText.text = sec.ToString(); }
+            bool hurry = left <= 15f; // last 15 s: red and pulsing
+            timerText.color = hurry ? new Color(0.88f, 0.21f, 0.17f) : timerColor;
+            timerText.transform.localScale = Vector3.one * (hurry ? 1.15f + 0.15f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f);
+        }
 
         bool quotaOutlined;
         void UpdateQuotaBar()
@@ -757,16 +786,31 @@ namespace ElfWorkshop
 
         // ---- scavenging (vault/Design/Building.md): parts lie at MAT_01..12, E stows them, E at the bench places one --
 
+        static void NudgeFree(Transform part)
+        {
+            var c = part.GetComponent<Collider>(); if (!c) return;
+            for (int k = 0; k < 12; k++)
+            {
+                Physics.SyncTransforms();
+                var b = c.bounds; bool hit = false;
+                foreach (var o in Physics.OverlapBox(b.center, b.extents * 0.85f, part.rotation, ~0, QueryTriggerInteraction.Ignore))
+                    if (o != c && !o.transform.IsChildOf(part)) { hit = true; break; }
+                if (!hit) return;
+                part.position += Vector3.up * 0.1f;
+            }
+        }
+
         bool ScatterParts(Wrappable prefab)
         {
             var anchors = new List<Transform>();
-            foreach (var t in FindObjectsByType<Transform>()) if (t.name.StartsWith("MAT_")) anchors.Add(t); // any number of part spots, new rooms included
+            foreach (var t in FindObjectsByType<Transform>()) if (t.name.StartsWith("MAT_") && t.position.y < 1.6f && t.name != "MAT_12") anchors.Add(t); // any number of part spots; none above elf eye level; MAT_12 sits under the tree branches
             anchors.Sort((a, b) => string.CompareOrdinal(a.name, b.name)); // same order on every device (shared seed)
             if (anchors.Count < 6) { Debug.LogError($"Scavenging off: only {anchors.Count} MAT_ part spots in the scene (need 6+), parts come on the belt instead"); return false; }
             var rng = new System.Random(nightSeed * 17 + turnRound); // same layout on every device; each elf hunts their own copy
             for (int i = anchors.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (anchors[i], anchors[j]) = (anchors[j], anchors[i]); }
             var spots = new List<Vector3>(); foreach (var a in anchors) spots.Add(a.position);
             currentToy.Scatter(spots, new List<Transform>()); // no decoys (Idea's Building.md); Scatter still takes them
+            foreach (var t in currentToy.LooseParts) NudgeFree(t); // never left inside a prop or decor collider
             stripParts.Clear(); stripParts.AddRange(currentToy.LooseParts);
             if (inventory)
             {
@@ -837,7 +881,12 @@ namespace ElfWorkshop
                 ((RectTransform)partArrowLabel.transform).sizeDelta = new Vector2(260f, 40f);
             }
             Transform target = null; float bestD = float.MaxValue; string label = "";
-            foreach (var t in currentToy.LooseParts)
+            if (events && events.Blocking && events.Target) // an emergency beats everything: point at the fix
+            {
+                target = events.Target; bestD = Vector3.Distance(elf.transform.position, target.position);
+                label = events.Active == EventDirector.Kind.BeltJam ? "<color=#FF5A4A>FIX PANEL</color>" : "<color=#FF5A4A>PILE-UP</color>";
+            }
+            else foreach (var t in currentToy.LooseParts)
             {
                 if (!t || !t.gameObject.activeInHierarchy) continue;
                 float d = Vector3.Distance(elf.transform.position, t.position);
@@ -861,6 +910,39 @@ namespace ElfWorkshop
             partArrow.rotation = Quaternion.FromToRotation(Vector3.up, dir);
             partArrowLabel.transform.position = onScreen ? pos : pos - dir * 60f;
             partArrowLabel.text = $"<b>{label}</b>  {Mathf.RoundToInt(bestD)} m";
+        }
+
+        // Emergency: a beacon on the fix panel / pile and a big red pulsing line at the top centre.
+        GameObject emergencyBeacon; TMP_Text emergencyBanner;
+        void UpdateEmergencyFx()
+        {
+            bool on = events && events.Blocking && events.Target;
+            if (on && !emergencyBeacon && partBeam)
+            {
+                emergencyBeacon = Instantiate(partBeam, events.Target.position, Quaternion.identity);
+                emergencyBeacon.name = "EmergencyBeacon";
+                emergencyBeacon.AddComponent<PartBeacon>().SetIcon(null);
+            }
+            if (!on && emergencyBeacon) Destroy(emergencyBeacon);
+            if (on && emergencyBeacon) emergencyBeacon.transform.position = new Vector3(events.Target.position.x, 0f, events.Target.position.z);
+            if (!emergencyBanner)
+            {
+                emergencyBanner = Instantiate(hintText, hintText.canvas.transform);
+                emergencyBanner.name = "EmergencyBanner";
+                var rt = (RectTransform)emergencyBanner.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f);
+                rt.anchoredPosition = new Vector2(0f, -120f); rt.sizeDelta = new Vector2(1500f, 90f);
+                emergencyBanner.enableAutoSizing = false; emergencyBanner.fontSize = 52f;
+                emergencyBanner.alignment = TextAlignmentOptions.Center;
+                emergencyBanner.color = new Color(0.95f, 0.2f, 0.15f);
+                emergencyBanner.outlineWidth = 0.25f; emergencyBanner.outlineColor = new Color32(0x2A, 0x10, 0x08, 0xFF);
+            }
+            emergencyBanner.gameObject.SetActive(on);
+            if (on)
+            {
+                emergencyBanner.text = $"<b>{events.Prompt}</b>";
+                emergencyBanner.transform.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(Time.time * 8f));
+            }
         }
 
         void HidePartArrow() { if (partArrow) { partArrow.gameObject.SetActive(false); partArrowLabel.gameObject.SetActive(false); } }

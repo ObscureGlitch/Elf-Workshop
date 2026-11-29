@@ -32,7 +32,9 @@ namespace ElfWorkshop
         public bool Blocking => Active != Kind.None;
         public bool PanelOpen { get; private set; }      // a mini-game has the mouse
         public float FixProgress { get; private set; }   // 0..1 while holding E on the thing being fixed
-        public string Prompt { get; private set; } = "";  // what the HUD should tell the player
+        public string Prompt { get; private set; } = "";
+        // Where the HUD pointer and the emergency beacon go: the fix panel for a jam, the nearest box for a pile-up.
+        public Transform Target => Active == Kind.BeltJam ? fixStation : Active == Kind.PileUp ? (boxes.Count > 0 && boxes[0] ? boxes[0].transform : pileDrop) : null;  // what the HUD should tell the player
 
         // Netcode hook (Net/EmergencySync): fired when this device starts or fixes the round's emergency.
         public static event System.Action<int, Kind> Changed;

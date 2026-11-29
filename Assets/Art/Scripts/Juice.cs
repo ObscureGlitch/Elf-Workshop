@@ -104,6 +104,9 @@ namespace ElfWorkshop
             if (ScoreFx) JuiceRunner.Get().Burst(JuiceRunner.Fx.Coin, at, Mathf.Clamp(count, 0, 30), Palette.Accent, 2.5f);
         }
 
+        // "+N coins" flies from the gift into the HUD quota bar, which flashes and counts up.
+        public static void CoinsEarned(int coins, Vector3 giftWorldPos) => QuotaBar.Earned(coins, giftWorldPos);
+
         // Tiny first-person "nudge" on the hands (the camera itself belongs to ElfController).
         public static void Kick(float amount)
         {
