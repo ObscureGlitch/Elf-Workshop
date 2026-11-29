@@ -56,7 +56,7 @@ namespace ElfWorkshop
 
         void Build()
         {
-            if (big != null) return;
+            if (big != null && big.Length == 3 && big[0] && small != null && small.Length == 3) return; // also rebuild after an Editor script reload
             var row = Child("Stars", transform, new Vector2(bigSize * 3.4f, bigSize), new Vector2(0, smallSize * 0.8f));
             big = new Image[3];
             for (int i = 0; i < 3; i++)

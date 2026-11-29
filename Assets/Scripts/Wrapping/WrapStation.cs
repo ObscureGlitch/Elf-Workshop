@@ -38,6 +38,9 @@ namespace ElfWorkshop
 
         public bool TapeEquipped => taping;
         public bool PullingTape => drawing;
+
+        // Demo menu: fold every flap and tape it down.
+        public void DemoWrapAll() { foreach (var f in flaps) if (f) { if (!f.Folded) f.Toggle(); f.Reinforce(1f); } }
         public int Pieces { get { int n = strips.Count; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
         public int FlapsFolded { get { int n = 0; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
         public int FlapCount => flaps.Count;

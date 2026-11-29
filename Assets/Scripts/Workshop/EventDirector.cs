@@ -153,6 +153,9 @@ namespace ElfWorkshop
             SetActive(Kind.None);
         }
 
+        // Demo menu: start an emergency right now (no-op if one is already on).
+        public void DemoTrigger(Kind k) { if (Active == Kind.None) StartCoroutine(Trigger(k, 0f)); }
+
         // Hot Glue (shop): fix whatever is going on right now, instantly.
         public void ForceFix()
         {

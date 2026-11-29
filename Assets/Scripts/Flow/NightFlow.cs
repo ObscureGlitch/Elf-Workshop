@@ -108,7 +108,7 @@ namespace ElfWorkshop
 
         int TeamCoins()
         {
-            int c = 0;
+            int c = demoBonusCoins;
             if (Online) { foreach (var s in online.Standings) for (int r = 0; r < s.rounds.Length; r++) c += Coins(r, s.rounds[r]); }
             else for (int r = 0; r < nightLog.Count; r++) foreach (var v in nightLog[r]) c += Coins(r, v);
             return c;
@@ -184,7 +184,50 @@ namespace ElfWorkshop
             Shader.WarmupAllShaders();
         }
 
-                bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
+                // ---- judge demo menu hooks (DemoMenu.cs, F1) -----------------------------------------------------
+        public bool DemoMenuOpen { get; set; }
+        public Canvas HudCanvas => hintText.canvas;
+        public TMP_FontAsset HudFont => hintText.font;
+        bool demoFreeze, demoEnd, demoHandIn, demoJumpFinal, demoFinale;
+        int demoBonusCoins;
+        bool InRound => currentToy && !UsingOverview;
+        bool UsingOverview => overviewCamera && overviewCamera.enabled;
+
+        public void DemoBeltJam() { if (events && InRound) events.DemoTrigger(EventDirector.Kind.BeltJam); }
+        public void DemoPileUp() { if (events && InRound) events.DemoTrigger(EventDirector.Kind.PileUp); }
+        public void DemoFix() { if (events) events.ForceFix(); }
+        public void DemoCoins() { shop.AddCoins(100); PlayerPrefs.SetString(ShopKey, shop.Serialize()); PlayerPrefs.Save(); DemoNote("+100 shop coins"); }
+        public void DemoFillQuota() { demoBonusCoins += Mathf.Max(0, quota * 3 / 2 - TeamCoins()); UpdateQuotaBar(); }
+        public void DemoFailQuota() { demoBonusCoins -= TeamCoins(); demoFinale = true; demoEnd = true; }
+        public void DemoGiveParts()
+        {
+            if (!InRound) return;
+            foreach (var t in new List<Transform>(currentToy.LooseParts))
+                if (t && t.gameObject.activeInHierarchy && !bag.Contains(t)) { bag.Add(t); t.gameObject.SetActive(false); if (inventory) inventory.SetHave(stripParts.IndexOf(t), true); }
+        }
+        public void DemoBuild()
+        {
+            if (!InRound) return;
+            foreach (var t in new List<Transform>(currentToy.LooseParts))
+            {
+                if (!t) continue;
+                bag.Remove(t); var beam = t.Find("Beam"); if (beam) Destroy(beam.gameObject);
+                t.gameObject.SetActive(true); currentToy.TryPlace(t);
+            }
+        }
+        public void DemoWrap() { if (InRound) wrapStation.DemoWrapAll(); }
+        public void DemoHandIn() { if (InRound) demoHandIn = true; }
+        public void DemoSkipRound() { if (InRound) demoEnd = true; }
+        public void DemoFinalRound() { if (InRound) { demoJumpFinal = true; demoEnd = true; } }
+        public void DemoFinale() { demoFinale = true; demoEnd = true; }
+        public void DemoShop() { if (!shopUI || shopUI.activeSelf) return; StartCoroutine(ShopScreen(0)); }
+        public void DemoFreezeTimer() { demoFreeze = !demoFreeze; DemoNote(demoFreeze ? "Timer frozen" : "Timer running"); }
+        public void DemoTimeUp() { if (InRound) demoEnd = true; }
+        public void DemoTeleport(Vector3 at) { elf.Teleport(at, elf.transform.eulerAngles.y, 0f); }
+
+        void DemoNote(string text) => StartCoroutine(Flash(text));
+
+        bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
         static bool Clicked() => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
         void OnEnable()
@@ -213,6 +256,7 @@ namespace ElfWorkshop
             shop = ShopState.Deserialize(PlayerPrefs.GetString(ShopKey, ""));
             var santa = GameObject.Find("Santa"); if (santa) santa.SetActive(false); // players never see Santa
             StartCoroutine(Prewarm()); // WebGL hitches are first-use costs: pay them on the title screen
+            gameObject.AddComponent<DemoMenu>().Init(this, elf); // hidden judge-demo menu (F1)
             var music = Resources.Load<AudioClip>("music_festive"); // Game art's loop: quiet, all night long
             if (music)
             {
@@ -336,6 +380,7 @@ namespace ElfWorkshop
             if (Online) { players = 1; Random.InitState(online.Seed); } // same toy order on every device
             PickNightToys();
             nightLog.Clear();
+            demoBonusCoins = 0; demoEnd = demoHandIn = demoJumpFinal = demoFinale = false; // demo menu never leaks into a new night
             ResetStats();
             hotGlueLeft = shop.HotGlueFixesPerNight;
             quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
@@ -357,6 +402,9 @@ namespace ElfWorkshop
                 }
                 nightLog.Add(roundScores);
                 rounds.EndRound(); // adds to totals; starts the next round or ends the night
+                while (!nightOver && (demoFinale || (demoJumpFinal && rounds.CurrentRound < rounds.RoundsPerNight)))
+                { var zero = new int[players]; for (int p = 0; p < players; p++) rounds.SubmitScore(p, 0); nightLog.Add(zero); rounds.EndRound(); }
+                demoJumpFinal = demoFinale = false;
                 if (Online) { myRounds.Add(roundScores[0]); StartCoroutine(Await(online.PostScores(myRounds, nightOver))); }
                 ShowScores();
                 if (players > 1 && !nightOver)
@@ -375,6 +423,7 @@ namespace ElfWorkshop
             UseOverview(false);
             UseStation(Online ? Mathf.Max(0, online.LocalIndex) : 0); // big map: your own bench, belts and panel
             turnRound = round;
+            demoEnd = demoHandIn = false;
             emergencyFailed = false;
             curPlayer = Mathf.Clamp(player, 0, 3);
             wrapStation.SheetScale = shop.SheetScale; wrapStation.MaxTape = shop.MaxTapeLength;
@@ -402,7 +451,7 @@ namespace ElfWorkshop
             float left = scavenging ? (night == 1 && round == 1 ? 110f : 75f) + 5f * currentToy.Required : buildSeconds; // first round: time to learn the map
             float buildStart = Time.time;
             if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
-            for (; left > 0f && !currentToy.Complete; left -= Time.deltaTime)
+            for (; left > 0f && !currentToy.Complete; left -= demoFreeze ? 0f : Time.deltaTime)
             {
                 SetTimer(left);
                 if (scavenging)
@@ -410,10 +459,11 @@ namespace ElfWorkshop
                     bool was = events && events.Blocking;
                     if (events) events.Tick(elf.AimRay);
                     CountFix(was);
-                    elf.CanMove = !(events && events.PanelOpen);
+                    elf.CanMove = !(events && events.PanelOpen) && !DemoMenuOpen;
                     ScavengeTick();
                     UpdateEmergencyFx();
                     if (events && events.Expired) { emergencyFailed = true; left = 0f; break; } // emergency not fixed in time
+                    if (demoEnd) { left = 0f; break; }
                     string glue = HotGlue(); // reads the G key: always runs, whatever the hint shows
                     if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{PropsHex}><b>{events.Prompt}</b></color>" + glue;
                     yield return null; continue;
@@ -457,7 +507,7 @@ namespace ElfWorkshop
             wrapStation.Begin(currentToy.transform);
             if (!scavenging) { left = wrapSeconds; if (events) events.BeginRound(round, nightSeed); }
             TakeConfirm();
-            for (; left > 0f; left -= Time.deltaTime)
+            for (; left > 0f; left -= demoFreeze ? 0f : Time.deltaTime)
             {
                 SetTimer(left);
                 bool was = events && events.Blocking;
@@ -467,8 +517,10 @@ namespace ElfWorkshop
                 UpdatePartArrow();
                 UpdateEmergencyFx();
                 if (events && events.Expired) { emergencyFailed = true; break; }
+                if (demoEnd) { left = 0f; break; }
+                if (demoHandIn && !(events && events.Blocking)) { demoHandIn = false; break; }
                 bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
-                elf.CanMove = !panel;
+                elf.CanMove = !panel && !DemoMenuOpen;
                 string prompt = panel || carryingGift ? null : wrapStation.Tick(elf.AimRay);
                 elf.NoSprint = wrapStation.PullingTape;
                 ShowPrompt(prompt);
