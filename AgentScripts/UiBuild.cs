@@ -485,7 +485,7 @@ public static class UiBuild
 
         var input = rt.gameObject.AddComponent<TMP_InputField>();
         input.textViewport = area; input.textComponent = text; input.placeholder = placeholder;
-        input.characterLimit = 4;
+        input.characterLimit = 8;
         input.characterValidation = TMP_InputField.CharacterValidation.Alphanumeric;
         input.onValidateInput = null;
         input.contentType = TMP_InputField.ContentType.Alphanumeric;
