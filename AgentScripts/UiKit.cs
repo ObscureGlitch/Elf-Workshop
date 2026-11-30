@@ -118,7 +118,7 @@ public static class UiKit
             var hud = root.transform;
 
             // Round: single-line pill, top-left. Ink Fredoka on cream.
-            Chip(hud, "RoundChip", h.roundText, "T_Kit_PillCream", new Vector2(0, 1), new Vector2(32, -32), new RectOffset(28, 28, 10, 10));
+            Chip(hud, "RoundChip", h.roundText, "T_Kit_PillCream", new Vector2(0, 1), new Vector2(32, -32), new RectOffset(28, 28, 0, 0));
             Style(h.roundText, display, display.material, 32, TMPro.TextAlignmentOptions.Left);
             // Scores: card, bottom-left. Elf names keep their hat colours; the ink outline keeps gold/red readable on cream.
             Chip(hud, "ScoresChip", h.scoresText, "T_Kit_Card", new Vector2(0, 0), new Vector2(32, 32), new RectOffset(24, 24, 16, 12));
@@ -126,8 +126,10 @@ public static class UiKit
 
             // Stage strip top-right, the clock chip (timerText: stage clock, late and bell lines) under it.
             StageStrip(hud, body);
-            Chip(hud, "TimerChip", h.timerText, "T_Kit_Card", new Vector2(1, 1), new Vector2(-32, -112), new RectOffset(24, 24, 12, 12));
-            Style(h.timerText, body, bodyOutline, 40, TMPro.TextAlignmentOptions.TopRight);
+            Chip(hud, "TimerChip", h.timerText, "T_Kit_Card", new Vector2(0, 1), new Vector2(32, -192), new RectOffset(24, 24, 12, 12));
+            Style(h.timerText, body, bodyOutline, 40, TMPro.TextAlignmentOptions.TopLeft);
+            // Round progress lives in one corner (round, stages, clock); the quota bar takes the top centre.
+            var qrt = (RectTransform)h.quotaBar.transform; qrt.anchoredPosition = new Vector2(0, qrt.anchoredPosition.y);
 
             PrefabUtility.SaveAsPrefabAsset(root, path);
         }
@@ -155,15 +157,25 @@ public static class UiKit
         var chip = existing ? (RectTransform)existing : (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
         if (!existing) { chip.SetParent(parent, false); chip.SetSiblingIndex(text.transform.GetSiblingIndex()); }
         chip.anchorMin = chip.anchorMax = chip.pivot = corner; chip.anchoredPosition = pos;
-        var img = chip.GetComponent<UnityEngine.UI.Image>(); if (!img) img = chip.gameObject.AddComponent<UnityEngine.UI.Image>();
+        // The backing sits on an ignored child: an Image on the chip itself reports the sprite's texel height as a
+        // preferred size and wins against the layout group (pills came out 128 px tall).
+        var bgT = chip.Find("Bg");
+        var bg = bgT ? (RectTransform)bgT : (RectTransform)new GameObject("Bg", typeof(RectTransform)).transform;
+        if (!bgT) { bg.SetParent(chip, false); bg.SetAsFirstSibling(); }
+        bg.anchorMin = Vector2.zero; bg.anchorMax = Vector2.one; bg.offsetMin = bg.offsetMax = Vector2.zero;
+        var ble = bg.GetComponent<UnityEngine.UI.LayoutElement>(); if (!ble) ble = bg.gameObject.AddComponent<UnityEngine.UI.LayoutElement>(); ble.ignoreLayout = true;
+        var img = bg.GetComponent<UnityEngine.UI.Image>(); if (!img) img = bg.gameObject.AddComponent<UnityEngine.UI.Image>();
         Kit(img, sprite); img.color = Color.white; img.raycastTarget = false;
-        Shadow(chip.gameObject);
+        Shadow(bg.gameObject);
         var hl = chip.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>(); if (!hl) hl = chip.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
         hl.padding = pad; hl.childControlWidth = hl.childControlHeight = true; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
         hl.childAlignment = corner.x > 0.5f ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
         var fit = chip.GetComponent<UnityEngine.UI.ContentSizeFitter>(); if (!fit) fit = chip.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>();
         fit.horizontalFit = fit.verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
         text.transform.SetParent(chip, false);
+        var tle = text.GetComponent<UnityEngine.UI.LayoutElement>(); if (!tle) tle = text.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
+        tle.ignoreLayout = false; tle.flexibleWidth = -1; tle.flexibleHeight = -1;
+        tle.minHeight = tle.preferredHeight = sprite.StartsWith("T_Kit_Pill") ? 64 - pad.top - pad.bottom : -1; // pill sprites are exactly 64 tall
         var tc = chip.GetComponent<ElfWorkshop.TextChip>(); if (!tc) tc = chip.gameObject.AddComponent<ElfWorkshop.TextChip>();
         var so = new SerializedObject(tc);
         so.FindProperty("text").objectReferenceValue = text;
@@ -179,7 +191,7 @@ public static class UiKit
         if (old) UnityEngine.Object.DestroyImmediate(old.gameObject); // rebuilt fresh each run
         var rt = (RectTransform)new GameObject("StageStrip", typeof(RectTransform)).transform;
         rt.SetParent(hud, false);
-        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1); rt.anchoredPosition = new Vector2(-32, -32);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0, 1); rt.anchoredPosition = new Vector2(32, -112);
         var hl = rt.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>(); hl.spacing = 8;
         hl.childControlWidth = hl.childControlHeight = false; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
         var fit = rt.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>(); fit.horizontalFit = fit.verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
@@ -188,7 +200,7 @@ public static class UiKit
         for (int i = 0; i < 4; i++)
         {
             var p = (RectTransform)new GameObject("Stage_" + names[i], typeof(RectTransform)).transform;
-            p.SetParent(rt, false); p.sizeDelta = new Vector2(136, 64);
+            p.SetParent(rt, false); p.sizeDelta = new Vector2(120, 64);
             var img = p.gameObject.AddComponent<UnityEngine.UI.Image>(); Kit(img, "T_Kit_PillCream"); img.raycastTarget = false;
             Shadow(p.gameObject);
             var lt = (RectTransform)new GameObject("Label", typeof(RectTransform)).transform; lt.SetParent(p, false);
@@ -254,7 +266,7 @@ public static class UiKit
         // Label tag hangs under the bar (the bar sits at the top edge, so "above" would be off screen).
         var labelT = t.Find("Label"); if (!labelT) labelT = Find(t, "Label");
         var label = labelT.GetComponent<TMPro.TMP_Text>();
-        var tag = Chip(t, "LabelTag", label, "T_Kit_PillCream", new Vector2(0.5f, 0f), Vector2.zero, new RectOffset(24, 24, 8, 8));
+        var tag = Chip(t, "LabelTag", label, "T_Kit_PillCream", new Vector2(0.5f, 0f), Vector2.zero, new RectOffset(24, 24, 0, 0));
         tag.pivot = new Vector2(0.5f, 1f); tag.anchoredPosition = new Vector2(0, -40);
         tag.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
         Style(label, body, body.material, 26, TMPro.TextAlignmentOptions.Center);
