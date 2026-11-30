@@ -19,7 +19,7 @@ PAL = {n: tuple(round(v * 255) for v in c) for n, c in style.palette()}
 INK = PAL["Backdrop"]          # #232B42 night navy
 BROW = PAL["Hair1"]            # #4A2C1E dark brown (brows read on every skin tone)
 SHINE = PAL["Highlight"]       # #FFF6E0
-BLUSH = PAL["ElfNose"] + (120,)  # rosy, translucent
+BLUSH = PAL["ElfNose"] + (102,)  # rosy, ~40% alpha (lighter on pale skin)
 
 SS = 4                         # supersample, then downscale for smooth edges
 CELL = 256 * SS
@@ -46,7 +46,7 @@ def arc(d, cx, cy, rx, ry, a0, a1, w, fill=INK):
 
 
 def eye_open(d, cx, cy, small=False):
-    rx, ry = (10, 14) if small else (12, 16)
+    rx, ry = (11, 15) if small else (13, 18)   # ~10% bigger than v1 (Game art review)
     d.ellipse(P(cx - rx, cy - ry) + P(cx + rx, cy + ry), fill=INK)
     d.ellipse(P(cx - rx * 0.6, cy - ry * 0.75) + P(cx - rx * 0.6 + 9, cy - ry * 0.75 + 9), fill=SHINE)
     d.ellipse(P(cx + rx * 0.25, cy + ry * 0.25) + P(cx + rx * 0.25 + 4, cy + ry * 0.25 + 4), fill=SHINE)
@@ -54,7 +54,7 @@ def eye_open(d, cx, cy, small=False):
 
 def brows(d, tilt=0.0, lift=0):
     for s in (-1, 1):
-        cx = 128 + 72 * s
+        cx = 128 + 66 * s
         y = 50 - lift
         line(d, [(cx - 18 * s, y + 4 + tilt * 6 * s), (cx, y - 2), (cx + 16 * s, y + 3 - tilt * 6 * s)], 6, BROW)
 
@@ -69,7 +69,7 @@ def face(state):
     img = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
     d = ImageDraw.Draw(img, "RGBA")
     cheeks(d)
-    ex, ey, my = 72, 104, 162
+    ex, ey, my = 66, 104, 162   # eyes ~8% closer together than v1, same in every state so blinks line up
     if state in ("idle", "talkA", "talkB"):
         brows(d)
         for s in (-1, 1):
