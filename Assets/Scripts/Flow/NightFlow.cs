@@ -13,7 +13,7 @@ namespace ElfWorkshop
     // Each round Santa posts one toy. Every elf, in turn, builds it from parts on the bench, wraps it
     // in first person, and hands it in; then it is scored on the spot.
     // shortcut: hot-seat turns with one elf body and one mouse (split screen is cut).
-    public class NightFlow : MonoBehaviour
+    public partial class NightFlow : MonoBehaviour
     {
         [Header("Game")]
         [SerializeField] RoundManager rounds;
