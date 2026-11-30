@@ -32,6 +32,7 @@ namespace ElfWorkshop
             nm.NetworkConfig.ConnectionApproval = false;
             go.AddComponent<ElfSync>();
             go.AddComponent<EmergencySync>();
+            go.AddComponent<WalletSync>();
             go.SetActive(true);
         }
     }
