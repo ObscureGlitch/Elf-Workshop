@@ -21,13 +21,13 @@ public static class Festive
         foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
             if (l.type == LightType.Directional)
             {
-                l.color = Hex("#8FA0D0"); l.intensity = 0.4f; l.shadows = LightShadows.Soft; l.shadowStrength = 0.8f;
+                l.color = Hex("#8FA0D0"); l.intensity = 0.6f; l.shadows = LightShadows.Soft; l.shadowStrength = 0.8f;
                 l.transform.rotation = Quaternion.Euler(38f, 160f, 0f);   // through the south windows, low and long
             }
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = Hex("#4A5A7A");
-        RenderSettings.ambientEquatorColor = Hex("#7A6A6A");
-        RenderSettings.ambientGroundColor = Hex("#5A3E2E");
+        RenderSettings.ambientSkyColor = Hex("#5A6A8E");
+        RenderSettings.ambientEquatorColor = Hex("#9A8272");
+        RenderSettings.ambientGroundColor = Hex("#7A5440");
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogStartDistance = 10f; RenderSettings.fogEndDistance = 60f;
@@ -39,7 +39,7 @@ public static class Festive
         var bloom = Get<Bloom>(); bloom.active = true;
         bloom.threshold.Override(0.9f); bloom.intensity.Override(0.4f); bloom.scatter.Override(0.6f); bloom.tint.Override(Color.white);
         var color = Get<ColorAdjustments>(); color.active = true;
-        color.postExposure.Override(0f); color.saturation.Override(8f); color.contrast.Override(6f); color.colorFilter.Override(Color.white);
+        color.postExposure.Override(0.35f); color.saturation.Override(10f); color.contrast.Override(6f); color.colorFilter.Override(Color.white);
         if (profile.TryGet(out WhiteBalance wb)) { wb.temperature.Override(0f); wb.tint.Override(0f); wb.active = false; }
         var smh = Get<ShadowsMidtonesHighlights>(); smh.active = true;
         smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.12f, 0f));      // shadows toward blue
@@ -231,6 +231,26 @@ public static class Festive
         }
         finally { Object.DestroyImmediate(b); }
         return "beacon shot";
+    }
+
+    // Morning board for the user: the SAME camera spots before and after every art pass.
+    const string Board = "D:/Mini Gamejam/art-staging/morning-board";
+    public static string BoardBefore() => BoardShots("before");
+    public static string BoardAfter() => BoardShots("after");
+
+    static string BoardShots(string tag)
+    {
+        if (!GameObject.Find("Env_Workshop")) EditorSceneManager.OpenScene("Assets/Scenes/Workshop.unity", OpenSceneMode.Single);
+        Directory.CreateDirectory(Board);
+        Pose($"{Board}/hall_{tag}.png", new Vector3(10.0f, 1.7f, -4.3f), Quaternion.Euler(6f, -60f, 0f));
+        Pose($"{Board}/kitchen_{tag}.png", new Vector3(-12.9f, 1.5f, -5.8f), Quaternion.Euler(10f, -122f, 0f));
+        Pose($"{Board}/belt_{tag}.png", new Vector3(1.0f, 1.6f, 5.6f), Quaternion.Euler(8f, 55f, 0f));
+        Pose($"{Board}/bench_{tag}.png", new Vector3(-2.5f, 1.0f, -1.7f), Quaternion.Euler(18f, 0f, 0f));   // first-person at station 2
+        var elfSrc = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Prefabs/Elf_P1.prefab");
+        var elf = (GameObject)Object.Instantiate(elfSrc, new Vector3(-6.0f, 0f, -3.2f), Quaternion.Euler(0, 200, 0));
+        try { Pose($"{Board}/elf_{tag}.png", new Vector3(-5.6f, 1.05f, -4.6f), Quaternion.Euler(4f, -15f, 0f)); }
+        finally { Object.DestroyImmediate(elf); }
+        return "board " + tag;
     }
 
     public static string ShotAfter() => Shot("Screenshots/festive_hall.png");

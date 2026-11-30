@@ -36,6 +36,7 @@ public static class MaterialPass
             if (!name.StartsWith("M_") || name.StartsWith("M_Glow_") || name is "M_Tape" or "M_Ghost" or "M_Beam" or "M_FX" or "M_Snowflake" or "M_GiftPaper") continue;
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (!m || !m.HasProperty("_Smoothness")) continue;
+            if (name.Length < 8 || !System.Text.RegularExpressions.Regex.IsMatch(name.Substring(2, 6), "^[0-9A-Fa-f]{6}$")) continue;   // named materials (M_Soot...) keep their own finish
             string hex = name.Substring(2, 6);
             bool gloss = name.EndsWith("_Gloss");
             float s = 0.30f, metal = 0f;   // painted wood / paper default

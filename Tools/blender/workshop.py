@@ -81,7 +81,7 @@ MERGE_FLOORS = os.environ.get("ELF_PLANK_MESH") != "1"   # v2: one slab per room
 def floor(name, x0, x1, z0, z1, shades=WOOD, plank=0.36):
     g = G(name)
     if MERGE_FLOORS:
-        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat(FLOOR, tex="Planks"), r=0, parent=g)
+        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat("9A6844", tex="Planks"), r=0, parent=g)   # v2: warmer, lighter honey wood so the floor stays wood under the cool moon fill
         col(name, ((x0 + x1) / 2, -0.25, (z0 + z1) / 2), (x1 - x0, 0.5, z1 - z0))
         return
     x = x0
