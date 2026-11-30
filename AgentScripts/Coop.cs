@@ -39,7 +39,7 @@ public static class Coop
         // Consoles: root pivot 0.45 m above the floor (EventDirector aims at the root, like its placeholder cube); box collider.
         var conL = Prefab("Coop_Console_R", "Console_L", -0.45f, true, 180f);   // turned to face the room (fix panel +Z); the turn swaps sides, so the R model keeps the lever outside
         var conR = Prefab("Coop_Console_L", "Console_R", -0.45f, true, 180f);
-        var clamp = Prefab("Coop_Clamp", "Clamp", 0f, false);
+        var clamp = Prefab("Coop_Clamp", "Clamp", 0f, false, 0f, 0.5f);   // play check: full size stood as tall as the toy
         Prefab("Coop_Handcart", "Handcart", 0f, true);   // ready for Game Dev's Big Order hook (no runtime hook yet)
 
         const string gp = "Assets/Prefabs/Gameplay.prefab";
@@ -61,14 +61,14 @@ public static class Coop
         return "coop props wired";
     }
 
-    static GameObject Prefab(string model, string name, float drop, bool collider, float yaw = 0f)
+    static GameObject Prefab(string model, string name, float drop, bool collider, float yaw = 0f, float scale = 1f)
     {
         var src = AssetDatabase.LoadAssetAtPath<GameObject>($"{Models}/{model}.fbx");
         var root = new GameObject(name);
         try
         {
             var m = (GameObject)PrefabUtility.InstantiatePrefab(src, root.transform);
-            m.transform.localPosition = new Vector3(0, drop, 0); m.transform.localRotation = Quaternion.Euler(0, yaw, 0) * src.transform.rotation;   // keep the FBX import rotation
+            m.transform.localPosition = new Vector3(0, drop, 0); m.transform.localRotation = Quaternion.Euler(0, yaw, 0) * src.transform.rotation; m.transform.localScale *= scale;   // keep the FBX import rotation
             var b = new Bounds(root.transform.position, Vector3.zero); bool any = false;
             foreach (var r in m.GetComponentsInChildren<Renderer>())
             {

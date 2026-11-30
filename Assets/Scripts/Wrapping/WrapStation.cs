@@ -271,12 +271,17 @@ namespace ElfWorkshop
                 var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 Destroy(q.GetComponent<Collider>());
                 q.name = "Springy"; q.GetComponent<Renderer>().sharedMaterial = springyDecal;
-                d = q.transform; d.SetParent(f.transform, false); d.localScale = Vector3.one * 0.1f;
+                d = q.transform; d.SetParent(f.transform, false); d.localScale = Vector3.one * 0.16f;
             }
             if (!d) return;
             d.gameObject.SetActive(on);
-            var cam = Camera.main;
-            if (on && cam) { d.position = f.Centre + Vector3.up * 0.04f; d.rotation = Quaternion.LookRotation(d.position - cam.transform.position); }
+            if (!on) return;
+            d.position = f.Centre + Vector3.up * 0.04f;
+            var cam = ViewCamera.Get();
+            if (!cam) return;
+            var to = cam.transform.position - d.position;
+            d.position += to.normalized * 0.08f;   // a little toward the viewer, so a clamp or the toy doesn't hide it
+            d.rotation = Quaternion.LookRotation(-to);
         }
 
         PaperFlap LookedAtFlap(Ray aim)
