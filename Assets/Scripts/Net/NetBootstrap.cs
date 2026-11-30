@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace ElfWorkshop
 {
-    // Builds the NetworkManager at runtime so no scene has to change. OnlineLobby's session starts it over
-    // Relay (WebSockets, so browsers can play). Nothing is spawned as a NetworkObject: elves and emergencies
+    // Builds the NetworkManager at runtime so no scene has to change. With Steam running it uses Steam's relay
+    // (SteamLobby starts it); otherwise OnlineLobby's UGS session starts it over Relay. Nothing is spawned as a NetworkObject: elves and emergencies
     // travel as small named messages (ElfSync, EmergencySync); gift, paper and tape physics stay local.
     public static class NetBootstrap
     {
@@ -17,8 +17,14 @@ namespace ElfWorkshop
             var go = new GameObject("Net");
             go.SetActive(false);
             Object.DontDestroyOnLoad(go);
-            var transport = go.AddComponent<UnityTransport>();
-            transport.UseWebSockets = Application.platform == RuntimePlatform.WebGLPlayer; // matches Relay's default protocol: wss in browsers, dtls on desktop (Relay bridges them)
+            NetworkTransport transport;
+            if (SteamLobby.Init()) transport = go.AddComponent<Netcode.Transports.SteamNetworkingSocketsTransport>(); // Steam relay, P2P to the lobby owner
+            else
+            {
+                var utp = go.AddComponent<UnityTransport>();
+                utp.UseWebSockets = Application.platform == RuntimePlatform.WebGLPlayer; // matches Relay's default protocol: wss in browsers, dtls on desktop (Relay bridges them)
+                transport = utp;
+            }
             var nm = go.AddComponent<NetworkManager>();
             nm.NetworkConfig ??= new NetworkConfig();
             nm.NetworkConfig.NetworkTransport = transport;
