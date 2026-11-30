@@ -13,7 +13,7 @@ namespace ElfWorkshop
         public const float UndoSeconds = 5f;
 
         // For the TV / hub toast (Particle-UI), raised on every PC, host included:
-        public static event System.Action<ShopItem, int> Bought; // item, buyer's lobby seat (0-3, -1 unknown)
+        public static event System.Action<ShopItem, int, int> Bought; // item, buyer's lobby seat (0-3, -1 unknown), team coins left after it
         public static event System.Action<ShopItem> Undone;      // the host took a purchase back within UndoSeconds
 
         static WalletSync instance;
@@ -93,23 +93,24 @@ namespace ElfWorkshop
                 knownOwned[i] = owns;
                 int seat = owns ? (nextBuyerSeat >= 0 ? nextBuyerSeat : SeatOf(NetworkManager.Singleton.LocalClientId)) : -1;
                 if (owns) boughtAt[i] = Time.unscaledTime;
-                SendNews((ShopItem)i, owns, seat);
-                Announce((ShopItem)i, owns, seat);
+                SendNews((ShopItem)i, owns, seat, watched.Coins);
+                Announce((ShopItem)i, owns, seat, watched.Coins);
             }
         }
 
-        static void Announce(ShopItem item, bool bought, int seat)
+        static void Announce(ShopItem item, bool bought, int seat, int coinsLeft)
         {
-            if (bought) Bought?.Invoke(item, seat); else Undone?.Invoke(item);
+            if (bought) Bought?.Invoke(item, seat, coinsLeft); else Undone?.Invoke(item);
         }
 
-        void SendNews(ShopItem item, bool bought, int seat)
+        void SendNews(ShopItem item, bool bought, int seat, int coinsLeft)
         {
             var nm = NetworkManager.Singleton;
-            using var w = new FastBufferWriter(4, Allocator.Temp);
+            using var w = new FastBufferWriter(8, Allocator.Temp);
             w.WriteValueSafe((byte)item);
             w.WriteValueSafe(bought);
             w.WriteValueSafe((sbyte)seat);
+            w.WriteValueSafe(coinsLeft);
             foreach (var c in nm.ConnectedClientsIds)
                 if (c != nm.LocalClientId) nm.CustomMessagingManager.SendNamedMessage(NewsMsg, c, w, NetworkDelivery.ReliableSequenced);
         }
@@ -120,7 +121,8 @@ namespace ElfWorkshop
             r.ReadValueSafe(out byte b);
             r.ReadValueSafe(out bool bought);
             r.ReadValueSafe(out sbyte seat);
-            if (b < ShopState.Catalog.Length) Announce((ShopItem)b, bought, seat);
+            r.ReadValueSafe(out int coinsLeft);
+            if (b < ShopState.Catalog.Length) Announce((ShopItem)b, bought, seat, coinsLeft);
         }
 
         int SeatOf(ulong client) { var e = GetComponent<ElfSync>(); return e ? e.SeatOf(client) : -1; }
