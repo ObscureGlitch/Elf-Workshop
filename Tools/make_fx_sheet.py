@@ -35,12 +35,12 @@ def coin():
         d.ellipse((c - r, c - r, c + r, c + r), fill=col + (255,))
     R = 56 * SS
     disc(R, LEATHER)                                  # 1-2 px chocolate edge after downsampling
-    disc(R - 2.5 * SS, mix(ACCENT, HIGHLIGHT, 0.55))  # lighter rim ring
-    disc(R - 10 * SS, ACCENT)                         # gold face
-    d.ellipse((c - (R - 15 * SS),) * 2 + (c + (R - 15 * SS),) * 2,
+    disc(R - 2.5 * SS, mix(ACCENT, HIGHLIGHT, 0.4))   # lighter rim ring, kept thin so the face dominates at distance
+    disc(R - 7 * SS, ACCENT)                          # gold face, pure Accent
+    d.ellipse((c - (R - 13 * SS),) * 2 + (c + (R - 13 * SS),) * 2,
               outline=mix(ACCENT, LEATHER, 0.22) + (255,), width=2 * SS)  # pressed inner ring
     # small highlight, top-left
-    hx, hy, hr = c - 20 * SS, c - 22 * SS, 9 * SS
+    hx, hy, hr = c - 22 * SS, c - 24 * SS, 6 * SS
     d.ellipse((hx - hr * 1.4, hy - hr, hx + hr * 1.4, hy + hr), fill=HIGHLIGHT + (255,))
     return im.resize((CELL, CELL), Image.LANCZOS)
 
