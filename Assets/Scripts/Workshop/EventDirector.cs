@@ -39,6 +39,7 @@ namespace ElfWorkshop
         float twinTime;
         string basePrompt = "";
         public void SetRemoteConsoleHeld(int side, bool held) { if (side == 0 || side == 1) remoteHeld[side] = held; }
+        public Transform Console(int side) => consoles != null && side >= 0 && side < consoles.Length ? consoles[side] : null; // netcode hook: where a visiting elf must stand
 
         public Kind Active { get; private set; }
         public bool Blocking => Active != Kind.None;

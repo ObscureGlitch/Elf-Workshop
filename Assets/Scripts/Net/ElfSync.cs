@@ -16,6 +16,7 @@ namespace ElfWorkshop
         const float DropAfter = 4f; // seconds of silence before a remote elf is removed (left or disconnected)
 
         readonly Dictionary<ulong, RemoteElf> remotes = new Dictionary<ulong, RemoteElf>();
+        public IEnumerable<RemoteElf> Remotes => remotes.Values; // CoopSync reads where the others stand and whether they hold E
         readonly List<ulong> stale = new List<ulong>();
         CustomMessagingManager registered;
         ElfController local;
@@ -65,7 +66,8 @@ namespace ElfWorkshop
             if (!local) return;
             var feet = localBody ? new Vector3(local.transform.position.x, localBody.bounds.min.y, local.transform.position.z) : local.transform.position;
             if (!director) director = FindAnyObjectByType<EventDirector>();
-            byte flags = (byte)((director && (director.PanelOpen || director.FixProgress > 0f) ? RemoteElf.Fixing : 0) | (local.Carrying ? RemoteElf.Carrying : 0));
+            byte flags = (byte)((director && (director.PanelOpen || director.FixProgress > 0f) ? RemoteElf.Fixing : 0) | (local.Carrying ? RemoteElf.Carrying : 0)
+                              | (local.CanMove && Keyboard.current != null && Keyboard.current.eKey.isPressed ? RemoteElf.Use : 0));
             if (!lobby) lobby = FindAnyObjectByType<OnlineLobby>();
             byte seat = (byte)Mathf.Clamp(lobby ? lobby.LocalIndex : 0, 0, 3); // lobby seat: same index as your station, stable for the night
             Send(nm, nm.LocalClientId, feet, local.transform.eulerAngles.y, flags, Time.unscaledTime < emoteUntil ? emote : (byte)0, seat, nm.LocalClientId);
