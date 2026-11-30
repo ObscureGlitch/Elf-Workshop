@@ -266,8 +266,11 @@ public static class Imports
                 l.color = ColorUtility.TryParseHtmlString("#" + p[1], out var c) ? c : Color.white;
                 l.intensity = float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
                 l.range = float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture);
-                l.shadows = LightShadows.None;
-                if (p.Length > 4 && p[4] == "F") t.gameObject.AddComponent<ElfWorkshop.FlickerLight>();
+                bool flick = System.Array.IndexOf(p, "F") > 3, shadow = System.Array.IndexOf(p, "S") > 3;   // LIGHT_<hex>_<i>_<r>[_F][_S]
+                l.shadows = shadow ? LightShadows.Soft : LightShadows.None;   // v2: only the fireplaces cast shadows (<= 4 in view)
+                if (flick) t.gameObject.AddComponent<ElfWorkshop.FlickerLight>();
+                // URP adds this on first render if missing, which showed up as 27 scene overrides: bake it into the prefab
+                if (!t.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>()) t.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
                 t.name = "Light " + p[1];
             }
             else if (n.StartsWith("MARK_") || (n.StartsWith("DecorBelt") && n != "DecorBelts") || (t.parent && t.parent.name.StartsWith("Station_") && n.Length > 3 && n[0] == 'S' && n[2] == '_'))
@@ -506,7 +509,7 @@ public static class Imports
             m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Art/Textures/T_{tex}.png"));
             m.SetColor("_BaseColor", c);
-            m.SetFloat("_Smoothness", tex == "Wood" ? 0.18f : tex == "Stone" ? 0.1f : 0.03f);   // wood a touch waxed, plaster and felt matte
+            m.SetFloat("_Smoothness", tex == "Wood" || tex == "Planks" ? 0.30f : tex == "Stone" || tex == "Tiles" ? 0.15f : tex == "Plaster" ? 0.12f : 0.05f);   // v2 families (ART_DIRECTION §4): painted wood, stone, plaster; felt/rug matte
             m.SetFloat("_Metallic", 0f);
             AssetDatabase.CreateAsset(m, path);
         }

@@ -8,7 +8,7 @@ import math, os, random, sys
 from PIL import Image, ImageDraw, ImageFilter
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join("Assets", "Art", "Textures")
-N = 256
+N = 512   # 1 tile per metre in Unity (kit cube-projects MT_ UVs at 1 m): 512 px/m, crisp at 1080p
 rng = random.Random(11)
 
 
@@ -62,7 +62,14 @@ def wood():
 
 
 def plaster():
-    """Soft blotchy lime plaster with a few hairline cracks."""
+    """v2: CLEAN painted plaster. The jam's cloud noise read as dirt; now only a whisper of paper-fibre grain (<= 3%)."""
+    img = Image.new("L", (N, N), 250)
+    img = blend(img, tile_noise(N, 64, 31), 0.97, 1.0)
+    return img.filter(ImageFilter.GaussianBlur(0.5))
+
+
+def plaster_jam():
+    """Soft blotchy lime plaster with a few hairline cracks (jam version, unused)."""
     img = Image.new("L", (N, N), 250)
     img = blend(img, tile_noise(N, 5, 3), 0.9, 1.0)
     img = blend(img, tile_noise(N, 16, 4), 0.95, 1.0)
@@ -106,25 +113,37 @@ def rug():
 
 
 def planks():
-    """Fallback floor texture: 3 planks per metre with dark seams and staggered butt joints, plank-to-plank tint."""
+    """v2 floor: 6 planks per metre (~17 cm, sized to the 1.3 m elf), soft seams, staggered butt joints, gentle plank tint."""
     img = wood()
     d = ImageDraw.Draw(img)
     px = img.load()
-    w = N // 3
-    for i in range(3):
+    w = N // 6
+    for i in range(6):
         k = rng.uniform(0.86, 1.0)
         for y in range(N):
             for x in range(i * w, (i + 1) * w):
                 px[x, y] = int(px[x, y] * k)
-        d.line([(i * w, 0), (i * w, N)], fill=120, width=3)
+        d.line([(i * w, 0), (i * w, N)], fill=150, width=2)
         jy = rng.randrange(N)
-        d.line([(i * w, jy), ((i + 1) * w, jy)], fill=130, width=2)
+        d.line([(i * w, jy), ((i + 1) * w, jy)], fill=160, width=2)
     return img
+
+
+def tiles():
+    """v2 stone floor: 3 tiles per metre (~33 cm), laid square, thin LIGHT grout, faint speckle (no rotation jitter)."""
+    img = Image.new("L", (N, N), 236)
+    img = blend(img, tile_noise(N, 24, 41), 0.94, 1.0)
+    d = ImageDraw.Draw(img)
+    t = N // 3
+    for i in range(4):
+        d.line([(i * t, 0), (i * t, N)], fill=255, width=3)
+        d.line([(0, i * t), (N, i * t)], fill=255, width=3)
+    return img.filter(ImageFilter.GaussianBlur(0.4))
 
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug), ("Planks", planks)):
+    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug), ("Planks", planks), ("Tiles", tiles)):
         im = make().convert("RGB")
         im.save(os.path.join(OUT, f"T_{name}.png"))
         print(f"T_{name}.png")

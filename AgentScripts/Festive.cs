@@ -12,6 +12,49 @@ using UnityEditor.SceneManagement;
 //   unity command script run --file AgentScripts/Festive.cs --entry Festive.Apply
 public static class Festive
 {
+    // ART_DIRECTION v2 §6: cool moonlight key, warmth from practical lights, gradient ambient (shadows blue, light gold),
+    // post that only finishes the image: SMH split, bloom, linear fog from 10 m, vignette, thin film grain. No warm grade.
+    static Color Hex(string h) => ColorUtility.TryParseHtmlString(h, out var c) ? c : Color.magenta;
+
+    public static string ApplyV2()
+    {
+        foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            if (l.type == LightType.Directional)
+            {
+                l.color = Hex("#8FA0D0"); l.intensity = 0.4f; l.shadows = LightShadows.Soft; l.shadowStrength = 0.8f;
+                l.transform.rotation = Quaternion.Euler(38f, 160f, 0f);   // through the south windows, low and long
+            }
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = Hex("#4A5A7A");
+        RenderSettings.ambientEquatorColor = Hex("#7A6A6A");
+        RenderSettings.ambientGroundColor = Hex("#5A3E2E");
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogStartDistance = 10f; RenderSettings.fogEndDistance = 60f;
+        RenderSettings.fogColor = Hex("#6E5A7A");
+
+        var profile = Object.FindAnyObjectByType<Volume>().sharedProfile;
+        T Get<T>() where T : VolumeComponent => profile.TryGet(out T c) ? c : profile.Add<T>(true);
+        var tone = Get<Tonemapping>(); tone.active = true; tone.mode.Override(TonemappingMode.Neutral);
+        var bloom = Get<Bloom>(); bloom.active = true;
+        bloom.threshold.Override(0.9f); bloom.intensity.Override(0.4f); bloom.scatter.Override(0.6f); bloom.tint.Override(Color.white);
+        var color = Get<ColorAdjustments>(); color.active = true;
+        color.postExposure.Override(0f); color.saturation.Override(8f); color.contrast.Override(6f); color.colorFilter.Override(Color.white);
+        if (profile.TryGet(out WhiteBalance wb)) { wb.temperature.Override(0f); wb.tint.Override(0f); wb.active = false; }
+        var smh = Get<ShadowsMidtonesHighlights>(); smh.active = true;
+        smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.12f, 0f));      // shadows toward blue
+        smh.highlights.Override(new Vector4(1.06f, 1.0f, 0.92f, 0f));    // highlights slightly warm
+        var vig = Get<Vignette>(); vig.active = true; vig.intensity.Override(0.2f); vig.color.Override(Hex("#1A1F33"));
+        var grain = Get<FilmGrain>(); grain.active = true; grain.type.Override(FilmGrainLookup.Thin1); grain.intensity.Override(0.12f);
+        foreach (var c in profile.components) EditorUtility.SetDirty(c);   // the jam exposure bump never saved: dirty each component
+        EditorUtility.SetDirty(profile);
+
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        AssetDatabase.SaveAssets();
+        return "v2 light + post applied";
+    }
+
     public static string Apply()
     {
         foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
