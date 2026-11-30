@@ -133,6 +133,7 @@ def main():
     for o in toys + props:
         report.append(f"{o.name}: {mk.tris([o])} tris, {tuple(round(v, 3) for v in o.dimensions)} m, {o['mk_family']}/{o['mk_color']}")
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
+    bpy.context.preferences.filepaths.save_version = 0   # no StyleKit.blend1 backup copies
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND, compress=True)
     if args:
