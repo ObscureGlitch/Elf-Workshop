@@ -15,14 +15,17 @@ namespace ElfWorkshop
             public string shop = "";     // ShopState.Serialize()
             public int bestNight;
             public int bestStars;
+            public bool tutorialDone;    // Spec-Onboarding: guided first round done or skipped
+            public int shownPrompts;     // one-time prompts already shown (bitset)
+            public int cleanGifts;       // gifts finished inside par: fades the guide arrow
         }
 
         public static Data Current { get; private set; } = Load();
 
         // "-savePath <file>" (Netcode's two-process tests) keeps test runs away from the real player save.
-        static string FilePath => ArgAfter("-savePath") ?? Path.Combine(Application.persistentDataPath, "save.json");
+        internal static string FilePath => ArgAfter("-savePath") ?? Path.Combine(Application.persistentDataPath, "save.json");
 
-        static string ArgAfter(string flag)
+        internal static string ArgAfter(string flag) // also used by SessionLog
         {
             var args = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(args, flag);

@@ -75,6 +75,8 @@ PAPER = bpy.data.materials.new("M_GiftPaper")      # Unity maps this name onto t
 
 
 # ============================================================================ shell
+HUB = os.environ.get("ELF_JAM_LOUNGE") != "1"
+KIT = os.environ.get("ELF_JAM_STATIONS") != "1"   # 2026-11-30: benches, hatches, belt frames, kitchen island/ovens come from the Modeler kit (Imports places them); ELF_JAM_STATIONS=1 = the jam boxes   # 2026-11-30: the hub (Env_Hub, Level design) replaces the jam lounge; ELF_JAM_LOUNGE=1 rebuilds it
 MERGE_FLOORS = os.environ.get("ELF_PLANK_MESH") != "1"   # v2: one slab per room with the 17 cm plank texture (ART_DIRECTION v2 §3); ELF_PLANK_MESH=1 for the jam planks   # WebGL fallback: one textured slab per room instead of ~250 planks
 
 
@@ -101,7 +103,7 @@ def floor(name, x0, x1, z0, z1, shades=WOOD, plank=0.36):
 def stone_floor(name, x0, x1, z0, z1):
     g = G(name)
     if MERGE_FLOORS:   # v2: square 33 cm tiles with light grout, no rotation jitter
-        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat(STONE, tex="Tiles"), r=0, parent=g)
+        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat("E2CCA4", tex="Tiles"), r=0, parent=g)   # v2.1: warm cream tile (CDBBA2 went grey under the moon fill)
         col(name, ((x0 + x1) / 2, -0.25, (z0 + z1) / 2), (x1 - x0, 0.5, z1 - z0))
         return
     t = 0.75
@@ -234,16 +236,25 @@ def crumple(at, size):
     blob("Paper Ball", pts, U(*at), random.choice([mat(RED), mat(RED), mat(WALLS)]), resolution=size * 0.35, parent=G("Decor"))
 
 
+LANTERNS = []
+
+
 def lantern(x, z, y=2.55, power=1.1):
-    g = G("Lanterns")
-    cyl("Chain", 0.012, H - 0.3 - y - 0.25, U(x, (H - 0.3 + y + 0.25) / 2, z), IRON, verts=6, r=0, parent=g)
-    cyl("Cap", 0.16, 0.12, U(x, y + 0.25, z), IRON, r2=0.05, verts=8, r=0.01, parent=g)
-    box("Glass", US(0.22, 0.3, 0.22), U(x, y + 0.05, z), mat(LANTERN, glow=8.0), r=0.02, parent=g)
+    """A hero lantern: its own root "Lantern N" with the pivot at the cord's top (VFX DecorWobble swings it), parts and
+    its warm light as children (the light pool swings with it). Not batched-static in Unity (Imports skips it)."""
+    top = H - 0.3
+    lan = empty(f"Lantern {len(LANTERNS) + 1}", U(x, top, z), root)
+    LANTERNS.append(lan)
+    L = lambda dy: U(0, dy - top, 0)
+    chain = top - (y + 0.25)
+    cyl("Chain", 0.012, chain, L((top + y + 0.25) / 2), IRON, verts=6, r=0, parent=lan)
+    cyl("Cap", 0.16, 0.12, L(y + 0.25), IRON, r2=0.05, verts=8, r=0.01, parent=lan)
+    box("Glass", US(0.22, 0.3, 0.22), L(y + 0.05), mat(LANTERN, glow=8.0), r=0.02, parent=lan)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            box("Bar", US(0.03, 0.34, 0.03), U(x + sx * 0.11, y + 0.05, z + sz * 0.11), IRON, r=0.008, segs=1, parent=g)
-    box("Base", US(0.27, 0.05, 0.27), U(x, y - 0.13, z), IRON, r=0.015, parent=g)
-    light("FFC27A", round(power * 2.0, 2), 5, (x, y - 0.1, z))   # v2: a real warm pool, tight range
+            box("Bar", US(0.03, 0.34, 0.03), U(sx * 0.11, y + 0.05 - top, sz * 0.11), IRON, r=0.008, segs=1, parent=lan)
+    box("Base", US(0.27, 0.05, 0.27), L(y - 0.13), IRON, r=0.015, parent=lan)
+    empty(f"LIGHT_FFC27A_{round(power * 2.0, 2)}_5", L(y - 0.1), lan)   # v2: a real warm pool, tight range
 
 
 def bunting(x0, x1, z, y=3.1, sag=0.35):
@@ -329,24 +340,24 @@ for i, bx in enumerate(BX):
     n = i + 1
     st = empty(f"Station_{n}", (0, 0, 0), root)   # at the origin: its children carry world positions
     g = G("Benches")
-    box("Bench Top", US(2.6, 0.08, 1.6), U(bx, 0.56, 0), TOP, r=0.03, parent=g)   # 1.6 deep: room for 0.5 m paper flaps
+    if not KIT: box("Bench Top", US(2.6, 0.08, 1.6), U(bx, 0.56, 0), TOP, r=0.03, parent=g)   # 1.6 deep: room for 0.5 m paper flaps
     for lx in (-1.15, 1.15):
         for lz in (-0.7, 0.7):
-            box("Bench Leg", US(0.12, 0.52, 0.12), U(bx + lx, 0.26, lz), mat(WOOD_MID, tex="Wood"), r=0.03, parent=g)
-    box("Bench Shelf", US(2.4, 0.05, 1.4), U(bx, 0.14, 0), mat(WOOD_MID, tex="Wood"), r=0.015, parent=g)
-    box("Runner", US(2.6, 0.012, 0.16), U(bx, 0.606, -0.72), mat(PCOL[i], tex="Felt"), r=0.004, parent=g)      # player colour strip
+            if not KIT: box("Bench Leg", US(0.12, 0.52, 0.12), U(bx + lx, 0.26, lz), mat(WOOD_MID, tex="Wood"), r=0.03, parent=g)
+    if not KIT: box("Bench Shelf", US(2.4, 0.05, 1.4), U(bx, 0.14, 0), mat(WOOD_MID, tex="Wood"), r=0.015, parent=g)
+    if not KIT: box("Runner", US(2.6, 0.012, 0.16), U(bx, 0.606, -0.72), mat(PCOL[i], tex="Felt"), r=0.004, parent=g)      # player colour strip
     box("Crate", US(0.6, 0.26, 0.5), U(bx + 0.6, 0.3, 0), mat(PCOL[i]), r=0.04, parent=g)
     col(f"Bench {n}", (bx, 0.3, 0), (2.7, 0.6, 1.7))   # top exactly at 0.6, a little bigger than the top
     # paper roll stand (right end) and tape stand
-    cyl("Roll Stand", 0.03, 0.5, U(bx + 1.05, 0.85, 0.35), IRON, verts=10, r=0, parent=g)
-    roll = cyl("Paper Roll", 0.09, 0.55, U(bx + 1.05, 0.85, 0.35), PAPER, rot=(0, 90, 0), verts=24, r=0.012, parent=g)
-    box("Tape Stand", US(0.22, 0.12, 0.14), U(bx + 1.05, 0.66, -0.35), mat(RED), r=0.03, parent=g)
-    cyl("Tape On Stand", 0.06, 0.05, U(bx + 1.05, 0.76, -0.35), mat("F3E9C8"), rot=(0, 90, 0), verts=20, r=0.01, parent=g)
+    if not KIT: cyl("Roll Stand", 0.03, 0.5, U(bx + 1.05, 0.85, 0.35), IRON, verts=10, r=0, parent=g)
+    if not KIT: roll = cyl("Paper Roll", 0.09, 0.55, U(bx + 1.05, 0.85, 0.35), PAPER, rot=(0, 90, 0), verts=24, r=0.012, parent=g)
+    if not KIT: box("Tape Stand", US(0.22, 0.12, 0.14), U(bx + 1.05, 0.66, -0.35), mat(RED), r=0.03, parent=g)
+    if not KIT: cyl("Tape On Stand", 0.06, 0.05, U(bx + 1.05, 0.76, -0.35), mat("F3E9C8"), rot=(0, 90, 0), verts=20, r=0.01, parent=g)
     # wall hatch + this station's incoming belt from the north wall down to the bench's back-left
     hx = bx - 0.8
-    box("Hatch", US(0.95, 0.75, 0.2), U(hx, 1.05, 4.85), mat("3A4256"), r=0.06, parent=g)
-    box("Hatch Flaps", US(0.7, 0.5, 0.05), U(hx, 1.05, 4.74), mat(WALLS), r=0.02, parent=g)
-    box("Hatch Number", US(0.36, 0.36, 0.04), U(hx, 1.65, 4.73), mat(PCOL[i]), r=0.08, parent=g)
+    if not KIT: box("Hatch", US(0.95, 0.75, 0.2), U(hx, 1.05, 4.85), mat("3A4256"), r=0.06, parent=g)
+    if not KIT: box("Hatch Flaps", US(0.7, 0.5, 0.05), U(hx, 1.05, 4.74), mat(WALLS), r=0.02, parent=g)
+    if not KIT: box("Hatch Number", US(0.36, 0.36, 0.04), U(hx, 1.65, 4.73), mat(PCOL[i]), r=0.08, parent=g)
     belt(f"S{n}_InBelt@180", st, hx, 4.7, 0.85)
     mark(f"S{n}_PartsDrop", (hx, 0.78, 1.0), 180, st)
     mark(f"S{n}_ToySpot", (bx, 0.6, 0.0), 0, st)
@@ -391,14 +402,14 @@ for i, lx in enumerate(LANE_X):
 # Santa is never seen; a red hat silhouette on a cream plaque says where the gifts go.
 hs = G("Hatches")
 for i, lx in enumerate(LANE_X):
-    box("Hatch Frame", US(1.1, 1.05, 0.3), U(lx, 0.95, 12.78), TRIM, r=0.06, parent=hs)
-    box("Hatch Glow", US(0.85, 0.75, 0.05), U(lx, 0.92, 12.9), mat(FLAME, glow=3.5), r=0.03, parent=hs)
+    if not KIT: box("Hatch Frame", US(1.1, 1.05, 0.3), U(lx, 0.95, 12.78), TRIM, r=0.06, parent=hs)
+    if not KIT: box("Hatch Glow", US(0.85, 0.75, 0.05), U(lx, 0.92, 12.9), mat(FLAME, glow=3.5), r=0.03, parent=hs)
     for k in range(4):
-        box("Hatch Flap", US(0.2, 0.68, 0.03), U(lx - 0.3 + k * 0.2, 0.96, 12.62), mat(WALLS), rot=(random.uniform(-3, 3), 0, 0), r=0.02, parent=hs)
-    box("Plaque", US(0.62, 0.34, 0.05), U(lx, 1.75, 12.83), mat(CREAM), r=0.06, parent=hs)
-    cyl("Plaque Hat", 0.1, 0.2, U(lx - 0.02, 1.79, 12.79), mat(RED), r2=0.02, rot=(0, 0, -15), verts=16, r=0.01, parent=hs)
-    box("Plaque Hat Brim", US(0.26, 0.05, 0.03), U(lx, 1.68, 12.79), mat(WHITE_FUR), r=0.02, parent=hs)
-    ball("Plaque Hat Pom", 0.035, U(lx + 0.07, 1.89, 12.79), mat(WHITE_FUR), parent=hs)
+        if not KIT: box("Hatch Flap", US(0.2, 0.68, 0.03), U(lx - 0.3 + k * 0.2, 0.96, 12.62), mat(WALLS), rot=(random.uniform(-3, 3), 0, 0), r=0.02, parent=hs)
+    if not KIT: box("Plaque", US(0.62, 0.34, 0.05), U(lx, 1.75, 12.83), mat(CREAM), r=0.06, parent=hs)
+    if not KIT: cyl("Plaque Hat", 0.1, 0.2, U(lx - 0.02, 1.79, 12.79), mat(RED), r2=0.02, rot=(0, 0, -15), verts=16, r=0.01, parent=hs)
+    if not KIT: box("Plaque Hat Brim", US(0.26, 0.05, 0.03), U(lx, 1.68, 12.79), mat(WHITE_FUR), r=0.02, parent=hs)
+    if not KIT: ball("Plaque Hat Pom", 0.035, U(lx + 0.07, 1.89, 12.79), mat(WHITE_FUR), parent=hs)
     box("Lane Number", US(0.22, 0.22, 0.04), U(lx, 2.2, 12.83), mat(PCOL[i]), r=0.05, parent=hs)
     col(f"Hatch {i + 1}", (lx, 1.4, 12.8), (1.1, 2.0, 0.3))
 for x_ in (2.4, 7.6):
@@ -448,111 +459,119 @@ lantern(-6.0, 9.0, power=1.0)
 candy_cane((-11.7, 2.25, 10.0), 0)
 mark("MARK_Cane2", (-11.7, 2.4, 10.0))
 
-# ============================================================================ COZY LOUNGE  x -12..12, z -13..-5
-floor("Lounge Floor", -12, 12, -13, -5)
-ceiling("Lounge", -12, 12, -13, -5)
-FX, FZ = -7.0, -5.0   # fireplace against the hall wall, facing south into the lounge
-fp = G("Fireplace")
-box("Hearth", US(3.0, 0.14, 1.0), U(FX, 0.07, FZ - 0.5), mat(STONE_DARK, tex="Stone"), r=0.05, parent=fp)
-box("Firebox", US(1.4, 1.05, 0.1), U(FX, 0.6, FZ - 0.02), mat("2A1A14"), r=0.02, parent=fp)
-for row in range(10):
-    y = 0.2 + row * 0.19
-    xx = FX - 1.4 + (row % 2) * 0.17
-    while xx < FX + 1.3:
-        sw = random.uniform(0.24, 0.36)
-        cx = xx + sw / 2
-        if not (abs(cx - FX) < 0.68 and y < 1.1):
-            box("Stone", US(sw - 0.02, 0.17 + random.uniform(-0.02, 0.02), 0.3 + random.uniform(-0.05, 0.05)), U(cx, y, FZ - 0.15 - random.uniform(0, 0.04)),
-                random.choice(STONES), rot=(random.uniform(-3, 3), random.uniform(-3, 3), random.uniform(-4, 4)), r=0.05, segs=2, parent=fp)
-        xx += sw
-box("Chimney", US(2.1, H - 2.05, 0.5), U(FX, 2.05 + (H - 2.05) / 2, FZ - 0.2), mat(STONE, tex="Stone"), r=0.04, parent=fp)
-box("Mantel", US(3.1, 0.16, 0.44), U(FX, 2.02, FZ - 0.35), mat(WOOD_MID, tex="Wood"), r=0.04, parent=fp)
-for k in range(14):
-    ball("Mantel Pine", 0.11 + 0.02 * (k % 2), U(FX - 1.4 + k * 0.21, 2.14, FZ - 0.53), mat(PINE), parent=fp)
-for i, c in enumerate(PCOL):
-    sx = FX - 0.9 + i * 0.6
-    kit.tube("Stocking", [U(sx, 1.97, FZ - 0.55), U(sx, 1.72, FZ - 0.57), U(sx, 1.56, FZ - 0.57), U(sx + 0.11, 1.48, FZ - 0.57)], [0.08, 0.085, 0.085, 0.07], mat(c, tex="Felt"), parent=fp)
-    ring("Stocking Cuff", 0.08, 0.035, U(sx, 1.97, FZ - 0.55), mat(CREAM), parent=fp)
-for k, a in enumerate((-12, 14, 0)):
-    cyl("Log", 0.09, 0.85, U(FX, 0.29 + (0.11 if k == 2 else 0), FZ - 0.25), mat(WOOD_DARK), rot=(0, 90, a), verts=12, r=0.02, parent=fp)
-blob("Flames", [(0, 0, 0.1, 0.24), (0.16, 0.05, 0.27, 0.17), (-0.18, 0, 0.22, 0.18), (0.02, 0, 0.46, 0.12)], U(FX, 0.34, FZ - 0.27), mat(FIRE, glow=6.0), resolution=0.03, parent=fp)
-blob("Flame Core", [(0, 0, 0.08, 0.14), (0.06, 0, 0.22, 0.1)], U(FX, 0.34, FZ - 0.35), mat(FLAME, glow=9.0), resolution=0.025, parent=fp)
-col("Fireplace", (FX, 1.0, FZ - 0.45), (3.2, 2.0, 1.0))
-light(FIRE, 3.0, 7, (FX, 0.7, FZ - 1.2), flicker=True, shadow=True)   # v2: shadowed practical
-# tree in the south-east corner by the big window
-TX, TZ = 8.5, -11.0
-tr = G("Tree")
-cyl("Pot", 0.36, 0.4, U(TX, 0.2, TZ), mat(RED), r2=0.3, r=0.03, parent=tr)
-for k in range(4):
-    rad = 1.1 - k * 0.23
-    t = cyl("Tier", rad, 0.85, U(TX, 0.95 + k * 0.48, TZ), mat(GREEN), r2=rad * 0.25, verts=28, r=0.06, parent=tr)
-    subsurf(t, 1)
-    for j in range(10):
-        a = j / 10 * math.tau + k
-        ball("Bulb", 0.05, U(TX + math.cos(a) * rad * 0.8, 0.68 + k * 0.48, TZ + math.sin(a) * rad * 0.8), mat(random.choice([RED, GOLD, "3A86FF", "FFFFFF"]), glow=5.0), parent=tr)
-    for j in range(4):
-        a = j / 4 * math.tau + k * 0.7 + 0.4
-        ball("Bauble", 0.08, U(TX + math.cos(a) * rad * 0.72, 0.78 + k * 0.48, TZ + math.sin(a) * rad * 0.72), mat(RED if j % 2 else GOLD, gloss=True), parent=tr)
-kit.star("Star", 0.22, 0.1, 0.07, U(TX, 2.95, TZ), mat(GOLD, glow=2.0), parent=tr)
-col("Tree", (TX, 1.2, TZ), (2.0, 2.4, 2.0))
-light("FFC870", 1.0, 4, (TX - 0.8, 1.6, TZ + 0.8), flicker=True)
-gift_pile(TX - 1.0, TZ + 1.0, 6)
-candy_cane((TX + 0.7, 0, TZ - 0.9), 120)
-mark("MARK_Cane3", (TX + 0.7, 0.15, TZ - 0.9))
-# sofa and armchairs facing the fire, rug, coffee table with cookies and milk
-SZ = FZ - 3.6
-rug(FX, FZ - 2.2, 4.2, 3.0, "2E7D3E")
-so = G("Sofa")
-SOFA = mat("B8463F", tex="Felt")
-box("Sofa Seat", US(2.6, 0.38, 0.9), U(FX, 0.3, SZ), SOFA, r=0.12, segs=3, parent=so)
-box("Sofa Back", US(2.6, 0.7, 0.28), U(FX, 0.68, SZ - 0.38), SOFA, r=0.12, segs=3, parent=so)
-for s in (-1, 1):
-    box("Sofa Arm", US(0.3, 0.5, 0.9), U(FX + s * 1.3, 0.45, SZ), SOFA, r=0.12, segs=3, parent=so)
-    box("Cushion", US(0.5, 0.42, 0.14), U(FX + s * 0.7, 0.66, SZ - 0.18), mat(GOLD if s < 0 else GREEN, tex="Felt"), rot=(-15, 0, s * 8), r=0.07, segs=2, parent=so)
-col("Sofa", (FX, 0.45, SZ - 0.1), (2.9, 0.9, 1.1))
-mark("MARK_Sofa", (FX, 0.45, SZ), 0)
-for s, (ax, ry) in zip((-1, 1), ((FX - 2.5, 70), (FX + 2.5, -70))):
-    ch = empty("Armchair", U(ax, 0, FZ - 2.0), so)
-    ch.rotation_euler = Euler((0, 0, math.radians(ry)))
-    box("Seat", (0.9, 0.85, 0.36), (0, 0, 0.3), mat("2E6A8E", tex="Felt"), r=0.12, parent=ch)
-    box("Back", (0.9, 0.26, 0.7), (0, -0.36, 0.7), mat("2E6A8E", tex="Felt"), r=0.12, parent=ch)
-    for t in (-1, 1):
-        box("Arm", (0.22, 0.85, 0.45), (t * 0.45, 0, 0.45), mat("2E6A8E", tex="Felt"), r=0.1, parent=ch)
-    col(f"Armchair {s}", (ax, 0.45, FZ - 2.0), (1.0, 0.9, 1.0))
-CT = FZ - 2.2
-box("Coffee Table", US(1.2, 0.08, 0.7), U(FX, 0.42, CT), TOP, r=0.03, parent=so)
-for lx in (-0.5, 0.5):
-    for lz in (-0.28, 0.28):
-        box("Table Leg", US(0.07, 0.38, 0.07), U(FX + lx, 0.19, CT + lz), mat(WOOD_MID, tex="Wood"), r=0.015, parent=so)
-col("Coffee Table", (FX, 0.23, CT), (1.2, 0.46, 0.7))
-cyl("Plate", 0.15, 0.02, U(FX - 0.2, 0.47, CT), mat("F4F1EA"), r=0.008, parent=so)
-for k in range(3):
-    cyl("Cookie", 0.05, 0.016, U(FX - 0.25 + k * 0.05, 0.49 + k * 0.013, CT - 0.02 + k * 0.02), mat(CARAMEL), rot=(random.uniform(-8, 8), 0, 0), verts=14, r=0.005, parent=so)
-cyl("Milk", 0.045, 0.14, U(FX + 0.25, 0.53, CT + 0.1), mat("F4F1EA"), r=0.01, verts=16, parent=so)
-# bookshelf, scroll, rocking chair spot, candy canes
-bk = G("Bookshelf")
-box("Shelf Case", US(0.45, 2.4, 2.2), U(-11.7, 1.2, -9.5), TRIM, r=0.03, parent=bk)
-for k in range(4):
-    y = 0.35 + k * 0.55
-    zz = -10.5
-    while zz < -8.6:
-        w = random.uniform(0.06, 0.12)
-        box("Book", US(0.3, random.uniform(0.3, 0.42), w), U(-11.55, y + 0.18, zz), mat(random.choice([RED, GREEN, GOLD, "3A86FF", "8E5CC7", CREAM])), rot=(random.uniform(-6, 6), 0, 0), r=0.01, parent=bk)
-        zz += w + 0.01
-col("Bookshelf", (-11.7, 1.2, -9.5), (0.5, 2.4, 2.2))
-candy_cane((-11.55, 1.45, -8.9), 0)
-mark("MARK_Cane4", (-11.55, 1.6, -8.9))
-box("Scroll", US(0.5, 0.9, 0.01), U(-3.0, 1.8, -5.15), mat(CREAM, tex="Plaster"), rot=(0, 0, 3), r=0.004, parent=G("Decor"))
-for k in range(9):
-    box("Scroll Line", US(random.uniform(0.2, 0.36), 0.012, 0.004), U(-3.04, 2.15 - k * 0.075, -5.16), mat(RED if k % 3 == 2 else LEATHER), r=0, parent=G("Decor"))
-lantern(0.0, -9.0, power=1.0)
-lantern(6.0, -8.0, power=0.9)
-garland(-11.8, 11.8, -5.25)
-gift_pile(-9.6, -12.3, 5)   # clear of the kitchen door
-candy_cane((3.0, 0, -12.6), 210)
-mark("MARK_Cane5", (3.0, 0.15, -12.6))
-mark("MARK_Podium", (0, 0, -8.6), 0)
+def _jam_lounge():
+    global FX, FZ, CT
+    # ============================================================================ COZY LOUNGE  x -12..12, z -13..-5
+    floor("Lounge Floor", -12, 12, -13, -5)
+    ceiling("Lounge", -12, 12, -13, -5)
+    FX, FZ = -7.0, -5.0   # fireplace against the hall wall, facing south into the lounge
+    fp = G("Fireplace")
+    box("Hearth", US(3.0, 0.14, 1.0), U(FX, 0.07, FZ - 0.5), mat(STONE_DARK, tex="Stone"), r=0.05, parent=fp)
+    box("Firebox", US(1.4, 1.05, 0.1), U(FX, 0.6, FZ - 0.02), mat("2A1A14"), r=0.02, parent=fp)
+    for row in range(10):
+        y = 0.2 + row * 0.19
+        xx = FX - 1.4 + (row % 2) * 0.17
+        while xx < FX + 1.3:
+            sw = random.uniform(0.24, 0.36)
+            cx = xx + sw / 2
+            if not (abs(cx - FX) < 0.68 and y < 1.1):
+                box("Stone", US(sw - 0.02, 0.17 + random.uniform(-0.02, 0.02), 0.3 + random.uniform(-0.05, 0.05)), U(cx, y, FZ - 0.15 - random.uniform(0, 0.04)),
+                    random.choice(STONES), rot=(random.uniform(-3, 3), random.uniform(-3, 3), random.uniform(-4, 4)), r=0.05, segs=2, parent=fp)
+            xx += sw
+    box("Chimney", US(2.1, H - 2.05, 0.5), U(FX, 2.05 + (H - 2.05) / 2, FZ - 0.2), mat(STONE, tex="Stone"), r=0.04, parent=fp)
+    box("Mantel", US(3.1, 0.16, 0.44), U(FX, 2.02, FZ - 0.35), mat(WOOD_MID, tex="Wood"), r=0.04, parent=fp)
+    for k in range(14):
+        ball("Mantel Pine", 0.11 + 0.02 * (k % 2), U(FX - 1.4 + k * 0.21, 2.14, FZ - 0.53), mat(PINE), parent=fp)
+    for i, c in enumerate(PCOL):
+        sx = FX - 0.9 + i * 0.6
+        kit.tube("Stocking", [U(sx, 1.97, FZ - 0.55), U(sx, 1.72, FZ - 0.57), U(sx, 1.56, FZ - 0.57), U(sx + 0.11, 1.48, FZ - 0.57)], [0.08, 0.085, 0.085, 0.07], mat(c, tex="Felt"), parent=fp)
+        ring("Stocking Cuff", 0.08, 0.035, U(sx, 1.97, FZ - 0.55), mat(CREAM), parent=fp)
+    for k, a in enumerate((-12, 14, 0)):
+        cyl("Log", 0.09, 0.85, U(FX, 0.29 + (0.11 if k == 2 else 0), FZ - 0.25), mat(WOOD_DARK), rot=(0, 90, a), verts=12, r=0.02, parent=fp)
+    blob("Flames", [(0, 0, 0.1, 0.24), (0.16, 0.05, 0.27, 0.17), (-0.18, 0, 0.22, 0.18), (0.02, 0, 0.46, 0.12)], U(FX, 0.34, FZ - 0.27), mat(FIRE, glow=6.0), resolution=0.03, parent=fp)
+    blob("Flame Core", [(0, 0, 0.08, 0.14), (0.06, 0, 0.22, 0.1)], U(FX, 0.34, FZ - 0.35), mat(FLAME, glow=9.0), resolution=0.025, parent=fp)
+    col("Fireplace", (FX, 1.0, FZ - 0.45), (3.2, 2.0, 1.0))
+    light(FIRE, 3.0, 7, (FX, 0.7, FZ - 1.2), flicker=True, shadow=True)   # v2: shadowed practical
+    # tree in the south-east corner by the big window
+    TX, TZ = 8.5, -11.0
+    tr = G("Tree")
+    cyl("Pot", 0.36, 0.4, U(TX, 0.2, TZ), mat(RED), r2=0.3, r=0.03, parent=tr)
+    for k in range(4):
+        rad = 1.1 - k * 0.23
+        t = cyl("Tier", rad, 0.85, U(TX, 0.95 + k * 0.48, TZ), mat(GREEN), r2=rad * 0.25, verts=28, r=0.06, parent=tr)
+        subsurf(t, 1)
+        for j in range(10):
+            a = j / 10 * math.tau + k
+            ball("Bulb", 0.05, U(TX + math.cos(a) * rad * 0.8, 0.68 + k * 0.48, TZ + math.sin(a) * rad * 0.8), mat(random.choice([RED, GOLD, "3A86FF", "FFFFFF"]), glow=5.0), parent=tr)
+        for j in range(4):
+            a = j / 4 * math.tau + k * 0.7 + 0.4
+            ball("Bauble", 0.08, U(TX + math.cos(a) * rad * 0.72, 0.78 + k * 0.48, TZ + math.sin(a) * rad * 0.72), mat(RED if j % 2 else GOLD, gloss=True), parent=tr)
+    kit.star("Star", 0.22, 0.1, 0.07, U(TX, 2.95, TZ), mat(GOLD, glow=2.0), parent=tr)
+    col("Tree", (TX, 1.2, TZ), (2.0, 2.4, 2.0))
+    light("FFC870", 1.0, 4, (TX - 0.8, 1.6, TZ + 0.8), flicker=True)
+    gift_pile(TX - 1.0, TZ + 1.0, 6)
+    candy_cane((TX + 0.7, 0, TZ - 0.9), 120)
+    mark("MARK_Cane3", (TX + 0.7, 0.15, TZ - 0.9))
+    # sofa and armchairs facing the fire, rug, coffee table with cookies and milk
+    SZ = FZ - 3.6
+    rug(FX, FZ - 2.2, 4.2, 3.0, "2E7D3E")
+    so = G("Sofa")
+    SOFA = mat("B8463F", tex="Felt")
+    box("Sofa Seat", US(2.6, 0.38, 0.9), U(FX, 0.3, SZ), SOFA, r=0.12, segs=3, parent=so)
+    box("Sofa Back", US(2.6, 0.7, 0.28), U(FX, 0.68, SZ - 0.38), SOFA, r=0.12, segs=3, parent=so)
+    for s in (-1, 1):
+        box("Sofa Arm", US(0.3, 0.5, 0.9), U(FX + s * 1.3, 0.45, SZ), SOFA, r=0.12, segs=3, parent=so)
+        box("Cushion", US(0.5, 0.42, 0.14), U(FX + s * 0.7, 0.66, SZ - 0.18), mat(GOLD if s < 0 else GREEN, tex="Felt"), rot=(-15, 0, s * 8), r=0.07, segs=2, parent=so)
+    col("Sofa", (FX, 0.45, SZ - 0.1), (2.9, 0.9, 1.1))
+    mark("MARK_Sofa", (FX, 0.45, SZ), 0)
+    for s, (ax, ry) in zip((-1, 1), ((FX - 2.5, 70), (FX + 2.5, -70))):
+        ch = empty("Armchair", U(ax, 0, FZ - 2.0), so)
+        ch.rotation_euler = Euler((0, 0, math.radians(ry)))
+        box("Seat", (0.9, 0.85, 0.36), (0, 0, 0.3), mat("2E6A8E", tex="Felt"), r=0.12, parent=ch)
+        box("Back", (0.9, 0.26, 0.7), (0, -0.36, 0.7), mat("2E6A8E", tex="Felt"), r=0.12, parent=ch)
+        for t in (-1, 1):
+            box("Arm", (0.22, 0.85, 0.45), (t * 0.45, 0, 0.45), mat("2E6A8E", tex="Felt"), r=0.1, parent=ch)
+        col(f"Armchair {s}", (ax, 0.45, FZ - 2.0), (1.0, 0.9, 1.0))
+    CT = FZ - 2.2
+    box("Coffee Table", US(1.2, 0.08, 0.7), U(FX, 0.42, CT), TOP, r=0.03, parent=so)
+    for lx in (-0.5, 0.5):
+        for lz in (-0.28, 0.28):
+            box("Table Leg", US(0.07, 0.38, 0.07), U(FX + lx, 0.19, CT + lz), mat(WOOD_MID, tex="Wood"), r=0.015, parent=so)
+    col("Coffee Table", (FX, 0.23, CT), (1.2, 0.46, 0.7))
+    cyl("Plate", 0.15, 0.02, U(FX - 0.2, 0.47, CT), mat("F4F1EA"), r=0.008, parent=so)
+    for k in range(3):
+        cyl("Cookie", 0.05, 0.016, U(FX - 0.25 + k * 0.05, 0.49 + k * 0.013, CT - 0.02 + k * 0.02), mat(CARAMEL), rot=(random.uniform(-8, 8), 0, 0), verts=14, r=0.005, parent=so)
+    cyl("Milk", 0.045, 0.14, U(FX + 0.25, 0.53, CT + 0.1), mat("F4F1EA"), r=0.01, verts=16, parent=so)
+    # bookshelf, scroll, rocking chair spot, candy canes
+    bk = G("Bookshelf")
+    box("Shelf Case", US(0.45, 2.4, 2.2), U(-11.7, 1.2, -9.5), TRIM, r=0.03, parent=bk)
+    for k in range(4):
+        y = 0.35 + k * 0.55
+        zz = -10.5
+        while zz < -8.6:
+            w = random.uniform(0.06, 0.12)
+            box("Book", US(0.3, random.uniform(0.3, 0.42), w), U(-11.55, y + 0.18, zz), mat(random.choice([RED, GREEN, GOLD, "3A86FF", "8E5CC7", CREAM])), rot=(random.uniform(-6, 6), 0, 0), r=0.01, parent=bk)
+            zz += w + 0.01
+    col("Bookshelf", (-11.7, 1.2, -9.5), (0.5, 2.4, 2.2))
+    candy_cane((-11.55, 1.45, -8.9), 0)
+    mark("MARK_Cane4", (-11.55, 1.6, -8.9))
+    box("Scroll", US(0.5, 0.9, 0.01), U(-3.0, 1.8, -5.15), mat(CREAM, tex="Plaster"), rot=(0, 0, 3), r=0.004, parent=G("Decor"))
+    for k in range(9):
+        box("Scroll Line", US(random.uniform(0.2, 0.36), 0.012, 0.004), U(-3.04, 2.15 - k * 0.075, -5.16), mat(RED if k % 3 == 2 else LEATHER), r=0, parent=G("Decor"))
+    lantern(0.0, -9.0, power=1.0)
+    lantern(6.0, -8.0, power=0.9)
+    garland(-11.8, 11.8, -5.25)
+    gift_pile(-9.6, -12.3, 5)   # clear of the kitchen door
+    candy_cane((3.0, 0, -12.6), 210)
+    mark("MARK_Cane5", (3.0, 0.15, -12.6))
+    mark("MARK_Podium", (0, 0, -8.6), 0)
 
+
+
+
+
+if not HUB:
+    _jam_lounge()
 
 
 # ============================================================================ Christmas density pass (emissive, WebGL-cheap)
@@ -593,12 +612,12 @@ def perimeter(x0, x1, z0, z1, y=3.28, inset=0.18, step=1.6):
     string_lights(pts)
 
 
-for room in ((-12, 12, -5, 5), (-12, 0, 5, 13), (0, 12, 5, 13), (-12, 12, -13, -5)):
+for room in ((-12, 12, -5, 5), (-12, 0, 5, 13), (0, 12, 5, 13)) + (() if HUB else ((-12, 12, -13, -5),)):
     perimeter(*room)
 # ceiling drapes across the hall and lounge (from wall to wall, sagging low and cosy)
 # v2 declutter: the ceiling drapes are cut (one strong motif per room: the perimeter lights + the garland)
 # lights round every doorway
-for (dx, dz, w, h, ax) in ((-5, 5, 2.2, 2.6, "x"), (5, 5, 2.2, 2.6, "x"), (0, -5, 3.0, 2.8, "x"), (0, 7, 2.2, 2.6, "z")):
+for (dx, dz, w, h, ax) in ((-5, 5, 2.2, 2.6, "x"), (5, 5, 2.2, 2.6, "x"), (0, 7, 2.2, 2.6, "z")) + (() if HUB else ((0, -5, 3.0, 2.8, "x"),)):
     r = w / 2
     spring = h - r
     arc = []
@@ -625,11 +644,11 @@ def wreath(at, facing="z", s=1.0):
 
 
 # wreaths on the walls (between windows, over door headers, on the hatches wall)
-for at in ((-11.0, 2.3, -12.88), (11.0, 2.3, -12.88), (-2.6, 2.4, -12.88), (2.6, 2.4, -12.88)):
+for at in (() if HUB else ((-11.0, 2.3, -12.88), (11.0, 2.3, -12.88), (-2.6, 2.4, -12.88), (2.6, 2.4, -12.88))):
     wreath(at, "z")
-for at in ((-5.0, 3.15, 4.82), (5.0, 3.15, 4.82), (0.0, 3.15, -4.82), (5.0, 2.4, 12.82), (-6.2, 2.5, 12.82)):
+for at in ((-5.0, 3.15, 4.82), (5.0, 3.15, 4.82), (5.0, 2.4, 12.82), (-6.2, 2.5, 12.82)) + (() if HUB else ((0.0, 3.15, -4.82),)):
     wreath(at, "z", 0.8)
-for at in ((-11.85, 2.95, -3.0), (11.85, 2.95, -3.0), (-11.85, 2.95, 3.0), (11.85, 2.95, 3.0), (-11.85, 2.3, -9.0), (11.85, 2.3, -7.9)):   # hall ones above the decor belts
+for at in ((-11.85, 2.95, -3.0), (11.85, 2.95, -3.0), (-11.85, 2.95, 3.0), (11.85, 2.95, 3.0), (-11.85, 2.3, -9.0), (11.85, 2.3, -7.9))[:4 if HUB else 6]:   # hall ones above the decor belts (the two lounge ones go with the lounge)
     wreath(at, "x")
 
 # ornaments hanging from the hall and lounge beams on little strings
@@ -658,7 +677,7 @@ col("Tree 2", (T2X, 0.9, T2Z), (1.4, 1.8, 1.4))
 gift_pile(T2X - 0.6, T2Z - 0.8, 4, 0.8)
 
 # snowflake decals stuck on the window glass (flat white stars on every window)
-for (cx, cz, ax, r) in ((0.0, -13.0, "x", 1.4), (-6.5, -13.0, "x", 0.8), (5.0, -13.0, "x", 0.8), (-12.0, 0.0, "z", 0.8), (12.0, 0.0, "z", 0.8)):
+for (cx, cz, ax, r) in ((-12.0, 0.0, "z", 0.8), (12.0, 0.0, "z", 0.8)) + (() if HUB else ((0.0, -13.0, "x", 1.4), (-6.5, -13.0, "x", 0.8), (5.0, -13.0, "x", 0.8))):
     for k in range(5):
         off = random.uniform(-r * 0.7, r * 0.7)
         y = random.uniform(1.3, 2.5)
@@ -666,7 +685,7 @@ for (cx, cz, ax, r) in ((0.0, -13.0, "x", 1.4), (-6.5, -13.0, "x", 0.8), (5.0, -
         kit.star("Window Flake", random.uniform(0.06, 0.11), 0.03, 0.008, U(*p), mat("FFFFFF", glow=0.6), rot=(0, 0, 90 if ax == "z" else 0), parent=G("Decor"))
 
 # warm floor lamps in the lounge: cream shades glowing, a little pool of light each
-for (lx, lz) in ((-10.6, -6.2), (-3.4, -10.6)):
+for (lx, lz) in (() if HUB else ((-10.6, -6.2), (-3.4, -10.6))):
     g = G("Decor")
     cyl("Lamp Base", 0.18, 0.05, U(lx, 0.025, lz), IRON, verts=16, r=0.01, parent=g)
     cyl("Lamp Pole", 0.025, 1.45, U(lx, 0.75, lz), IRON, verts=8, r=0, parent=g)
@@ -730,39 +749,49 @@ decor_belt(-11.4, -4.95, 4.95, 2.2, axis_x=-11.87)    # hall west wall, north-bo
 decor_belt(11.4, 4.95, -4.95, 2.2, axis_x=11.87)      # hall east wall, south-bound
 decor_belt(11.45, 5.15, 12.95, 2.2, axis_x=11.87)     # belt room east wall, into the north wall
 
-# big lit tree in the middle of the hall (between benches 2 and 3, clear of the beams)
-BTX, BTZ = 0.0, 0.15
-bt = G("Big Tree")
-cyl("Pot", 0.34, 0.36, U(BTX, 0.18, BTZ), mat(RED), r2=0.28, r=0.03, parent=bt)
-box("Pot Band", US(0.72, 0.06, 0.72), U(BTX, 0.3, BTZ), mat(GOLD, gloss=True), r=0.02, parent=bt)
-for k in range(5):
-    rad = 1.0 - k * 0.18
-    t = cyl("Tier", rad, 0.75, U(BTX, 0.72 + k * 0.5, BTZ), mat(GREEN), r2=rad * 0.25, verts=28, r=0.06, parent=bt)
-    subsurf(t, 1)
-    for j in range(12):
-        a = j / 12 * math.tau + k * 0.5
-        ball("Bulb", 0.05, U(BTX + math.cos(a) * rad * 0.82, 0.48 + k * 0.5, BTZ + math.sin(a) * rad * 0.82), BULBS[(j + k) % len(BULBS)], seg=8, parent=bt)
-    for j in range(5):
-        a = j / 5 * math.tau + k * 0.9 + 0.3
-        ball("Bauble", 0.075, U(BTX + math.cos(a) * rad * 0.7, 0.6 + k * 0.5, BTZ + math.sin(a) * rad * 0.7), mat([RED, GOLD, "3A86FF", WALLS, "8E5CC7"][j], gloss=True), seg=10, parent=bt)
-kit.star("Star", 0.24, 0.11, 0.08, U(BTX, 3.2, BTZ), mat(GOLD, glow=6.0), parent=bt)
-col("Big Tree", (BTX, 1.3, BTZ), (1.7, 2.6, 1.7))
-light("FFC060", 1.6, 6, (BTX, 1.6, BTZ - 1.1))
-for (gx, gz) in ((-0.75, -0.75), (0.8, -0.7)):
-    for k in range(3):
-        s_ = random.uniform(0.2, 0.3)
-        c_, rb = random.choice(GIFTS)
-        gift((BTX + gx + random.uniform(-0.15, 0.15), 0, BTZ + gz + random.uniform(-0.1, 0.1)), (s_, s_ * 0.85, s_), c_, rb)
+def _hall_tree():
+    # big lit tree in the middle of the hall (between benches 2 and 3, clear of the beams)
+    BTX, BTZ = 0.0, 0.15
+    bt = G("Big Tree")
+    cyl("Pot", 0.34, 0.36, U(BTX, 0.18, BTZ), mat(RED), r2=0.28, r=0.03, parent=bt)
+    box("Pot Band", US(0.72, 0.06, 0.72), U(BTX, 0.3, BTZ), mat(GOLD, gloss=True), r=0.02, parent=bt)
+    for k in range(5):
+        rad = 1.0 - k * 0.18
+        t = cyl("Tier", rad, 0.75, U(BTX, 0.72 + k * 0.5, BTZ), mat(GREEN), r2=rad * 0.25, verts=28, r=0.06, parent=bt)
+        subsurf(t, 1)
+        for j in range(12):
+            a = j / 12 * math.tau + k * 0.5
+            ball("Bulb", 0.05, U(BTX + math.cos(a) * rad * 0.82, 0.48 + k * 0.5, BTZ + math.sin(a) * rad * 0.82), BULBS[(j + k) % len(BULBS)], seg=8, parent=bt)
+        for j in range(5):
+            a = j / 5 * math.tau + k * 0.9 + 0.3
+            ball("Bauble", 0.075, U(BTX + math.cos(a) * rad * 0.7, 0.6 + k * 0.5, BTZ + math.sin(a) * rad * 0.7), mat([RED, GOLD, "3A86FF", WALLS, "8E5CC7"][j], gloss=True), seg=10, parent=bt)
+    kit.star("Star", 0.24, 0.11, 0.08, U(BTX, 3.2, BTZ), mat(GOLD, glow=6.0), parent=bt)
+    col("Big Tree", (BTX, 1.3, BTZ), (1.7, 2.6, 1.7))
+    light("FFC060", 1.6, 6, (BTX, 1.6, BTZ - 1.1))
+    for (gx, gz) in ((-0.75, -0.75), (0.8, -0.7)):
+        for k in range(3):
+            s_ = random.uniform(0.2, 0.3)
+            c_, rb = random.choice(GIFTS)
+            gift((BTX + gx + random.uniform(-0.15, 0.15), 0, BTZ + gz + random.uniform(-0.1, 0.1)), (s_, s_ * 0.85, s_), c_, rb)
+
+
+
+if not HUB:   # the hub's giant tree is the landmark now; a hall tree would block the benches' view through the arch
+    _hall_tree()
+
 
 # fill: more presents, garlands down the side walls, stockings, candy canes
-for (px, pz, n) in ((-11.0, -1.0, 4), (3.0, 4.2, 3), (11.2, 10.5, 4), (-0.8, 10.5, 3), (2.0, -12.2, 4)):
+for (px, pz, n) in ((-11.0, -1.0, 4), (3.0, 4.2, 3), (11.2, 10.5, 4), (-0.8, 10.5, 3)) + (() if HUB else ((2.0, -12.2, 4),)):   # (2.0, -12.2) sat in the old lounge = inside the hub
     gift_pile(px, pz, n, 0.8)
-garland(-11.8, 11.8, -12.85, y=3.2)
+if not HUB:
+    garland(-11.8, 11.8, -12.85, y=3.2)
 garland(0.2, 11.8, 12.85, y=3.25)
-for (x, z, rot) in ((-4.0, -4.85, 180), (4.0, -4.85, 180), (-9.0, 12.85, 0), (-1.5, 12.85, 0)):
+for (x, z, rot) in ((-9.0, 12.85, 0), (-1.5, 12.85, 0)) + (() if HUB else ((-4.0, -4.85, 180), (4.0, -4.85, 180))):
     candy_cane((x, 2.3, z), rot)
 for k, c in enumerate([RED, GREEN, GOLD, "3A86FF", RED, GREEN]):   # stockings along the hall's south wall under the bunting
     sx = -10.5 + k * 4.2 if k < 3 else 2.1 + (k - 3) * 4.2
+    if HUB and abs(sx) < 6.2:
+        continue   # inside the 12 m arch to the hub
     kit.tube("Wall Stocking", [U(sx, 2.0, -4.85), U(sx, 1.76, -4.83), U(sx, 1.62, -4.83), U(sx + 0.1, 1.54, -4.83)], [0.07, 0.075, 0.075, 0.06], mat(c, tex="Felt"), parent=G("Decor"))
     ring("Stocking Cuff", 0.07, 0.03, U(sx, 2.0, -4.85), mat(CREAM), parent=G("Decor"))
 
@@ -904,13 +933,13 @@ random.seed(2025)
 # --- hall: gift rows along every wall base (gaps for doors, hatches, TV, MATs, tree 2)
 for a0, a1 in ((-10.2, -8.9), (-7.7, -6.3), (-2.75, -1.25), (7.3, 9.6)):
     gift_row(a0, a1, 4.6, "x", "Decor Hall")
-for a0, a1 in ((-10.2, -6.6), (-5.6, -2.4), (2.4, 5.6), (6.6, 10.2)):
+for a0, a1 in ((-10.2, -6.6), (6.6, 10.2)) + (() if HUB else ((-5.6, -2.4), (2.4, 5.6))):   # the 12 m arch to the hub is x -6..6
     gift_row(a0, a1, -4.6, "x", "Decor Hall")
 for a0, a1 in ((-0.6, 3.6),):   # gap at z -2.5: living-room door
     gift_row(a0, a1, -11.6, "z", "Decor Hall")
 for a0, a1 in ((-3.3, 0.5), (2.3, 2.7)):
     gift_row(a0, a1, 11.6, "z", "Decor Hall")
-for x in (-8.4, -4.2, 4.2, 8.4):
+for x in (-8.4, 8.4) + (() if HUB else (-4.2, 4.2)):
     picture((x, 1.55, -4.875), "n", "Decor Hall")
 for x in (-10.4, -2.2, 8.7):
     picture((x, 1.75, 4.875), "s", "Decor Hall", "list")
@@ -923,8 +952,8 @@ for k in range(14):   # paper snowflakes high on the hall's south and north wall
     flake((x, random.uniform(2.3, 2.7), -4.86), "n", random.uniform(0.08, 0.13), "Decor Hall")
 # zig-zag fairy lights across the hall ceiling
 # v2 declutter: the zig-zag ceiling lights are cut
-soldier(-1.9, -4.4, 0, "Decor Hall")   # guards either side of the lounge door
-soldier(1.9, -4.4, 0, "Decor Hall")
+soldier(-5.5 if HUB else -1.9, -4.4, 0, "Decor Hall")   # guards at the arch jambs (off the bench -> tree sightline)
+soldier(5.5 if HUB else 1.9, -4.4, 0, "Decor Hall")
 # --- belt room
 gift_row(11.1, 11.9, 11.6, "z", "Decor Belt")
 gift_row(8.3, 11.2, 0.4, "z", "Decor Belt")   # >= 0.7 m clear of MAT_05
@@ -947,54 +976,62 @@ for x in (-8.75, -6.25, -3.75):
     flake((x + 0.25, 2.35, 12.86), "s", 0.08, "Decor Repair")
 garland(-11.6, -0.4, 5.3, y=2.85)
 soldier(-11.4, 5.6, 45, "Decor Repair", 0.8)
-# --- lounge
-gift_row(-5.0, -2.0, -12.55, "x", "Decor Lounge")
-gift_row(6.2, 7.2, -12.55, "x", "Decor Lounge")
-gift_row(-12.6, -11.5, 11.55, "z", "Decor Lounge")
-for x in (-9.0, 6.6):
-    picture((x, 1.5, -12.875), "n", "Decor Lounge")
-picture((-10.5, 1.7, -5.125), "s", "Decor Lounge")
-picture((8.5, 1.7, -5.125), "s", "Decor Lounge", "list")
-picture((11.875, 1.6, -7.0), "w", "Decor Lounge")
-picture((-11.875, 1.6, -6.6), "e", "Decor Lounge")
-rocking_horse(6.2, -7.2, 30, "Decor Lounge")
-for k, (tx, tz) in enumerate(((10.9, -6.0), (11.2, -6.4), (10.7, -6.5))):
-    teddy((tx, 0, tz), 1.0 + 0.2 * (k == 0), "Decor Lounge", [CARAMEL, "B5835A", WALLS][k])
-teddy((11.0, 0.32, -6.25), 0.7, "Decor Lounge", "B5835A")
-col("Teddies", (11.0, 0.3, -6.3), (0.9, 0.6, 0.8))
-for k, (sx, sz_) in enumerate(((11.5, -7.5), (11.5, -8.1), (11.5, -8.7))):
-    soldier(sx, sz_, -90, "Decor Lounge", 0.7)
-soldier(-1.9, -5.6, 180, "Decor Lounge")
-soldier(1.9, -5.6, 180, "Decor Lounge")
-# cocoa station against the lounge's north wall
-CX, CZ = 4.6, -5.55
-box("Cocoa Table", US(1.4, 0.06, 0.6), U(CX, 0.78, CZ), TOP, r=0.02, segs=1, parent=G("Decor Lounge"))
-for lx in (-0.62, 0.62):
-    box("Cocoa Leg", US(0.06, 0.75, 0.06), U(CX + lx, 0.375, CZ), mat(WOOD_MID), r=0, parent=G("Decor Lounge"))
-box("Cocoa Cloth", US(1.44, 0.02, 0.3), U(CX, 0.82, CZ), mat(RED, tex="Felt"), r=0, parent=G("Decor Lounge"))
-cyl("Cocoa Pot", 0.13, 0.26, U(CX - 0.4, 0.94, CZ), mat("C87533", gloss=True), r2=0.1, verts=12, r=0.01, parent=G("Decor Lounge"))
-kit.tube("Cocoa Spout", [U(CX - 0.28, 0.98, CZ), U(CX - 0.18, 1.06, CZ)], [0.025, 0.018], mat("C87533", gloss=True), parent=G("Decor Lounge"), res=6, sides=5)
-for k in range(5):
-    mx = CX - 0.1 + k * 0.15
-    cyl("Mug", 0.045, 0.1, U(mx, 0.86, CZ + (0.1 if k % 2 else -0.08)), mat([RED, GREEN, WALLS, GOLD, "3A86FF"][k]), verts=10, r=0, parent=G("Decor Lounge"))
-    ball("Marshmallow", 0.02, U(mx, 0.915, CZ + (0.1 if k % 2 else -0.08)), mat(WHITE_FUR), seg=6, parent=G("Decor Lounge"))
-for sx in (-1, 1):
-    cyl("Candle", 0.03, 0.16, U(CX + sx * 0.6, 0.89, CZ - 0.15), mat(CREAM), verts=8, r=0, parent=G("Decor Lounge"))
-    ball("Flame", 0.022, U(CX + sx * 0.6, 1.0, CZ - 0.15), mat(FLAME, glow=8.0), scale=(1, 1, 1.6), seg=6, parent=G("Decor Lounge"))
-box("Cocoa Sign", US(0.7, 0.24, 0.03), U(CX, 1.55, -5.15), mat(CREAM), r=0.02, segs=1, parent=G("Decor Lounge"))
-box("Cocoa Sign Mug", US(0.12, 0.12, 0.01), U(CX - 0.2, 1.55, -5.17), mat(CARAMEL), r=0, parent=G("Decor Lounge"))
-col("Cocoa Table", (CX, 0.45, CZ), (1.5, 0.9, 0.7))
-for sx in (-1, 1):   # candles on the coffee table too
-    cyl("Candle", 0.03, 0.14, U(FX + 0.5, 0.53, CT + sx * 0.18), mat(CREAM), verts=8, r=0, parent=G("Decor Lounge"))
-    ball("Flame", 0.02, U(FX + 0.5, 0.62, CT + sx * 0.18), mat(FLAME, glow=8.0), scale=(1, 1, 1.6), seg=6, parent=G("Decor Lounge"))
-# snow drifts tracked in at every doorway (flat, no collider)
-for (dx, dz) in ((-5, 5), (5, 5), (0, -5)):
+def _jam_lounge_decor():
+    global FX, FZ, CT
+    # --- lounge
+    gift_row(-5.0, -2.0, -12.55, "x", "Decor Lounge")
+    gift_row(6.2, 7.2, -12.55, "x", "Decor Lounge")
+    gift_row(-12.6, -11.5, 11.55, "z", "Decor Lounge")
+    for x in (-9.0, 6.6):
+        picture((x, 1.5, -12.875), "n", "Decor Lounge")
+    picture((-10.5, 1.7, -5.125), "s", "Decor Lounge")
+    picture((8.5, 1.7, -5.125), "s", "Decor Lounge", "list")
+    picture((11.875, 1.6, -7.0), "w", "Decor Lounge")
+    picture((-11.875, 1.6, -6.6), "e", "Decor Lounge")
+    rocking_horse(6.2, -7.2, 30, "Decor Lounge")
+    for k, (tx, tz) in enumerate(((10.9, -6.0), (11.2, -6.4), (10.7, -6.5))):
+        teddy((tx, 0, tz), 1.0 + 0.2 * (k == 0), "Decor Lounge", [CARAMEL, "B5835A", WALLS][k])
+    teddy((11.0, 0.32, -6.25), 0.7, "Decor Lounge", "B5835A")
+    col("Teddies", (11.0, 0.3, -6.3), (0.9, 0.6, 0.8))
+    for k, (sx, sz_) in enumerate(((11.5, -7.5), (11.5, -8.1), (11.5, -8.7))):
+        soldier(sx, sz_, -90, "Decor Lounge", 0.7)
+    soldier(-1.9, -5.6, 180, "Decor Lounge")
+    soldier(1.9, -5.6, 180, "Decor Lounge")
+    # cocoa station against the lounge's north wall
+    CX, CZ = 4.6, -5.55
+    box("Cocoa Table", US(1.4, 0.06, 0.6), U(CX, 0.78, CZ), TOP, r=0.02, segs=1, parent=G("Decor Lounge"))
+    for lx in (-0.62, 0.62):
+        box("Cocoa Leg", US(0.06, 0.75, 0.06), U(CX + lx, 0.375, CZ), mat(WOOD_MID), r=0, parent=G("Decor Lounge"))
+    box("Cocoa Cloth", US(1.44, 0.02, 0.3), U(CX, 0.82, CZ), mat(RED, tex="Felt"), r=0, parent=G("Decor Lounge"))
+    cyl("Cocoa Pot", 0.13, 0.26, U(CX - 0.4, 0.94, CZ), mat("C87533", gloss=True), r2=0.1, verts=12, r=0.01, parent=G("Decor Lounge"))
+    kit.tube("Cocoa Spout", [U(CX - 0.28, 0.98, CZ), U(CX - 0.18, 1.06, CZ)], [0.025, 0.018], mat("C87533", gloss=True), parent=G("Decor Lounge"), res=6, sides=5)
+    for k in range(5):
+        mx = CX - 0.1 + k * 0.15
+        cyl("Mug", 0.045, 0.1, U(mx, 0.86, CZ + (0.1 if k % 2 else -0.08)), mat([RED, GREEN, WALLS, GOLD, "3A86FF"][k]), verts=10, r=0, parent=G("Decor Lounge"))
+        ball("Marshmallow", 0.02, U(mx, 0.915, CZ + (0.1 if k % 2 else -0.08)), mat(WHITE_FUR), seg=6, parent=G("Decor Lounge"))
+    for sx in (-1, 1):
+        cyl("Candle", 0.03, 0.16, U(CX + sx * 0.6, 0.89, CZ - 0.15), mat(CREAM), verts=8, r=0, parent=G("Decor Lounge"))
+        ball("Flame", 0.022, U(CX + sx * 0.6, 1.0, CZ - 0.15), mat(FLAME, glow=8.0), scale=(1, 1, 1.6), seg=6, parent=G("Decor Lounge"))
+    box("Cocoa Sign", US(0.7, 0.24, 0.03), U(CX, 1.55, -5.15), mat(CREAM), r=0.02, segs=1, parent=G("Decor Lounge"))
+    box("Cocoa Sign Mug", US(0.12, 0.12, 0.01), U(CX - 0.2, 1.55, -5.17), mat(CARAMEL), r=0, parent=G("Decor Lounge"))
+    col("Cocoa Table", (CX, 0.45, CZ), (1.5, 0.9, 0.7))
+    for sx in (-1, 1):   # candles on the coffee table too
+        cyl("Candle", 0.03, 0.14, U(FX + 0.5, 0.53, CT + sx * 0.18), mat(CREAM), verts=8, r=0, parent=G("Decor Lounge"))
+        ball("Flame", 0.02, U(FX + 0.5, 0.62, CT + sx * 0.18), mat(FLAME, glow=8.0), scale=(1, 1, 1.6), seg=6, parent=G("Decor Lounge"))
+    # snow drifts tracked in at every doorway (flat, no collider)
+    for (dx, dz) in ((-5, 5), (5, 5), (0, -5)):
+        for side in (-1, 1):
+            for zs in (-0.45, 0.45):
+                drift(dx + side * 1.0, dz + zs, random.uniform(0.6, 0.9))
     for side in (-1, 1):
-        for zs in (-0.45, 0.45):
-            drift(dx + side * 1.0, dz + zs, random.uniform(0.6, 0.9))
-for side in (-1, 1):
-    for xs in (-0.45, 0.45):
-        drift(xs, 7.0 + side * 1.0, random.uniform(0.6, 0.9))
+        for xs in (-0.45, 0.45):
+            drift(xs, 7.0 + side * 1.0, random.uniform(0.6, 0.9))
+
+
+
+if not HUB:
+    _jam_lounge_decor()
+
 
 # ============================================================================ NEW WING (user: "Add 3 rooms now", 17:35)
 # Ground floor, outside the old west/east walls: LIVING ROOM x -20..-12 z -5..5 (door from the hall at z -2.5, under the
@@ -1100,15 +1137,15 @@ KT = "Room Kitchen"
 lamp_light(-16.0, -9.0, 1.1)
 BRICK = mat("A8503A", tex="Stone")
 for oz in (-11.2, -8.4):   # two brick ovens against the west wall
-    box("Oven", US(1.0, 1.4, 1.5), U(-19.45, 0.7, oz), BRICK, r=0.05, segs=1, parent=G(KT))
-    box("Oven Door", US(0.04, 0.55, 0.8), U(-18.93, 0.6, oz), mat("2A1A14"), r=0, parent=G(KT))
-    box("Oven Glow", US(0.03, 0.3, 0.6), U(-18.91, 0.6, oz), mat(FIRE, glow=6.0), r=0, parent=G(KT))
-    box("Oven Top", US(1.05, 0.08, 1.55), U(-19.45, 1.44, oz), mat(STONE_DARK, tex="Stone"), r=0.02, segs=1, parent=G(KT))
-    cyl("Oven Pipe", 0.12, H - 1.48, U(-19.6, 1.48 + (H - 1.48) / 2, oz), mat(SHADOW), verts=10, r=0, parent=G(KT))
+    if not KIT: box("Oven", US(1.0, 1.4, 1.5), U(-19.45, 0.7, oz), BRICK, r=0.05, segs=1, parent=G(KT))
+    if not KIT: box("Oven Door", US(0.04, 0.55, 0.8), U(-18.93, 0.6, oz), mat("2A1A14"), r=0, parent=G(KT))
+    if not KIT: box("Oven Glow", US(0.03, 0.3, 0.6), U(-18.91, 0.6, oz), mat(FIRE, glow=6.0), r=0, parent=G(KT))
+    if not KIT: box("Oven Top", US(1.05, 0.08, 1.55), U(-19.45, 1.44, oz), mat(STONE_DARK, tex="Stone"), r=0.02, segs=1, parent=G(KT))
+    if not KIT: cyl("Oven Pipe", 0.12, H - 1.48, U(-19.6, 1.48 + (H - 1.48) / 2, oz), mat(SHADOW), verts=10, r=0, parent=G(KT))
     for k in range(4):   # cookie tray cooling on top
-        cyl("Cookie", 0.06, 0.018, U(-19.6 + (k % 2) * 0.25, 1.5, oz - 0.15 + (k // 2) * 0.3), mat(CARAMEL), verts=10, r=0, parent=G(KT))
+        if not KIT: cyl("Cookie", 0.06, 0.018, U(-19.6 + (k % 2) * 0.25, 1.5, oz - 0.15 + (k // 2) * 0.3), mat(CARAMEL), verts=10, r=0, parent=G(KT))
     col("Oven", (-19.45, 0.75, oz), (1.0, 1.5, 1.5))
-light(FIRE, 1.0, 4, (-18.4, 0.8, -9.8), flicker=True)
+if not KIT: light(FIRE, 1.0, 4, (-18.4, 0.8, -9.8), flicker=True)
 # counter along the south wall with cookie trays and gingerbread men
 box("Counter", US(4.6, 0.9, 0.65), U(-16.3, 0.45, -12.6), mat(WOOD_MID, tex="Wood"), r=0.02, segs=1, parent=G(KT))
 box("Counter Top", US(4.7, 0.05, 0.7), U(-16.3, 0.92, -12.6), mat(CREAM), r=0.01, segs=1, parent=G(KT))
@@ -1135,8 +1172,8 @@ for tx in (-18.0, -16.4, -14.8):
         else:
             cyl("Cookie", 0.05, 0.016, U(tx - 0.2 + (k % 3) * 0.2, 0.98, -12.65 + (k // 3) * 0.2), mat(random.choice([CARAMEL, "8A5A3A", "E8C79A"])), verts=10, r=0, parent=G(KT))
 # island: mixing bowl, rolling pin, gingerbread house
-box("Island", US(2.0, 0.85, 1.0), U(-16.0, 0.425, -8.8), mat(GREEN), r=0.03, segs=1, parent=G(KT))
-box("Island Top", US(2.1, 0.06, 1.1), U(-16.0, 0.88, -8.8), mat(WOOD_LIGHT, tex="Wood"), r=0.02, segs=1, parent=G(KT))
+if not KIT: box("Island", US(2.0, 0.85, 1.0), U(-16.0, 0.425, -8.8), mat(GREEN), r=0.03, segs=1, parent=G(KT))
+if not KIT: box("Island Top", US(2.1, 0.06, 1.1), U(-16.0, 0.88, -8.8), mat(WOOD_LIGHT, tex="Wood"), r=0.02, segs=1, parent=G(KT))
 col("Island", (-16.0, 0.45, -8.8), (2.1, 0.92, 1.1))
 cyl("Bowl", 0.2, 0.15, U(-16.65, 0.98, -8.6), mat(WALLS), r2=0.12, verts=12, r=0, parent=G(KT))
 cyl("Rolling Pin", 0.035, 0.4, U(-16.5, 0.94, -9.1), mat(WOOD_LIGHT), rot=(0, 90, 20), verts=8, r=0, parent=G(KT))
@@ -1223,6 +1260,35 @@ small_tree(13.0, -12.3, 1.2, PO)
 picture((12.255, 1.6, -7.0), "e", PO, "list")
 picture((12.255, 1.6, -12.2), "e", PO)
 
+# ============================================================================ v2.1 WALL VIGNETTES: break up big flat walls in clusters, not noise
+def wall_vignette(x, z, facing, grp, accent, side=1, frames=2):
+    """A shelf at 1.55 m with a few things on it (odd count, varied sizes) and two frames beside it (big + small)."""
+    n = {"n": (0, 1), "s": (0, -1), "e": (1, 0), "w": (-1, 0)}[facing]
+    along = (side, 0) if facing in "ns" else (0, side)
+    def P(a, y, out):
+        return U(x + along[0] * a + n[0] * out, y, z + along[1] * a + n[1] * out)
+    def S(w, h, d):
+        return US(w, h, d) if facing in "ns" else US(d, h, w)
+    box("Shelf", S(1.3, 0.05, 0.26), P(0, 1.55, 0.13), mat(WOOD_MID, tex="Wood"), r=0.015, segs=2, parent=G(grp))
+    for a_ in (-0.5, 0.5):
+        box("Shelf Bracket", S(0.04, 0.2, 0.2), P(a_, 1.44, 0.1), mat(WOOD_DARK), r=0.01, segs=1, parent=G(grp))
+    items = [("jar", -0.42, 0.11), ("jar", -0.24, 0.08), ("gift", 0.02, 0.14), ("jar", 0.36, 0.1), ("jar", 0.5, 0.07)]
+    for kind, a_, s_ in items[:5 if random.random() < 0.5 else 3]:
+        if kind == "jar":
+            cyl("Jar", s_ * 0.55, s_ * 1.6, P(a_, 1.575 + s_ * 0.8, 0.13), mat(random.choice([CREAM, "BFD8E0", accent])), verts=12, r=0.01, parent=G(grp))
+            cyl("Jar Lid", s_ * 0.58, 0.03, P(a_, 1.6 + s_ * 1.6, 0.13), mat(random.choice([RED, GOLD, WOOD_DARK])), verts=12, r=0.005, parent=G(grp))
+        else:
+            cheap_gift((P(a_, 1.575, 0.13)[0], 1.575, P(a_, 1.575, 0.13)[1]) if False else (x + along[0] * a_ + n[0] * 0.13, 1.575, z + along[1] * a_ + n[1] * 0.13), s_, grp)
+    picture((x + along[0] * 1.25, 1.75, z + along[1] * 1.25), facing, grp)
+    if frames > 1:
+        picture((x + along[0] * 1.95, 1.45, z + along[1] * 1.95), facing, grp, random.choice(["star", "tree"]))
+
+
+random.seed(77)
+wall_vignette(7.2, 5.125, "n", "Decor Belt", YELLOW, frames=1)          # belt room south wall, between the door and the lane signs
+wall_vignette(-13.3, -5.125, "s", "Room Kitchen", "C87533", side=-1, frames=1)   # kitchen north wall, above the milk-and-cookies table
+wall_vignette(-11.0, 5.125, "n", "Decor Repair", "9FB4C2")    # repair south wall, by the tool shelf corner
+
 # ============================================================================ scavenging pickup spots (empties, Game Dev spawns parts here)
 MATS = [(-11.2, 0.4, 4.3), (11.2, 0.4, 1.4), (0.0, 0.4, -4.4),            # hall corners and by the lounge door
         (11.4, 0.4, 7.5), (0.6, 0.4, 12.2), (5.0, 0.4, 9.2),              # belt room
@@ -1231,24 +1297,44 @@ MATS = [(-11.2, 0.4, 4.3), (11.2, 0.4, 1.4), (0.0, 0.4, -4.4),            # hall
         (-15.25, 0.95, -9.05), (-17.6, 0.4, -6.4),                        # kitchen: island top, open floor
         (-13.4, 0.4, 0.6), (-18.9, 0.4, -2.6),                            # living room: by the armchair, by the window
         (15.6, 0.85, -12.65), (16.0, 0.4, -7.5)]                          # postal: desk top, open floor
-for k, at in enumerate(MATS):   # NightFlow finds MAT_01..MAT_12 by name: keep these
+for k, at in enumerate(MATS):   # NightFlow finds MAT_* by name: keep the names stable
+    if HUB and k in (9, 10, 11):
+        continue   # MAT_10/11/12 were the lounge spots: Level design re-places them in Env_Hub
     empty(f"MAT_{k + 1:02d}", U(*at), G("Markers"))
 
+if HUB:   # NightFlow's finale podium holds a reference to this marker: keep it, now in the hub in front of the tree
+    mark("MARK_Podium", (0, 0, -10.5), 0)
 # ============================================================================ walls + outside
 W = "Walls"
 wall("Hall North", -12, 12, "x", 5.0, inward=-1, doors=[(-5.0, 2.2, 2.6), (5.0, 2.2, 2.6)])
-wall("Lounge North", -12, 12, "x", -5.0, inward=1, doors=[(0.0, 3.0, 2.8)])
+if HUB:   # the hall's south wall opens into the hub: a 12 m wide, 4.2 m high arch (Env_Hub builds everything above 3.6 m)
+    wall("Hall South W", -12, -6.0, "x", -5.0, inward=1)
+    wall("Hall South E", 6.0, 12, "x", -5.0, inward=1)
+    for sx in (-1, 1):
+        box("Arch Jamb", US(0.36, 4.2, 0.46), U(sx * 6.0, 2.1, -5.0), TRIM, r=0.04, segs=2, parent=G("Walls"))
+        box("Arch Jamb Cap", US(0.5, 0.12, 0.6), U(sx * 6.0, 4.26, -5.0), TRIM, r=0.03, segs=2, parent=G("Walls"))
+else:
+    wall("Lounge North", -12, 12, "x", -5.0, inward=1, doors=[(0.0, 3.0, 2.8)])
 wall("North Outer", -12, 12, "x", 13.13, inward=-1)
-wall("South Outer", -12, 12, "x", -13.13, inward=1, windows=[(0.0, 1.4, 0.9, 2.1), (-6.5, 0.8, 1.0, 2.15), (5.0, 0.8, 1.0, 2.15)])
+if not HUB:
+    wall("South Outer", -12, 12, "x", -13.13, inward=1, windows=[(0.0, 1.4, 0.9, 2.1), (-6.5, 0.8, 1.0, 2.15), (5.0, 0.8, 1.0, 2.15)])
 wall("Divider", 5, 13, "z", 0.0, doors=[(7.0, 2.2, 2.6)])
-wall("West Outer", -13, 13, "z", -12.13, inward=1, windows=[(0.0, 0.8, 1.0, 2.15)], doors=[(-2.5, 1.8, 1.95), (-11.8, 1.8, 2.6)])   # living room (under the decor belt), kitchen
-wall("East Outer", -13, 13, "z", 12.13, inward=-1, windows=[(0.0, 0.8, 1.0, 2.15)], doors=[(-10.3, 1.8, 2.6)])   # postal office
+if HUB:   # between z -13 and -5 the hub's own W/E walls (with matching openings) replace ours
+    wall("West Outer", -5, 13, "z", -12.13, inward=1, windows=[(0.0, 0.8, 1.0, 2.15)], doors=[(-2.5, 1.8, 1.95)])   # living-room door under the decor belt
+    wall("East Outer", -5, 13, "z", 12.13, inward=-1, windows=[(0.0, 0.8, 1.0, 2.15)])
+    for (dx, dz, side) in ((-12.13, -11.8, -1), (12.13, -10.3, 1)):   # kitchen and postal doors: our frame on the room side only
+        for s_ in (-1, 1):
+            box("Door Jamb", US(0.34, 2.6, 0.12), U(dx + side * 0.3, 1.3, dz + s_ * 0.96), TRIM, r=0.03, segs=2, parent=G("Walls"))
+        box("Door Lintel", US(0.34, 0.16, 2.04), U(dx + side * 0.3, 2.68, dz), TRIM, r=0.03, segs=2, parent=G("Walls"))
+else:
+    wall("West Outer", -13, 13, "z", -12.13, inward=1, windows=[(0.0, 0.8, 1.0, 2.15)], doors=[(-2.5, 1.8, 1.95), (-11.8, 1.8, 2.6)])   # living room (under the decor belt), kitchen
+    wall("East Outer", -13, 13, "z", 12.13, inward=-1, windows=[(0.0, 0.8, 1.0, 2.15)], doors=[(-10.3, 1.8, 2.6)])   # postal office
 out = G("Outside")
-for side, (cx, cz, w_, d_, ax) in {"South": (0, -19.0, 56, 0.1, "x"), "West": (-27.0, 0, 0.1, 30, "z"), "East": (27.0, 0, 0.1, 30, "z")}.items():
+for side, (cx, cz, w_, d_, ax) in {"South": (0, -38.0 if HUB else -19.0, 56, 0.1, "x"), "West": (-27.0, 0, 0.1, 30, "z"), "East": (27.0, 0, 0.1, 30, "z")}.items():
     box(f"Sky {side}", US(w_, 8, d_), U(cx, 3.0, cz), mat(NAVY, glow=0.6), r=0, parent=out)
-for k, (mx, mz, rot) in enumerate([(3.0, -18.8, (90, 0, 0)), (-26.8, -2.5, (0, 90, 0))]):
+for k, (mx, mz, rot) in enumerate([(3.0, -37.8 if HUB else -18.8, (90, 0, 0)), (-26.8, -2.5, (0, 90, 0))]):
     cyl("Moon", 0.6, 0.05, U(mx, 4.2, mz), mat(MOON, glow=4.0), rot=rot, verts=40, r=0.01, parent=out)
-box("Snow Ground S", US(56, 0.3, 6), U(0, 0.2, -16.0), mat(SNOW), r=0, parent=out)
+box("Snow Ground S", US(56, 0.3, 6), U(0, 0.2, -33.0 if HUB else -16.0), mat(SNOW), r=0, parent=out)   # HUB: south of the hub porch (z -27..-30)
 box("Snow Ground W", US(6, 0.3, 30), U(-23.2, 0.2, 0), mat(SNOW), r=0, parent=out)
 box("Snow Ground E", US(6, 0.3, 19.8), U(15.2, 0.2, 5.1), mat(SNOW), r=0, parent=out)
 box("Snow Ground E2", US(6, 0.3, 10.2), U(23.2, 0.2, -9.9), mat(SNOW), r=0, parent=out)
@@ -1257,12 +1343,12 @@ def pine(px, pz, hgt):
         cyl("Pine", hgt * (0.42 - k * 0.11), hgt * 0.45, U(px, 0.4 + k * hgt * 0.28, pz), mat(PINE), r2=0.0, verts=12, r=0, parent=out)
         cyl("Pine Snow", hgt * (0.3 - k * 0.09), hgt * 0.14, U(px, 0.4 + k * hgt * 0.28 + hgt * 0.17, pz), mat(SNOW), r2=0.0, verts=12, r=0, parent=out)
 for i in range(40):
-    pine(-24 + i * 1.25 + random.uniform(-0.3, 0.3), random.uniform(-17.5, -15.0), random.uniform(1.0, 1.9))
+    pine(-24 + i * 1.25 + random.uniform(-0.3, 0.3), random.uniform(-34.5, -31.5) if HUB else random.uniform(-17.5, -15.0), random.uniform(1.0, 1.9))
 for i in range(10):
     pine(random.uniform(-25.0, -22.5), -13 + i * 1.8, random.uniform(1.0, 1.8))
     pine(random.uniform(14.5, 17.0), -4 + i * 0.9, random.uniform(1.0, 1.8))
     pine(random.uniform(22.0, 25.0), -13 + i * 0.85, random.uniform(1.0, 1.8))
-mark("MARK_SnowSouth", (0, 3.8, -13.6), 180)
+mark("MARK_SnowSouth", (0, 3.8, -30.5) if HUB else (0, 3.8, -13.6), 180)
 mark("MARK_SnowWest", (-20.6, 3.8, -2.5), -90)
 mark("MARK_SnowWest2", (-20.6, 3.8, -9.0), -90)
 mark("MARK_SnowEast2", (20.6, 3.8, -9.0), 90)
@@ -1275,5 +1361,7 @@ for c in cutters:
 for name, g in groups.items():
     if name not in ("Colliders", "Markers", "Lights"):
         join_by_material(g, name)
+for lan in LANTERNS:   # each hero lantern stays its own object tree: join its parts by material under its own root
+    join_by_material(lan, lan.name)
 print("WORKSHOP_TRIS", tris(root))
 export_fbx(os.path.join(OUT, "Env_Workshop.fbx"), root)

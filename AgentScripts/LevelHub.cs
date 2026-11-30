@@ -12,9 +12,10 @@ using UnityEditor.SceneManagement;
 //   unity command script run --file AgentScripts/LevelHub.cs --entry LevelHub.Build   (writes + saves the scene)
 //   unity command script run --file AgentScripts/LevelHub.cs --entry LevelHub.Walk    (stopwatch with the elf's controller)
 //   unity command script run --file AgentScripts/LevelHub.cs --entry LevelHub.Shots   (Screenshots/hub_*.png, eye 1.0 m)
-// Placement: south of the jam house. The hub's north door (x 0) lines up with the hall->lounge door, so the benches look
-// down the axis to the tree. Until Env_Workshop gets that door (its lounge south wall is a window today), a plug closes it
-// and Env_Hub plays on its own: open the scene and press Play (TEST_Rig is EditorOnly: an elf + a moon light).
+//   unity command script run --file AgentScripts/LevelHub.cs --entry LevelHub.RelayGrand (LVL_Grand: lounge pieces out, arch cut, HubLoader on)
+// Placement (hub re-lay, with Game art's art/lounge-to-hub): the hub takes the old lounge's place, directly south of the
+// wrapping hall, behind the hall's 12 m x 4.2 m arch. Everything below is laid out in hub-local coordinates and the
+// root is moved north by DZ, so world = local + (0, 0, DZ). Workshop loads it additively (HubLoader on LVL_Grand).
 public static class LevelHub
 {
     public const string ScenePath = "Assets/Scenes/Env_Hub.unity";
@@ -24,9 +25,11 @@ public static class LevelHub
     const float XW = -12.13f, XE = 12.13f, ZS = -35.13f, ZN = -13.43f, WT = 0.3f;
     const float ROOF = 15f, GAL = 5f;                       // atrium roof, gallery floor
     static readonly Vector3 Tree = new Vector3(0, 0, -24f);  // the giant tree's trunk centre
-    const float ArchW = 3.0f, ArchH = 2.8f;                  // same as the hall->lounge door it lines up with
-    static readonly Vector3 Counter = new Vector3(-7f, 0, -27f);
-    static readonly float[] SofaAngles = { 40, 95, 140, 215, 290, 325 };   // degrees clockwise from north; N and S axes stay open
+    const float ArchW = 12.0f, ArchH = 4.2f;                 // the hall's south arch (Game art's workshop.py), x -6..6
+    public const float DZ = 8.13f;                           // hub-local -> world: the hub sits in the old lounge's place
+    const float KitchenDoorZ = -11.8f - DZ, PostalDoorZ = -10.3f - DZ, SideDoorW = 1.8f, SideDoorH = 2.6f;   // Game art's room doors
+    static readonly Vector3 Counter = new Vector3(-6.6f, 0, -21.2f);   // west of the tree, facing it; bench -> shop <= 6 s
+    static readonly float[] SofaAngles = { 40, 95, 140, 215, 250, 325 };   // degrees clockwise from north; N and S axes stay open
     const float SofaR = 6.2f;
 
     // ------------------------------------------------------------------ entries
@@ -44,7 +47,7 @@ public static class LevelHub
         Props(G(root, "Props"));
         Clusters(G(root, "Clusters"));
         Anchors(G(root, "Anchors"));
-        TestRig();
+        root.position = new Vector3(0, 0, DZ);
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
         return "saved " + ScenePath + "\n" + Stats();
@@ -68,8 +71,8 @@ public static class LevelHub
     {
         Box(g, "Floor", M("BO_Floor", Palette.Floor), new Vector3(0, -0.25f, (ZS + ZN) / 2), new Vector3(XE - XW + WT, 0.5f, ZN - ZS + WT), true);
         var wall = M("BO_Wall", Palette.Walls);
-        Box(g, "Wall W", wall, new Vector3(XW, ROOF / 2, (ZS + ZN) / 2), new Vector3(WT, ROOF, ZN - ZS + WT), true);
-        Box(g, "Wall E", wall, new Vector3(XE, ROOF / 2, (ZS + ZN) / 2), new Vector3(WT, ROOF, ZN - ZS + WT), true);
+        SideWall(g, "Wall W", wall, XW, KitchenDoorZ);   // the kitchen door opens into the hub's west corridor
+        SideWall(g, "Wall E", wall, XE, PostalDoorZ);    // the postal door opens into the east corridor
         Box(g, "Wall S", wall, new Vector3(0, ROOF / 2, ZS), new Vector3(XE - XW + WT, ROOF, WT), true);
         // north wall, with the arch into the workshop at x 0
         float half = ArchW / 2;
@@ -90,8 +93,17 @@ public static class LevelHub
             Box(g, "High Window E", sky, new Vector3(XE - 0.17f, 10.5f, z), new Vector3(0.04f, 3.2f, 2.0f));
         }
         Box(g, "High Window S", sky, new Vector3(0, 10.5f, ZS + 0.17f), new Vector3(3.0f, 3.2f, 0.04f));
-        // the plug in the arch until Env_Workshop opens its lounge south wall (delete at integration)
-        Box(g, "BLOCKOUT_WorkshopPlug", wood, new Vector3(0, ArchH / 2, ZN + 0.05f), new Vector3(ArchW, ArchH, 0.1f), true);
+        // threshold strip over the seam between the hall's floor (ends at world z -5) and the hub's
+        Box(g, "Arch Threshold", wood, new Vector3(0, 0.005f, ZN + 0.3f), new Vector3(ArchW, 0.03f, 0.8f));
+    }
+
+    // A side wall from the south wall to the north wall, with one 1.8 x 2.6 doorway (the room keeps its own frame).
+    static void SideWall(Transform g, string n, Material m, float x, float doorZ)
+    {
+        float s0 = ZS - WT / 2, n0 = ZN + WT / 2, d0 = doorZ - SideDoorW / 2, d1 = doorZ + SideDoorW / 2;
+        Box(g, n + " South", m, new Vector3(x, ROOF / 2, (s0 + d0) / 2), new Vector3(WT, ROOF, d0 - s0), true);
+        Box(g, n + " North", m, new Vector3(x, ROOF / 2, (d1 + n0) / 2), new Vector3(WT, ROOF, n0 - d1), true);
+        Box(g, n + " Over Door", m, new Vector3(x, (SideDoorH + ROOF) / 2, doorZ), new Vector3(WT, ROOF - SideDoorH, SideDoorW), true);
     }
 
     // ------------------------------------------------------------------ gallery at 5 m: a U (W, S, E) + the east walkway to the slide
@@ -103,16 +115,16 @@ public static class LevelHub
         Slab("Gallery W", XW, -8f, ZS, -23f);
         Slab("Gallery S", -8f, 8f, ZS, -31f);
         Slab("Gallery E", 8f, XE, ZS, -23f);
-        Slab("Walkway E", 8f, 9.98f, -23f, -15f);
+        Slab("Walkway E", 10f, XE, -23f, -15f);   // over the east corridor, beside the east stair
         // rails 0.9 m (elf chest height), with colliders
         Rail(g, new Vector3(-8f, GAL, -31f), new Vector3(-8f, GAL, -23f));
-        Rail(g, new Vector3(-9.98f, GAL, -23f), new Vector3(-8f, GAL, -23f));
+        Rail(g, new Vector3(XW + WT / 2, GAL, -23f), new Vector3(-10f, GAL, -23f));   // over the west corridor, beside the stair top
         Rail(g, new Vector3(-8f, GAL, -31f), new Vector3(8f, GAL, -31f));
-        Rail(g, new Vector3(8f, GAL, -31f), new Vector3(8f, GAL, -16.6f));
-        Rail(g, new Vector3(9.98f, GAL, -23f), new Vector3(9.98f, GAL, -15f));
-        Rail(g, new Vector3(8f, GAL, -15f), new Vector3(9.98f, GAL, -15f));
+        Rail(g, new Vector3(8f, GAL, -31f), new Vector3(8f, GAL, -23f));
+        Rail(g, new Vector3(10f, GAL, -23f), new Vector3(10f, GAL, -16.6f));
+        Rail(g, new Vector3(10f, GAL, -15f), new Vector3(XE - WT / 2, GAL, -15f));
         // the slide's mouth stays shut until Game Dev's one-way ride exists (delete then)
-        Invisible(g, "BLOCKOUT_SlideGate", new Vector3(8f, GAL + 0.6f, -15.8f), new Vector3(0.1f, 1.2f, 1.6f));
+        Invisible(g, "BLOCKOUT_SlideGate", new Vector3(10f, GAL + 0.6f, -15.8f), new Vector3(0.1f, 1.2f, 1.6f));
         // decorative closed Santa-sized doors (x1.6) on the gallery: Santa's bedroom (W) and Santa's lounge (E), M2
         var door = M("BO_Door", Palette.ElfLeather);
         Box(g, "Door Bedroom (closed)", door, new Vector3(XW + 0.2f, GAL + 2.1f, -29f), new Vector3(0.1f, 4.2f, 3.5f));
@@ -138,8 +150,9 @@ public static class LevelHub
     // ------------------------------------------------------------------ two grand stairs: start by the arch, rise south to the gallery
     static void Stairs(Transform g)
     {
-        Stair(g, "Stair W", -10.98f);
-        Stair(g, "Stair E", 10.98f);
+        // set in from the walls (x 8..10), so a 2 m corridor runs behind each one past the kitchen / postal door
+        Stair(g, "Stair W", -9.0f);
+        Stair(g, "Stair E", 9.0f);
     }
 
     static void Stair(Transform g, string n, float cx)
@@ -147,10 +160,20 @@ public static class LevelHub
         var t = G(g, n);
         var m = M("BO_Stair", Palette.ToyBrown);
         const int steps = 20; const float rise = GAL / steps, run = 0.4f, z0 = -15.0f, w = 2.0f;   // 1.4 m landing before the north wall
-        for (int i = 0; i < steps; i++)   // solid steps (0.25 m, under the controller's 0.3 m step offset)
+        // open treads (0.25 m rise, under the controller's 0.3 m step offset) on two stringers: from the kitchen and postal
+        // doors you look under the stair to the tree, instead of at a solid wall
+        for (int i = 0; i < steps; i++)
         {
             float zf = z0 - i * run, top = (i + 1) * rise;
-            Box(t, "Step", m, new Vector3(cx, top / 2, zf - run / 2), new Vector3(w, top, run), true);
+            Box(t, "Tread", m, new Vector3(cx, top - 0.05f, zf - run / 2), new Vector3(w, 0.1f, run + 0.02f), true);
+        }
+        var sa = new Vector3(cx, 0.1f, z0); var sb = new Vector3(cx, GAL - 0.1f, z0 - steps * run);
+        foreach (float sx in new[] { -w / 2 + 0.08f, w / 2 - 0.08f })
+        {
+            var off = new Vector3(sx, -0.12f, 0);
+            var st = Prim(PrimitiveType.Cube, t, "Stringer", M("BO_Structure", Palette.ElfLeather), false);
+            st.transform.SetPositionAndRotation((sa + sb) / 2 + off, Quaternion.LookRotation(sb - sa));
+            st.transform.localScale = new Vector3(0.14f, 0.3f, Vector3.Distance(sa, sb));
         }
         // an invisible ramp over the nosings (30 deg, under the 45 deg slope limit) so the climb is smooth
         var a = new Vector3(cx, 0, z0 + run); var b = new Vector3(cx, GAL, z0 - steps * run);
@@ -159,16 +182,16 @@ public static class LevelHub
         ramp.transform.SetPositionAndRotation((a + b) / 2 - nrm * 0.05f, Quaternion.LookRotation(dir, nrm));
         ramp.AddComponent<BoxCollider>().size = new Vector3(w, 0.1f, Vector3.Distance(a, b));
         ramp.isStatic = true;
-        // the rail on the open (inner) side, following the nosings
-        float inner = cx + (cx < 0 ? 1f : -1f) * (w / 2);
-        Rail(t, new Vector3(inner, rise, z0), new Vector3(inner, GAL, z0 - steps * run));
+        // rails on both sides, following the nosings (the stair is open underneath now)
+        foreach (float side in new[] { -1f, 1f })
+            Rail(t, new Vector3(cx + side * w / 2, rise, z0), new Vector3(cx + side * w / 2, GAL, z0 - steps * run));
     }
 
     // ------------------------------------------------------------------ the slide: east walkway -> the floor by the arch (visual; the ride is Game Dev's)
     static void Slide(Transform g)
     {
         var m = M("BO_Slide", Palette.ToyYellow);
-        var top = new Vector3(7.9f, GAL, -15.8f); var bot = new Vector3(3.0f, 0.35f, -15.8f);
+        var top = new Vector3(9.9f, GAL, -15.8f); var bot = new Vector3(3.0f, 0.35f, -15.8f);
         var q = Quaternion.LookRotation(bot - top);
         float len = Vector3.Distance(top, bot);
         var mid = (top + bot) / 2;
@@ -223,15 +246,15 @@ public static class LevelHub
         var wood = M("BO_Structure", Palette.ElfLeather);
         // SHOP COUNTER (south-west, facing the tree); elf counter top 0.75 m
         var c = G(g, "HUB_ShopCounter"); c.SetPositionAndRotation(Counter, Quaternion.LookRotation(Flat(Tree - Counter)));
-        var cc = c.gameObject.AddComponent<BoxCollider>(); cc.center = new Vector3(0, 0.375f, 0); cc.size = new Vector3(3.6f, 0.75f, 0.9f); c.gameObject.isStatic = true;
-        LBox(c, "Counter", loud, new Vector3(0, 0.375f, 0), new Vector3(3.6f, 0.75f, 0.9f));
-        LBox(c, "Counter Top", M("BO_Rail", Palette.ElfSecondary), new Vector3(0, 0.77f, 0.05f), new Vector3(3.8f, 0.05f, 1.0f));
-        foreach (float x in new[] { -1.7f, 1.7f }) LBox(c, "Awning Post", wood, new Vector3(x, 1.3f, -0.35f), new Vector3(0.12f, 2.6f, 0.12f));
-        LBox(c, "Awning", loud, new Vector3(0, 2.55f, 0.1f), new Vector3(4.0f, 0.12f, 1.4f), Quaternion.Euler(-15, 0, 0));
+        var cc = c.gameObject.AddComponent<BoxCollider>(); cc.center = new Vector3(0, 0.375f, 0); cc.size = new Vector3(3.2f, 0.75f, 0.9f); c.gameObject.isStatic = true;
+        LBox(c, "Counter", loud, new Vector3(0, 0.375f, 0), new Vector3(3.2f, 0.75f, 0.9f));
+        LBox(c, "Counter Top", M("BO_Rail", Palette.ElfSecondary), new Vector3(0, 0.77f, 0.05f), new Vector3(3.4f, 0.05f, 1.0f));
+        foreach (float x in new[] { -1.5f, 1.5f }) LBox(c, "Awning Post", wood, new Vector3(x, 1.3f, -0.35f), new Vector3(0.12f, 2.6f, 0.12f));
+        LBox(c, "Awning", loud, new Vector3(0, 2.55f, 0.1f), new Vector3(3.6f, 0.12f, 1.4f), Quaternion.Euler(-15, 0, 0));
         // NIGHT BOARD over the arch, READY BELL on a post west of it
-        Box(g, "HUB_NightBoard", M("BO_Board", Palette.Backdrop), new Vector3(0, 5.0f, ZN - 0.2f), new Vector3(5.6f, 2.2f, 0.1f));
-        Box(g, "Board Frame", loud, new Vector3(0, 5.0f, ZN - 0.17f), new Vector3(6.0f, 2.6f, 0.06f));
-        var bell = G(g, "HUB_ReadyBell"); bell.position = new Vector3(-2.4f, 0, ZN - 0.9f);
+        Box(g, "HUB_NightBoard", M("BO_Board", Palette.Backdrop), new Vector3(0, 5.7f, ZN - 0.2f), new Vector3(7.0f, 2.2f, 0.1f));
+        Box(g, "Board Frame", loud, new Vector3(0, 5.7f, ZN - 0.17f), new Vector3(7.4f, 2.6f, 0.06f));
+        var bell = G(g, "HUB_ReadyBell"); bell.position = new Vector3(-3.4f, 0, ZN - 1.2f);   // under the board's west end
         var bc = bell.gameObject.AddComponent<BoxCollider>(); bc.center = new Vector3(0, 0.6f, 0); bc.size = new Vector3(0.3f, 1.2f, 0.3f); bell.gameObject.isStatic = true;
         LBox(bell, "Post", wood, new Vector3(0, 0.6f, 0), new Vector3(0.15f, 1.2f, 0.15f));
         LCyl(bell, "Bell", loud, new Vector3(0, 1.32f, 0), 0.22f, 0.3f);
@@ -259,26 +282,34 @@ public static class LevelHub
         for (int i = 0; i < 4; i++) Anchor(g, $"HUB_Spawn_{i + 1}", new Vector3(-1.5f + i, 0, -33.6f), 0);
         var counterFront = Counter + Flat(Tree - Counter).normalized * 1.1f;
         Anchor(g, "HUB_Shop_Interact", counterFront, Yaw(Counter - counterFront));
-        Anchor(g, "HUB_Bell_Interact", new Vector3(-1.7f, 0, ZN - 1.6f), Yaw(new Vector3(-0.7f, 0, 0.7f)));
+        Anchor(g, "HUB_Bell_Interact", new Vector3(-2.7f, 0, ZN - 1.9f), Yaw(new Vector3(-0.7f, 0, 0.7f)));
         Anchor(g, "HUB_Wardrobe_Interact", new Vector3(XE - 2.2f, 0, -33.5f), 90);
         Anchor(g, "HUB_WorkshopDoor", new Vector3(0, 0, ZN - 0.5f), 0);
         Anchor(g, "HUB_Tree", Tree, 0);
-        Anchor(g, "HUB_SlideTop", new Vector3(8.9f, GAL, -15.8f), -90);
+        Anchor(g, "HUB_SlideTop", new Vector3(11.0f, GAL, -15.8f), -90);
         Anchor(g, "HUB_SlideBottom", new Vector3(1.6f, 0, -15.8f), -90);
         Anchor(g, "HUB_Light_Star", Tree + Vector3.up * 12.4f, 0);
         Anchor(g, "HUB_Light_Fire", new Vector3(XE - 1.4f, 0.9f, -24.5f), 0);
         Anchor(g, "HUB_Light_Counter", Counter + Vector3.up * 2.3f, 0);
         // every light is motivated: a lamp prop goes at each anchor, and each one lights its cluster
-        Anchor(g, "HUB_Light_Fireside", new Vector3(8.2f, 1.4f, -24.5f), 0);     // table lamp on the fireside table
+        Anchor(g, "HUB_Light_Fireside", new Vector3(7.9f, 1.4f, -25.5f), 0);     // table lamp on the fireside table
         Anchor(g, "HUB_Light_Board", new Vector3(0, 6.4f, ZN - 0.5f), 180);       // picture lamp over the night board
         Anchor(g, "HUB_Light_DressUp", new Vector3(9.2f, 2.2f, -33.0f), 0);       // wall lamp by the mirror
         Anchor(g, "HUB_Light_Lounge_W", new Vector3(-6.5f, 4.6f, -24f), 0);       // hung from the west gallery edge, pools on the west sofas
         Anchor(g, "HUB_Light_Lounge_E", new Vector3(6.5f, 4.6f, -27f), 0);
+        // end-of-night podium (Game Dev / NightFlow): forward faces the overview camera at the arch, elves line up along
+        // local +X ~1.05 m apart (x -1.6..1.6), the giant tree behind them; clear of the slide run-out and the bell
+        Anchor(g, "HUB_Podium", new Vector3(0, 0, -16.8f), 0);
         Anchor(g, "HUB_Porch", new Vector3(0, 0, ZS - 1.5f), 180);
         // 4 new near-ring part spots (Spec-Hub §3), 0.4 m up like the jam's MAT_ spots; ring tag = a child named RING_near
-        var mats = new (string, Vector3)[] { ("MAT_19", new Vector3(1.8f, 0.4f, -20f)), ("MAT_20", new Vector3(8.9f, 0.4f, -28.7f)),
-                                             ("MAT_21", new Vector3(-9.4f, 0.4f, -20f)), ("MAT_22", new Vector3(4.8f, 0.4f, -33.4f)) };
-        foreach (var (n, p) in mats) { var t = Anchor(g, n, p, 0); G(t, "RING_near"); }
+        // ring per the bench stopwatch (LevelHub.Walk, slowest of the 4 benches): near <= 6 s (the far benches are 2.6 s from the arch alone), ground <= 9 s (Spec-Hub §3, Idea's PR #4 review)
+        var mats = new (string, Vector3, string)[] {
+            ("MAT_19", new Vector3(1.8f, 0.4f, -20f), "near"), ("MAT_21", new Vector3(-11.0f, 0.4f, -15.6f), "near"),
+            ("MAT_20", new Vector3(8.9f, 0.4f, -28.7f), "ground"), ("MAT_22", new Vector3(-9.6f, 0.4f, -24.6f), "ground"),
+            // the old lounge's spots, moved here from Env_Workshop by the re-lay
+            ("MAT_10", new Vector3(-11.0f, 0.4f, -22.5f), "ground"), ("MAT_11", new Vector3(11.0f, 0.4f, -21.0f), "ground"),
+            ("MAT_12", new Vector3(2.2f, 0.4f, -27.2f), "ground") };
+        foreach (var (n, p, ring) in mats) { var t = Anchor(g, n, p, 0); G(t, "RING_" + ring); }
     }
 
     // ------------------------------------------------------------------ clusters: furniture groups that tell a story, pulled off the walls
@@ -291,21 +322,21 @@ public static class LevelHub
         var gift = M("BO_Gift", Palette.ToyYellow);
         // FIRESIDE: two armchairs angled at the hearth around a little cocoa table (the lamp lights the chairs)
         var fire = new Vector3(XE - 1.4f, 0, -24.5f);
-        foreach (var p in new[] { new Vector3(8.7f, 0, -22.1f), new Vector3(8.5f, 0, -26.9f) })
+        foreach (var p in new[] { new Vector3(8.4f, 0, -23.8f), new Vector3(8.4f, 0, -27.1f) })
         {
             var c = G(g, "Fireside Armchair"); c.SetPositionAndRotation(p, Quaternion.LookRotation(Flat(fire - p)));
             Solid(c, new Vector3(0, 0.35f, 0), new Vector3(1.0f, 0.7f, 0.9f));
             LBox(c, "Seat", soft, new Vector3(0, 0.2f, 0.05f), new Vector3(1.0f, 0.4f, 0.8f));
             LBox(c, "Back", soft, new Vector3(0, 0.55f, -0.35f), new Vector3(1.0f, 0.7f, 0.2f), Quaternion.Euler(-8, 0, 0));
         }
-        var t = G(g, "Cocoa Table"); t.position = new Vector3(8.2f, 0, -24.5f); Solid(t, new Vector3(0, 0.25f, 0), new Vector3(0.6f, 0.5f, 0.6f));
+        var t = G(g, "Cocoa Table"); t.position = new Vector3(7.9f, 0, -25.5f); Solid(t, new Vector3(0, 0.25f, 0), new Vector3(0.6f, 0.5f, 0.6f));
         LCyl(t, "Table", wood, new Vector3(0, 0.25f, 0), 0.3f, 0.5f);
         // SHOP STOCK: an odd stack of crates and a sack beside the counter (what the shop sells comes from somewhere)
         var shop = G(g, "Shop Stock"); shop.SetPositionAndRotation(Counter, Quaternion.LookRotation(Flat(Tree - Counter)));
-        var stock = new (Vector3 p, Vector3 s, float yaw)[] { (new Vector3(-2.5f, 0.3f, -0.5f), new Vector3(0.6f, 0.6f, 0.6f), 10),
-            (new Vector3(-2.6f, 0.82f, -0.45f), new Vector3(0.45f, 0.44f, 0.45f), -14), (new Vector3(-3.15f, 0.22f, 0.05f), new Vector3(0.5f, 0.44f, 0.4f), 25) };
+        var stock = new (Vector3 p, Vector3 s, float yaw)[] { (new Vector3(-2.1f, 0.25f, -0.95f), new Vector3(0.5f, 0.5f, 0.5f), 10),
+            (new Vector3(-2.15f, 0.69f, -0.9f), new Vector3(0.38f, 0.38f, 0.38f), -14), (new Vector3(-1.7f, 0.2f, -1.05f), new Vector3(0.4f, 0.4f, 0.35f), 25) };
         foreach (var (p, sz, yaw) in stock) { LBox(shop, "Crate", crate, p, sz, Quaternion.Euler(0, yaw, 0)); }
-        Solid(shop, new Vector3(-2.7f, 0.5f, -0.25f), new Vector3(1.4f, 1.0f, 1.1f));
+        Solid(shop, new Vector3(-2.0f, 0.45f, -0.95f), new Vector3(1.0f, 0.9f, 0.6f));   // behind the counter line, off the customers' path
         // DRESS-UP CORNER: wardrobe + mirror + a hat stand and a stool, angled off the wall
         var hat = G(g, "Hat Stand"); hat.position = new Vector3(9.4f, 0, -31.4f); Solid(hat, new Vector3(0, 0.8f, 0), new Vector3(0.4f, 1.6f, 0.4f));
         LCyl(hat, "Pole", wood, new Vector3(0, 0.8f, 0), 0.04f, 1.6f);
@@ -313,7 +344,7 @@ public static class LevelHub
         var stool = G(g, "Stool"); stool.SetPositionAndRotation(new Vector3(8.3f, 0, -33.0f), Quaternion.Euler(0, 20, 0)); Solid(stool, new Vector3(0, 0.17f, 0), new Vector3(0.5f, 0.35f, 0.5f));
         LCyl(stool, "Stool", soft, new Vector3(0, 0.17f, 0), 0.25f, 0.35f);
         // READY: a waiting bench by the bell, slightly turned toward the tree (sit, ring, wait for the others)
-        var bench = G(g, "Waiting Bench"); bench.SetPositionAndRotation(new Vector3(-4.6f, 0, ZN - 1.1f), Quaternion.Euler(0, 165, 0));
+        var bench = G(g, "Waiting Bench"); bench.SetPositionAndRotation(new Vector3(-5.6f, 0, ZN - 1.9f), Quaternion.Euler(0, 160, 0));
         Solid(bench, new Vector3(0, 0.2f, 0), new Vector3(1.8f, 0.4f, 0.5f));
         LBox(bench, "Bench", wood, new Vector3(0, 0.2f, 0), new Vector3(1.8f, 0.4f, 0.5f));
         // TREE BASE: five presents piled on the west side of the pot (odd count, three sizes)
@@ -326,6 +357,7 @@ public static class LevelHub
         }
         // scale checks for review shots: 1.3 m elf posts (EditorOnly, stripped from builds)
         var refs = new GameObject("TEST_ScaleRefs") { tag = "EditorOnly" }.transform; refs.SetParent(g, false);
+        refs.gameObject.SetActive(false);   // only Shots turns them on (EditorOnly isn't stripped in editor Play mode)
         foreach (var p in new[] { new Vector3(-4.9f, 0, -26.0f), new Vector3(7.6f, 0, -24.5f), new Vector3(-1.2f, GAL, -32.5f), new Vector3(-1.6f, 0, -15.4f) })
         {
             var e = Prim(PrimitiveType.Capsule, refs, "Elf 1.3 m", M("BO_ElfRef", Palette.ElfPrimary), false);
@@ -356,117 +388,232 @@ public static class LevelHub
         RenderSettings.fogColor = new Color(0x6E / 255f, 0x5A / 255f, 0x7A / 255f); RenderSettings.fogDensity = 0.012f;
     }
 
-    static void TestRig()
+    // ------------------------------------------------------------------ the whole house open for testing: Workshop + Env_Hub (additive)
+    const string WorkshopPath = "Assets/Scenes/Workshop.unity";
+    static Vector3 L(float x, float z, float y = 0) => new Vector3(x, y, z + DZ);   // hub-local -> world
+
+    static void OpenHouse()
     {
-        var rig = new GameObject("TEST_Rig") { tag = "EditorOnly" };   // stripped from builds; delete at integration
-        var lg = new GameObject("Moon (test)"); lg.transform.SetParent(rig.transform, false);
-        lg.transform.rotation = Quaternion.Euler(55, -35, 0);
-        var l = lg.AddComponent<Light>(); l.type = LightType.Directional; l.color = Palette.KeyLight; l.intensity = 1.1f; l.shadows = LightShadows.Soft;
-        var gp = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Gameplay.prefab");
-        if (!gp) return;
-        var inst = (GameObject)PrefabUtility.InstantiatePrefab(gp);
-        PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-        var elf = inst.transform.Find("Elf");
-        if (elf)
-        {
-            elf.SetParent(rig.transform, true);
-            elf.SetPositionAndRotation(new Vector3(0, 0, -33.6f), Quaternion.identity);
-            foreach (var mb in elf.GetComponents<MonoBehaviour>())
-                if (mb && mb.GetType().Name == "PartCarrier") Object.DestroyImmediate(mb);   // needs the night's refs; walking only here
-        }
-        Object.DestroyImmediate(inst);
+        EditorSceneManager.OpenScene(WorkshopPath, OpenSceneMode.Single);
+        EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
     }
 
     // ------------------------------------------------------------------ the stopwatch: a CharacterController with the elf's settings walks waypoints
+    // Hub routes start at the arch (world z -6.2). "bench ->" rows walk the same route from each of the 4 bench spawns
+    // first and report the slowest bench.
     public static string Walk()
     {
-        if (EditorSceneManager.GetActiveScene().path != ScenePath) EditorSceneManager.OpenScene(ScenePath);
-        var rig = GameObject.Find("TEST_Rig"); if (rig) rig.SetActive(false);
-        var routes = new (string, Vector3[])[]
+        OpenHouse();
+        var arch = L(0, -14.3f);
+        var hub = new (string, Vector3[])[]
         {
-            ("front door -> shop counter",  new[] { V(0,-33.6f), V(-5.4f,-30.6f), V(-5.6f,-27.6f), At("HUB_Shop_Interact") }),
-            ("arch -> shop counter",        new[] { V(0,-14.3f), V(-7.2f,-17f), V(-7.6f,-22.5f), At("HUB_Shop_Interact") }),
-            ("arch -> ready bell",          new[] { V(0,-14.3f), At("HUB_Bell_Interact") }),
-            ("arch -> MAT_19",              new[] { V(0,-14.3f), At("MAT_19") }),
-            ("arch -> MAT_20",              new[] { V(0,-14.3f), V(6.8f,-17.8f), V(7.4f,-21f), V(7.3f,-26f), V(7.8f,-28.6f), At("MAT_20") }),
-            ("arch -> MAT_21",              new[] { V(0,-14.3f), V(-7.2f,-17f), At("MAT_21") }),
-            ("arch -> MAT_22",              new[] { V(0,-14.3f), V(7.6f,-18f), V(8f,-26f), V(7f,-31.5f), At("MAT_22") }),
-            ("arch -> W stair -> gallery -> slide top", new[] { V(0,-14.3f), V(-2.4f,-15.6f), V(-10.98f,-14.0f), V(-10.98f,-23.6f, GAL), V(-10f,-29f, GAL), V(-6f,-33f, GAL), V(6f,-33f, GAL), V(10f,-29f, GAL), V(9f,-22f, GAL), V(9f,-16.4f, GAL) }),
-            ("gallery E -> E stair down -> arch", new[] { V(10.98f,-24f, GAL), V(10.98f,-14.0f), V(0,-14.3f) }),
-            ("front door -> wardrobe",      new[] { V(0,-33.6f), At("HUB_Wardrobe_Interact") }),
+            ("shop counter",  new[] { arch, L(-4.5f,-16.8f), At("HUB_Shop_Interact") }),
+            ("ready bell",    new[] { arch, At("HUB_Bell_Interact") }),
+            ("tree (rug edge)", new[] { arch, L(0f,-17.6f) }),
+            ("MAT_19",        new[] { arch, At("MAT_19") }),
+            ("MAT_21",        new[] { arch, L(-9.6f,-14.2f), L(-11f,-14.6f), At("MAT_21") }),
+            ("MAT_20",        new[] { arch, L(6.8f,-17.8f), L(7.1f,-21f), L(7.1f,-26.2f), L(7.4f,-28.6f), At("MAT_20") }),
+            ("MAT_22",        new[] { arch, L(-9.6f,-14.2f), L(-11f,-14.6f), L(-11f,-23.5f), At("MAT_22") }),
+            ("MAT_10",        new[] { arch, L(-9.6f,-14.2f), L(-11f,-14.6f), At("MAT_10") }),
+            ("MAT_11",        new[] { arch, L(9.6f,-14.2f), L(11f,-14.6f), At("MAT_11") }),
+            ("MAT_12",        new[] { arch, L(5.2f,-21.3f), L(3.6f,-24.5f), At("MAT_12") }),
         };
-        var sb = new StringBuilder("route | walk s | reached | final y\n");
+        var other = new (string, Vector3[])[]
+        {
+            ("arch -> kitchen door -> kitchen", new[] { arch, L(-9.6f,-14.2f), L(-11f,-14.6f), L(-11f, KitchenDoorZ), new Vector3(-13.2f, 0, -11.8f) }),
+            ("arch -> postal door -> postal",   new[] { arch, L(9.6f,-14.2f), L(11f,-14.6f), L(11f, PostalDoorZ), new Vector3(13.2f, 0, -10.3f) }),
+            ("arch -> W stair -> gallery -> slide top", new[] { arch, L(-9f,-14.2f), L(-9f,-23.6f, GAL), L(-10f,-29f, GAL), L(-6f,-33f, GAL), L(6f,-33f, GAL), L(10f,-29f, GAL), L(11f,-22f, GAL), L(11f,-16.4f, GAL) }),
+            ("gallery -> E stair down -> arch", new[] { L(9f,-23.6f, GAL), L(9f,-14.2f), arch }),
+            ("front door -> shop counter",      new[] { L(0,-33.6f), L(-1.2f,-31.6f), L(-8.4f,-28.4f), L(-7.6f,-24.6f), At("HUB_Shop_Interact") }),
+            ("front door -> wardrobe",          new[] { L(0,-33.6f), At("HUB_Wardrobe_Interact") }),
+        };
+        var benches = new List<Vector3>();
+        foreach (var t in Object.FindObjectsByType<Transform>()) if (t.name == "Spawn" && t.position.z > -5f) benches.Add(t.position);
+        // the player elf and anything else with a controller would block the probe
+        var parked = new List<GameObject>();
+        foreach (var c in Object.FindObjectsByType<CharacterController>()) { parked.Add(c.gameObject); c.gameObject.SetActive(false); }
+        var sb = new StringBuilder($"{benches.Count} bench spawns\nroute | walk s | reached | final y\n");
         var go = new GameObject("WalkProbe") { hideFlags = HideFlags.HideAndDontSave };
         var cc = go.AddComponent<CharacterController>();
         cc.height = 1.3f; cc.radius = 0.28f; cc.center = new Vector3(0, 0.65f, 0); cc.stepOffset = 0.3f; cc.slopeLimit = 45f;
         try
         {
-            foreach (var (name, pts) in routes)
+            foreach (var (name, pts) in hub)
             {
-                go.transform.position = pts[0] + Vector3.up * 0.05f; Physics.SyncTransforms();
-                float t = 0, vy = 0; bool ok = true; const float dt = 0.02f, speed = 3.5f;
-                for (int i = 1; i < pts.Length && ok; i++)
+                var (t, ok, y) = Probe(cc, pts, sb);
+                float worst = 0; bool all = true;
+                foreach (var b in benches)
                 {
-                    float stuck = 0; var last = go.transform.position;
-                    while (true)
-                    {
-                        var p = go.transform.position; var to = pts[i] - p; to.y = 0;
-                        if (to.magnitude < 0.3f) break;
-                        vy = cc.isGrounded ? -2f : vy - 15f * dt;
-                        cc.Move(to.normalized * speed * dt + Vector3.up * vy * dt);
-                        t += dt;
-                        if ((go.transform.position - last).magnitude < 0.002f) stuck += dt; else stuck = 0;
-                        last = go.transform.position;
-                        if (stuck > 0.6f || t > 60f) { ok = false; sb.Append($"   stuck at {go.transform.position} heading to {pts[i]}\n"); break; }
-                    }
+                    var route = new List<Vector3> { b, new Vector3(b.x * 0.25f, 0, -4.0f) }; route.AddRange(pts);
+                    var (tb, okb, _) = Probe(cc, route.ToArray(), sb); worst = Mathf.Max(worst, tb); all &= okb;
                 }
-                sb.Append($"{name} | {t:0.0} | {(ok ? "yes" : "NO")} | {go.transform.position.y:0.00}\n");
+                sb.Append($"arch -> {name} | {t:0.0} | {(ok ? "yes" : "NO")} | {y:0.00}\n");
+                sb.Append($"bench -> {name} (slowest bench) | {worst:0.0} | {(all ? "yes" : "NO")} |\n");
+            }
+            foreach (var (name, pts) in other)
+            {
+                var (t, ok, y) = Probe(cc, pts, sb);
+                sb.Append($"{name} | {t:0.0} | {(ok ? "yes" : "NO")} | {y:0.00}\n");
             }
         }
-        finally { Object.DestroyImmediate(go); if (rig) rig.SetActive(true); }
+        finally { Object.DestroyImmediate(go); foreach (var p in parked) if (p) p.SetActive(true); }
         return sb.ToString();
     }
 
-    static Vector3 V(float x, float z, float y = 0) => new Vector3(x, y, z);
+    static (float, bool, float) Probe(CharacterController cc, Vector3[] pts, StringBuilder sb)
+    {
+        var go = cc.gameObject;
+        go.transform.position = pts[0] + Vector3.up * 0.05f; Physics.SyncTransforms();
+        float t = 0, vy = 0; bool ok = true; const float dt = 0.02f, speed = 3.5f;
+        for (int i = 1; i < pts.Length && ok; i++)
+        {
+            float stuck = 0; var last = go.transform.position;
+            while (true)
+            {
+                var p = go.transform.position; var to = pts[i] - p; to.y = 0;
+                if (to.magnitude < 0.3f) break;
+                vy = cc.isGrounded ? -2f : vy - 15f * dt;
+                cc.Move(to.normalized * speed * dt + Vector3.up * vy * dt);
+                t += dt;
+                if ((go.transform.position - last).magnitude < 0.002f) stuck += dt; else stuck = 0;
+                last = go.transform.position;
+                if (stuck > 0.6f || t > 60f) { ok = false; sb.Append($"   stuck at {go.transform.position} heading to {pts[i]}\n"); break; }
+            }
+        }
+        return (t, ok, go.transform.position.y);
+    }
+
     static Vector3 At(string n) { var g = GameObject.Find(n); var p = g ? g.transform.position : Vector3.zero; p.y = Mathf.Max(0, p.y - 0.4f); return p; }
 
-    // ------------------------------------------------------------------ screenshots from eye height (1.0 m above the floor you stand on)
+    // ------------------------------------------------------------------ screenshots from eye height (1.0 m above the floor you stand on), the whole house open
     public static string Shots()
     {
-        if (EditorSceneManager.GetActiveScene().path != ScenePath) EditorSceneManager.OpenScene(ScenePath);
-        var rig = GameObject.Find("TEST_Rig");
-        var elf = rig ? rig.transform.Find("Elf") : null; if (elf) elf.gameObject.SetActive(false);
+        OpenHouse();
+        var parked = new List<GameObject>();
+        foreach (var c in Object.FindObjectsByType<CharacterController>()) { parked.Add(c.gameObject); c.gameObject.SetActive(false); }
+        Transform refs = null;
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include)) if (t.name == "TEST_ScaleRefs") refs = t;
+        if (refs) refs.gameObject.SetActive(true);
         var poses = new (string, Vector3, Vector3)[]
         {
-            ("frontdoor",      new Vector3(0, 1f, -33.6f),       new Vector3(-12, 0, 0)),
-            ("arch",           new Vector3(0, 1f, -14.3f),       new Vector3(-10, 180, 0)),
-            ("counter",        new Vector3(-3.2f, 1f, -24.6f),   new Vector3(0, 246, 0)),
-            ("lounge_board",   new Vector3(-3.4f, 1f, -19.6f),   new Vector3(-22, 10, 0)),
-            ("fireplace",      new Vector3(4.5f, 1f, -27.5f),    new Vector3(0, 72, 0)),
-            ("stair_w",        new Vector3(-6.5f, 1f, -13.9f),   new Vector3(-12, 235, 0)),
-            ("gallery_s",      new Vector3(0, GAL + 1f, -32f), new Vector3(14, 0, 0)),
-            ("gallery_w",      new Vector3(-10f, GAL + 1f, -33.8f), new Vector3(2, 40, 0)),
-            ("dressup",        new Vector3(2.5f, 1f, -29.5f),    new Vector3(-2, 118, 0)),
-            ("slide_top",      new Vector3(9f, GAL + 1f, -18.5f), new Vector3(14, 320, 0)),
+            ("bench_P2",       new Vector3(-2.5f, 1f, -2.2f),     new Vector3(-6, 180, 0)),
+            ("bench_P4",       new Vector3(7.5f, 1f, -2.2f),      new Vector3(-6, 209, 0)),
+            ("arch",           L(0, -14.6f, 1f),                  new Vector3(-10, 180, 0)),
+            ("frontdoor",      L(0, -33.6f, 1f),                  new Vector3(-12, 0, 0)),
+            ("counter",        L(-1.8f, -19.4f, 1f),              new Vector3(0, 249, 0)),
+            ("lounge_board",   L(-3.4f, -21.6f, 1f),              new Vector3(-24, 10, 0)),
+            ("fireplace",      L(4.5f, -27.5f, 1f),               new Vector3(0, 72, 0)),
+            ("stair_w",        L(-4.5f, -14.6f, 1f),              new Vector3(-12, 228, 0)),
+            ("kitchen_door",   new Vector3(-15.5f, 1f, -11.8f),   new Vector3(-4, 90, 0)),
+            ("postal_door",    new Vector3(15.5f, 1f, -10.3f),    new Vector3(-4, 270, 0)),
+            ("corridor_w",     L(-11f, -15.2f, 1f),               new Vector3(0, 180, 0)),
+            ("gallery_s",      L(0, -32f, GAL + 1f),              new Vector3(14, 0, 0)),
+            ("gallery_w",      L(-10f, -33.8f, GAL + 1f),         new Vector3(2, 40, 0)),
+            ("dressup",        L(2.5f, -29.5f, 1f),               new Vector3(-2, 118, 0)),
+            ("slide_top",      L(11f, -18.5f, GAL + 1f),          new Vector3(14, 300, 0)),
         };
         Directory.CreateDirectory("Screenshots");
         foreach (var (n, p, e) in poses) Pose($"Screenshots/hub_{n}.png", p, Quaternion.Euler(e), false);
-        // plan view (roof hidden), for the PR
-        var roof = GameObject.Find("Roof"); if (roof) roof.SetActive(false);
-        Pose("Screenshots/hub_plan.png", new Vector3(0, 60f, -24.3f), Quaternion.Euler(90, 0, 0), true);
-        if (roof) roof.SetActive(true);
-        if (elf) elf.gameObject.SetActive(true);
+        // plan view of the hall + hub (hub roof and LVL_Grand ceilings hidden)
+        var hidden = new List<Renderer>();
+        foreach (var r in Object.FindObjectsByType<Renderer>())
+            if (r.enabled && r.bounds.min.y > 3.5f) { hidden.Add(r); r.enabled = false; }
+        bool fog = RenderSettings.fog; RenderSettings.fog = false;   // 80 m of exp2 haze would hide everything
+        Pose("Screenshots/hub_plan.png", new Vector3(0, 80f, -10f), Quaternion.Euler(90, 0, 0), true, 22f);
+        RenderSettings.fog = fog;
+        foreach (var r in hidden) r.enabled = true;
+        if (refs) refs.gameObject.SetActive(false);
+        foreach (var p in parked) if (p) p.SetActive(true);
         return $"{poses.Length + 1} shots in Screenshots/hub_*.png";
     }
 
-    static void Pose(string path, Vector3 pos, Quaternion rot, bool ortho)
+    // ------------------------------------------------------------------ LVL_Grand after the re-lay: the lounge is gone, the hall's south wall is an arch
+    public static string RelayGrand()
+    {
+        const string path = "Assets/Art/Prefabs/Level/LVL_Grand.prefab";
+        var root = PrefabUtility.LoadPrefabContents(path);
+        var log = new StringBuilder($"LVL_Grand root at {root.transform.position}\n");
+        try
+        {
+            var all = root.GetComponentsInChildren<Transform>(true);
+            Vector3? sign = null;
+            foreach (var t in all) if (t && t.name == "Sign LOUNGE") sign = t.position;
+            int gone = 0;
+            foreach (var t in all)
+            {
+                if (!t) continue;
+                var n = t.name; var p = t.position;
+                bool lounge = p.z < -5.3f && p.z > -13.3f && Mathf.Abs(p.x) < 12.2f && p.y < 4f;
+                bool drop = n == "Lounge Ceiling" || n == "Big Bauble" || n.Contains("LOUNGE") || (n == "Beam" && lounge)
+                            || (n == "Sign Trim" && sign.HasValue && Vector3.Distance(p, sign.Value) < 0.6f);
+                if (drop) { Object.DestroyImmediate(t.gameObject); gone++; }
+            }
+            log.Append($"removed {gone} lounge pieces (ceiling, beams, baubles, the LOUNGE sign)\n");
+            // the hall's south wall (z -5) is now the 12 m x 4.2 m arch: split the high wall and the 3.6 m rail around it
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (!t || Mathf.Abs(t.position.z + 5f) > 0.1f || t.lossyScale.x < 20f) continue;
+                if (t.name == "High Wall") { SplitAroundArch(t, 4.2f); log.Append("split High Wall at z -5\n"); }
+                else if (t.name == "Rail 3.6") { SplitAroundArch(t, float.MaxValue); log.Append("split Rail 3.6 at z -5\n"); }
+            }
+            // curtains on the hall's centre south window must clear the arch top
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t && t.name == "Curtain Fold" && Mathf.Abs(t.position.x) < 6f && Mathf.Abs(t.position.z + 4.72f) < 0.1f)
+                {
+                    const float top = 6.95f, bottom = 4.35f;
+                    t.position = new Vector3(t.position.x, (top + bottom) / 2, t.position.z);
+                    var s = t.localScale; s.y = (top - bottom) / 2; t.localScale = s;
+                }
+            // VFX PR #7: hanging decor swings when an elf walks under it, so it can't be static-batched (other static flags stay)
+            var swing = new HashSet<string> { "Bauble", "Big Bauble", "Wreath", "Lamp Drum", "Lamp Cap", "Lamp Base", "Lamp Cord", "Star Cord", "Star Point" };
+            int unbatched = 0;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t && swing.Contains(t.name))
+                {
+                    var f = GameObjectUtility.GetStaticEditorFlags(t.gameObject);
+                    if ((f & StaticEditorFlags.BatchingStatic) != 0) { GameObjectUtility.SetStaticEditorFlags(t.gameObject, f & ~StaticEditorFlags.BatchingStatic); unbatched++; }
+                }
+            log.Append($"BatchingStatic off on {unbatched} hanging pieces (VFX swing)\n");
+            // the hub loads with the house
+            var loader = System.Type.GetType("ElfWorkshop.HubLoader, Assembly-CSharp");
+            if (loader == null) log.Append("HubLoader type MISSING (compile Assets/Art/Scripts/Level/HubLoader.cs first)\n");
+            else if (!root.GetComponent(loader)) { root.AddComponent(loader); log.Append("added HubLoader\n"); }
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        // the scene must be in the build list for SceneManager to load it
+        var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+        if (!scenes.Exists(sc => sc.path == ScenePath)) { scenes.Add(new EditorBuildSettingsScene(ScenePath, true)); EditorBuildSettings.scenes = scenes.ToArray(); log.Append("added Env_Hub to the build scenes\n"); }
+        return log.ToString();
+    }
+
+    // Replace a long piece on the z -5 wall line by the parts left and right of the arch (x -6..6) and, when the piece
+    // reaches above archTop, the part over the arch.
+    static void SplitAroundArch(Transform t, float archTop)
+    {
+        var p = t.position; var s = t.lossyScale;
+        float x0 = p.x - s.x / 2, x1 = p.x + s.x / 2, y0 = p.y - s.y / 2, y1 = p.y + s.y / 2;
+        void Piece(float a, float b, float c, float d)
+        {
+            if (b - a < 0.02f || d - c < 0.02f) return;
+            var go = Object.Instantiate(t.gameObject, t.parent); go.name = t.name;
+            go.transform.position = new Vector3((a + b) / 2, (c + d) / 2, p.z);
+            go.transform.localScale = new Vector3(b - a, d - c, s.z);
+        }
+        Piece(x0, -ArchW / 2, y0, y1);
+        Piece(ArchW / 2, x1, y0, y1);
+        if (y1 > archTop) Piece(-ArchW / 2, ArchW / 2, Mathf.Max(y0, archTop), y1);
+        Object.DestroyImmediate(t.gameObject);
+    }
+
+    static void Pose(string path, Vector3 pos, Quaternion rot, bool ortho, float orthoSize = 13.5f)
     {
         var go = new GameObject("HubShotCam") { hideFlags = HideFlags.HideAndDontSave };
         try
         {
             var cam = go.AddComponent<Camera>(); cam.fieldOfView = 70f; cam.nearClipPlane = 0.05f; cam.farClipPlane = 200f;
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Palette.Backdrop;
-            if (ortho) { cam.orthographic = true; cam.orthographicSize = 13.5f; }
+            if (ortho) { cam.orthographic = true; cam.orthographicSize = orthoSize; }
             go.transform.SetPositionAndRotation(pos, rot);
             var data = go.AddComponent<UniversalAdditionalCameraData>(); data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
