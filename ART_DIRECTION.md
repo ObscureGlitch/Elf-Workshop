@@ -25,7 +25,7 @@ The jam build was made for WebGL. The paid Steam version runs on Windows desktop
 - **Low preset (the slider):** the jam settings (one shadowed light, no SSAO, half-res bloom). The game must still look like itself there.
 
 **The hub and the giant tree:**
-- The **main hub** is a tall hall (7.2 m or more, with timber trusses) around **one giant tree, 6-7 m tall**. It's modelled properly (tiered and chunky, with a short trunk, never a stretched model). It has emissive bulbs that slowly chase, a big gold star with a real light, and presents piled at its base. It is the landmark you can see from every doorway, and every room's "way back" points to it.
+- The **main hub** is a tall hall (7.2 m or more, with timber trusses) around **one giant tree, about 12 m tall (Spec-Hub; atrium ~15 m)**. It's modelled properly (tiered and chunky, with a short trunk, never a stretched model). It has emissive bulbs that slowly chase, a big gold star with a real light, and presents piled at its base. It is the landmark you can see from every doorway, and every room's "way back" points to it.
 - The hub has a **walk-up shop counter** (Santa's Shop: striped awning, price tags as gift tags, coin jar) and the **lounge corner** (fire, sofa, cocoa). The hub stays warm gold; the work rooms keep their own accent (kitchen copper, postal red/cream, repair tin/teal, belt room yellow/slate), so you always know which room you're in.
 - Santa is **never** seen. The "To Santa" hatches stay the hint.
 
