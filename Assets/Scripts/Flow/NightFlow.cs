@@ -26,8 +26,6 @@ namespace ElfWorkshop
         [SerializeField] Transform partsRow;             // bench top, where loose parts are laid out (+X = along the row)
         [SerializeField] Wrappable[] toyPrefabs;         // round 1 is always [0]; 2-3 and 4-5 get shuffled
         [SerializeField] float toyScale = 0.5f;          // prefabs are diorama-sized; half size reads in first person
-        [SerializeField] float buildSeconds = 20f;
-        [SerializeField] float wrapSeconds = 30f;
         [SerializeField] float revealSeconds = 3.5f;
         [SerializeField] float standingsSeconds = 3.5f;
         [SerializeField] float reach = 3f;               // how far the elf can grab a part
@@ -481,6 +479,7 @@ namespace ElfWorkshop
             nightLog.Clear();
             demoBonusCoins = 0; demoEnd = demoHandIn = demoJumpFinal = demoFinale = false; // demo menu never leaks into a new night
             ResetStats();
+            bellRang = quotaMet = false;
             hotGlueLeft = shop.HotGlueFixesPerNight();
             quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
             SessionLog.Log("night_start", $"night {night} players {(Online ? online.PlayerCount : players)} online {Online}", quota);
@@ -502,7 +501,7 @@ namespace ElfWorkshop
                 }
                 nightLog.Add(roundScores);
                 rounds.EndRound(); // adds to totals; starts the next round or ends the night
-                while (!nightOver && (demoFinale || (demoJumpFinal && rounds.CurrentRound < rounds.RoundsPerNight)))
+                while (!nightOver && (demoFinale || BellOut || (demoJumpFinal && rounds.CurrentRound < rounds.RoundsPerNight)))
                 { var zero = new int[players]; for (int p = 0; p < players; p++) rounds.SubmitScore(p, 0); nightLog.Add(zero); rounds.EndRound(); }
                 demoJumpFinal = demoFinale = false;
                 if (Online) { myRounds.Add(roundScores[0]); StartCoroutine(Await(online.PostScores(myRounds, nightOver))); }
@@ -524,7 +523,8 @@ namespace ElfWorkshop
             UseStation(Online ? Mathf.Max(0, online.LocalIndex) : 0); // big map: your own bench, belts and panel
             turnRound = round;
             demoEnd = demoHandIn = false;
-            emergencyFailed = false;
+            unfixedEmergency = false;
+            clocks = !(night == 1 && round == 1); // the guided first round has no clocks (Spec-Onboarding)
             curPlayer = Mathf.Clamp(player, 0, 3);
             wrapStation.SheetScale = shop.SheetScale(); wrapStation.MaxTape = shop.MaxTapeLength();
             wrapStation.MaxStrips = shop.TapeStripCap(); wrapStation.ShowWeakSpots = shop.ShowWeakSpots();
@@ -540,6 +540,8 @@ namespace ElfWorkshop
                 if (finalRoundDouble && round == rounds.RoundsPerNight) tv.Flash("FINAL ROUND: double points!");
             }
             bannerText.text = scavenging ? "<b>Find the parts!</b>" : $"New order: <b>{Nice(prefab.name)}</b>!"; // the TV shows the wanted toy
+            if ((round == 3 || round == 5) && ProjectedCoins(0, DoneRounds) < quota * 0.9f) // Spec-Rounds-M1 6
+            { bannerText.text += "\n<color=#F5A623><b>Quota in danger!</b></color>"; if (tv) tv.Flash("Quota in danger!"); }
             yield return new WaitForSeconds(1.5f);
             bannerText.text = "";
 
@@ -547,15 +549,17 @@ namespace ElfWorkshop
             // Build: look at a part on the bench, E / right-click to attach it. Bottom part first.
             // Build (vault/Design/Building.md): grab the next part off the belt (E), carry it on a spring,
             // and bring it to the one glowing ghost slot on the bench; it snaps in by itself.
-            // One round timer (Building.md): 75 s + 5 s per part covers hunt, build, wrap and hand-in.
-            float left = scavenging ? (night == 1 && round == 1 ? 110f : 75f) + 5f * currentToy.Required : buildSeconds; // first round: time to learn the map
-            SessionLog.Log("round_start", $"round {round} elf {player} {prefab.name}", left);
+            // Stage clocks (Spec-Rounds-M1): hunt, build, wrap, send each have a par; only the round total sets the payout.
+            SessionLog.Log("round_start", $"round {round} elf {player} {prefab.name}", clocks ? Tuning.Cap(currentToy.Required) : 0f);
             float buildStart = Time.time;
-            if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
-            for (; left > 0f && !currentToy.Complete; left -= demoFreeze ? 0f : Time.deltaTime)
+            elapsed = 0f;
+            bool autoSent = false;                    // the cap, the closing bell or "time's up": the gift goes as it is
+            if (events) events.BeginRound(round, nightSeed);
+            SetStage(scavenging ? Stage.Hunt : Stage.Build);
+            while (!currentToy.Complete)
             {
                 if (Paused) { yield return null; continue; }
-                SetTimer(left);
+                if (ClockTick() || demoEnd) { autoSent = true; break; }
                 if (scavenging)
                 {
                     bool was = events && events.Blocking;
@@ -563,9 +567,8 @@ namespace ElfWorkshop
                     CountFix(was);
                     elf.CanMove = !(events && events.PanelOpen) && !DemoMenuOpen;
                     ScavengeTick();
+                    if (CurrentStage == Stage.Hunt && currentToy.Placed + bag.Count >= currentToy.Required) SetStage(Stage.Build);
                     UpdateEmergencyFx();
-                    if (events && events.Expired) { emergencyFailed = true; left = 0f; break; } // emergency not fixed in time
-                    if (demoEnd) { left = 0f; break; }
                     string glue = HotGlue(); // reads the G key: always runs, whatever the hint shows
                     if (events && events.Blocking) hintText.text = CaptureHint + $"<color=#{PropsHex}><b>{events.Prompt}</b></color>" + glue;
                     yield return null; continue;
@@ -607,21 +610,18 @@ namespace ElfWorkshop
 
             // Wrap (vault/Design/Wrapping.md): fold the four flaps of the sheet over the toy, tape them down.
             // Look at the gift + E (or Enter) hands it in.
-            wrapStation.Begin(currentToy.transform);
-            if (!scavenging) { left = wrapSeconds; if (events) events.BeginRound(round, nightSeed); }
+            if (!autoSent) { wrapStation.Begin(currentToy.transform); SetStage(Stage.Wrap); }
             TakeConfirm();
-            for (; left > 0f; left -= demoFreeze ? 0f : Time.deltaTime)
+            while (!autoSent)
             {
                 if (Paused) { yield return null; continue; }
-                SetTimer(left);
+                if (ClockTick() || demoEnd) { autoSent = true; break; }
                 bool was = events && events.Blocking;
                 if (events) events.Tick(elf.AimRay);
                 string glue = HotGlue();
                 CountFix(was);
                 UpdatePartArrow();
                 UpdateEmergencyFx();
-                if (events && events.Expired) { emergencyFailed = true; break; }
-                if (demoEnd) { left = 0f; break; }
                 if (demoHandIn && !(events && events.Blocking)) { demoHandIn = false; break; }
                 bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
                 elf.CanMove = !panel && !DemoMenuOpen;
@@ -657,39 +657,32 @@ namespace ElfWorkshop
             elf.NoSprint = false;
             wrapStation.End();
             ShowPrompt(null);
-            bool unfixed = events && events.Blocking;
-            bool timedOut = left <= 0f || emergencyFailed; // the clock ran out, or an emergency did
+            bool unfixed = unfixedEmergency || (events && events.Blocking); // sent mid-emergency (cap / bell) counts too
             if (events) events.EndRound();
             UpdateEmergencyFx(); HidePartArrow();
             timerText.text = hintText.text = ""; shownSecond = -1;
             timerText.transform.localScale = Vector3.one; if (timerColor != Color.clear) timerText.color = timerColor;
-            if (timedOut) SessionLog.Log(emergencyFailed ? "round_failed_emergency" : "round_failed_time", $"round {turnRound}");
-            if (timedOut)
-            {
-                lastScore = 0; scoreNotes = "";
-                bannerText.text = emergencyFailed
-                    ? "<size=170%><color=#E0362B><b>EMERGENCY FAILED!</b></color></size>\nGift lost: no coins this round"
-                    : "<size=170%><color=#E0362B><b>TIME'S UP!</b></color></size>\nGift failed: no coins this round";
-                if (tv) tv.Flash("Time's up!");
-                Sfx.Play("sfx_bonk");
-                yield return new WaitForSeconds(revealSeconds);
-                bannerText.text = "";
-                Destroy(currentToy.gameObject);
-                yield break;
-            }
-
             // Off it goes on the outgoing belt, then Santa's test.
             // Scored the moment it's handed in (no shake, no wait); it rides off through the hatch while the score shows.
+            // Soft fails (Spec-Rounds-M1 5): the payout multiplier rides on the score, so coins scale the same way.
             bool doubled = finalRoundDouble && round == rounds.RoundsPerNight;
-            scoreNotes = (unfixed ? $"   ·   Emergency not fixed ×{EventDirector.UnfixedMultiplier:0.00}" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
+            int parts = currentToy.Required;
+            bool late = clocks && elapsed > Tuning.RoundPar(parts) + Tuning.RoundGrace;
+            float pay = Tuning.Payout(clocks ? elapsed : 0f, parts, autoSent, unfixed);
+            string why = autoSent ? (BellOut ? "Closing bell" : "Out of time: sent as it was") : late ? "Late" : "";
+            if (unfixed) why += (why.Length > 0 ? " + " : "") + "Emergency not fixed";
+            scoreNotes = (pay < 1f ? $"   ·   {why} ×{pay:0.00}" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
+            if (autoSent) Sfx.Play("sfx_bonk");
             lastScore = 0;
-            judge.Judge(currentToy.Shortfall, (unfixed ? EventDirector.UnfixedMultiplier : 1f) * (doubled ? 2f : 1f));
+            judge.Judge(currentToy.Shortfall, pay * (doubled ? 2f : 1f));
             var ride = StartCoroutine(RideOutBelt());
             int earned = Coins(turnRound - 1, lastScore);
-            SessionLog.Log("payout", $"round {turnRound} score {lastScore}", earned);
+            SessionLog.Log("payout", $"round {turnRound} score {lastScore} x{pay:0.00} {why}", earned);
+            GiftSent?.Invoke(curPlayer, turnRound, pay > 0f ? Mathf.RoundToInt(earned / pay) : earned, pay, earned);
+            RoundFinished?.Invoke(curPlayer, turnRound);
             detailText.text += $"\n<size=170%><color=#F5C542><b>+{earned} coins</b></color></size>"; // what you just earned
             if (tv) tv.Flash($"Santa says: {lastScore}!");
-            if (quotaBar && !Online) quotaBar.Set(TeamCoins() + Coins(turnRound - 1, lastScore), quota, $"Team: {TeamCoins() + Coins(turnRound - 1, lastScore)} of {quota} coins");
+            if (!Online) UpdateQuotaBar(earned, 1);
             if (!Online) Juice.CoinsEarned(Coins(turnRound - 1, lastScore), judge.Toy ? judge.Toy.transform.position : judge.transform.position); // VFX: "+N" flies into the coin bar
             yield return new WaitForSeconds(revealSeconds);
             scoreText.text = detailText.text = "";
@@ -826,6 +819,100 @@ namespace ElfWorkshop
         // wrapped gift; Netcode may then freeze the local copy and drive it with the host's pose until it's sent.
         public event System.Action<Transform> GiftReady;
         bool giftRemote, remoteSend;
+
+        // ---- Stage clocks, soft fails, closing bell (vault/Design/Spec-Rounds-M1.md) ----------------------------
+        public enum Stage { Hunt, Build, Wrap, Send }
+        public event System.Action<int, Stage> StageChanged;                       // (elf, stage)
+        public event System.Action<int, Stage, float, float, float> StageClock;    // (elf, stage, seconds in stage, par, grace), once a second
+        public event System.Action<int, int, int, float, int> GiftSent;            // (elf, round, raw coins, multiplier, coins)
+        public event System.Action<int, int, int> QuotaChanged;                    // (team coins, quota, projected stars or -1 before round 3)
+        public event System.Action<float> ClosingBellStarted;                      // seconds left
+        public event System.Action<int, int> RoundFinished;                        // (elf, round)
+        [SerializeField] RoundTuning tuning;
+        RoundTuning Tuning => tuning ? tuning : (tuning = ScriptableObject.CreateInstance<RoundTuning>());
+        public Stage CurrentStage { get; private set; }
+        float elapsed, stageStart, bellEnd;
+        bool clocks, unfixedEmergency, bellRang;
+        int clockSecond = -1;
+        static readonly string[] StageNames = { "HUNT", "BUILD", "WRAP", "SEND" };
+        static readonly Color Amber = new Color(0.96f, 0.65f, 0.14f), Red = new Color(0.88f, 0.21f, 0.17f);
+
+        void SetStage(Stage st)
+        {
+            CurrentStage = st; stageStart = elapsed; clockSecond = shownSecond = -1;
+            SessionLog.Log("stage", $"round {turnRound} {st}", elapsed);
+            StageChanged?.Invoke(curPlayer, st);
+            if (st == Stage.Wrap && events) events.Arm(Mathf.Lerp(Tuning.EmergencyWrapMin, Tuning.EmergencyWrapMax, events.WrapDelay));
+        }
+
+        // Every frame of a round. True = stop now and send the gift as it is (the cap or the closing bell).
+        bool ClockTick()
+        {
+            if (!demoFreeze) elapsed += Time.deltaTime;
+            if (events && CurrentStage == Stage.Hunt && elapsed >= Tuning.EmergencyHuntAt) events.Arm(0f);
+            if (events && events.Expired) // soft fail: x0.5 and the emergency clears itself
+            {
+                unfixedEmergency = true; events.AutoClear();
+                StartCoroutine(Flash($"<color=#E0362B><b>Emergency not fixed!</b></color>\nThis gift pays ×{Tuning.UnfixedEmergency:0.##}"));
+            }
+            float inStage = elapsed - stageStart, par = Tuning.Par(CurrentStage, currentToy.Required), grace = Tuning.Grace(CurrentStage);
+            if ((int)inStage != clockSecond) { clockSecond = (int)inStage; StageClock?.Invoke(curPlayer, CurrentStage, inStage, par, grace); }
+            if (Online && !bellRang && OtherElfDone())
+            {
+                bellRang = true; bellEnd = Time.time + Tuning.ClosingBell;
+                ClosingBellStarted?.Invoke(Tuning.ClosingBell);
+                SessionLog.Log("closing_bell", $"round {turnRound}", Tuning.ClosingBell);
+                Sfx.Play("sfx_jingle");
+                StartCoroutine(Flash($"<b>Closing bell in {Tuning.ClosingBell:0} s!</b>"));
+            }
+            ShowClock(inStage, par, grace);
+            return BellOut || (clocks && elapsed >= Tuning.Cap(currentToy.Required));
+        }
+
+        bool BellOut => bellRang && Time.time >= bellEnd;
+        bool OtherElfDone()
+        {
+            for (int i = 0; i < online.Standings.Count; i++) if (i != online.LocalIndex && online.Standings[i].done) return true;
+            return false;
+        }
+
+        // The stage strip's clock (UI.md): amber over par, red over par + grace; the round's late / auto-send line under it.
+        void ShowClock(float inStage, float par, float grace)
+        {
+            if (timerColor == Color.clear) timerColor = timerText.color;
+            int parts = currentToy.Required;
+            float late = Tuning.RoundPar(parts) + Tuning.RoundGrace, cap = Tuning.Cap(parts);
+            int sec = (int)elapsed;
+            if (sec != shownSecond)
+            {
+                shownSecond = sec;
+                string line = clocks ? $"{StageNames[(int)CurrentStage]}  {Clock(inStage)}<size=60%>  par {Clock(par)}</size>" : StageNames[(int)CurrentStage];
+                if (clocks && elapsed > late) line += $"\n<size=60%>Late ×{Tuning.Payout(elapsed, parts, false, false):0.00}   ·   sends itself in {Mathf.CeilToInt(cap - elapsed)}</size>";
+                if (bellRang) line += $"\n<size=60%>Closing bell {Mathf.Max(0, Mathf.CeilToInt(bellEnd - Time.time))}</size>";
+                timerText.text = line;
+            }
+            bool hurry = (clocks && cap - elapsed <= 15f) || (bellRang && bellEnd - Time.time <= 15f);
+            timerText.color = hurry || (clocks && inStage > par + grace) ? Red : clocks && inStage > par ? Amber : timerColor;
+            timerText.transform.localScale = Vector3.one * (hurry ? 1.15f + 0.15f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f);
+        }
+
+        static string Clock(float s) => $"{(int)s / 60}:{(int)s % 60:00}";
+
+        // Rounds this device has finished tonight (online: posted), for "on pace" and the quota warnings.
+        int DoneRounds => Online ? myRounds.Count : nightLog.Count;
+
+        // Team coins so far + the average per finished gift x the gifts still to come (Spec-Rounds-M1 6).
+        int ProjectedCoins(int pending, int doneRounds)
+        {
+            int elves = Online ? Mathf.Max(1, online.Standings.Count) : players;
+            int finished = 0;
+            if (Online) foreach (var st in online.Standings) finished += st.rounds.Length;
+            else finished = nightLog.Count * players;
+            finished += doneRounds - DoneRounds; // the pending gift
+            int c = TeamCoins() + pending;
+            if (finished <= 0) return c;
+            return c + Mathf.FloorToInt(c / (float)finished * Mathf.Max(0, rounds.RoundsPerNight * elves - finished));
+        }
         public void FreezeGiftForNetwork()
         {
             if (!currentToy) return;
@@ -839,18 +926,12 @@ namespace ElfWorkshop
         public void SendGiftNow() { if (giftRemote) remoteSend = true; } // host accepted SendPress: hand it in like Enter
         int shownSecond = -1;
         Color timerColor = Color.clear;
-        void SetTimer(float left)
-        {
-            if (timerColor == Color.clear) timerColor = timerText.color;
-            int sec = Mathf.CeilToInt(left);
-            if (sec != shownSecond) { shownSecond = sec; timerText.text = sec.ToString(); }
-            bool hurry = left <= 15f; // last 15 s: red and pulsing
-            timerText.color = hurry ? new Color(0.88f, 0.21f, 0.17f) : timerColor;
-            timerText.transform.localScale = Vector3.one * (hurry ? 1.15f + 0.15f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f);
-        }
 
         bool quotaOutlined;
-        void UpdateQuotaBar()
+        int lastQuotaCoins = -1, lastQuotaStars = -2;
+        bool quotaMet;
+        // pending: coins of the gift just scored but not logged yet (shown on the result card).
+        void UpdateQuotaBar(int pending = 0, int pendingRounds = 0)
         {
             if (!quotaBar) return;
             quotaBar.gameObject.SetActive(true);
@@ -860,8 +941,12 @@ namespace ElfWorkshop
                 var label = quotaBar.GetComponentInChildren<TMP_Text>(true);
                 if (label) { label.outlineWidth = 0.2f; label.outlineColor = new Color32(0x3B, 0x22, 0x14, 0xFF); }
             }
-            int c = TeamCoins();
-            quotaBar.Set(c, quota, $"Team: {c} of {quota} coins");
+            int c = TeamCoins() + pending;
+            int done = DoneRounds + pendingRounds;
+            int stars = done >= 2 ? Economy.Stars(ProjectedCoins(pending, done), quota) : -1; // "On pace" after round 2
+            quotaBar.Set(c, quota, $"Team: {c} of {quota} coins" + (stars >= 0 ? $"   ·   on pace for {stars}★" : ""));
+            if (c != lastQuotaCoins || stars != lastQuotaStars) { lastQuotaCoins = c; lastQuotaStars = stars; QuotaChanged?.Invoke(c, quota, stars); }
+            if (c >= quota && !quotaMet) { quotaMet = true; StartCoroutine(Flash("<color=#F5C542><b>Quota met!</b></color>")); if (tv) tv.Flash("Quota met!"); }
         }
 
         // ---- night awards (UI Text.md "Awards"): stats per elf this night, one card per elf --------------------
@@ -1109,7 +1194,6 @@ namespace ElfWorkshop
 
         // Emergency: a beacon on the fix panel / pile and a big red pulsing line at the top centre.
         GameObject emergencyBeacon; TMP_Text emergencyBanner;
-        bool emergencyFailed;
         void UpdateEmergencyFx()
         {
             bool on = events && events.Blocking && events.Target;
@@ -1235,6 +1319,7 @@ namespace ElfWorkshop
         void PickUpGift()
         {
             carryingGift = true;
+            SetStage(Stage.Send);
             wrapStation.End();
             var me = elf.GetComponent<CharacterController>(); // the carried gift must not shove the elf
             foreach (var c in currentToy.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(me, c, true);
@@ -1263,6 +1348,7 @@ namespace ElfWorkshop
         void PutGiftDown()
         {
             carryingGift = false;
+            SetStage(Stage.Wrap); // the wrapping is editable again until it's picked up
             var body = currentToy.GetComponent<Rigidbody>();
             var p = body.position;
             if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var hit, 3f, ~0, QueryTriggerInteraction.Ignore))
