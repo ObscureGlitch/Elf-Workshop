@@ -17,6 +17,8 @@ namespace ElfWorkshop
         [SerializeField] ViewModelTools tools;
         [SerializeField] float benchTop = 0.6f;
         [SerializeField] float reach = 3f;
+        [SerializeField] GameObject clampPrefab;        // Game art: Coop/Clamp (empty = grey cube)
+        [SerializeField] Material springyDecal;         // Game art: M_SpringyFlap sticker over a springy flap until it is pinned
         const float MinTape = 0.1f, TapeStep = 0.02f, TapeBoost = 0.5f;
 
         // Shop upgrades (Shop.cs): NightFlow sets these each round.
@@ -62,6 +64,7 @@ namespace ElfWorkshop
         // Before the gift is judged: springy flaps that were not pinned do not hold (they spring open).
         public void ReleaseSpringy()
         {
+            foreach (var f in flaps) if (f) Sticker(f, false);   // the gift leaves the bench: no stickers on it
             foreach (var f in flaps) if (f && f.Springy && !f.Pinned && f.Folded) f.SpringOpen(true);
         }
 
@@ -233,10 +236,10 @@ namespace ElfWorkshop
         void PutClamp(PaperFlap f)
         {
             ClampsLeft--;
-            var c = GameObject.CreatePrimitive(PrimitiveType.Cube); // placeholder until a real clamp model
-            Destroy(c.GetComponent<Collider>());
+            var c = clampPrefab ? Instantiate(clampPrefab) : GameObject.CreatePrimitive(PrimitiveType.Cube);
+            if (!clampPrefab) { Destroy(c.GetComponent<Collider>()); c.transform.localScale = Vector3.one * 0.05f; }
             c.name = "Clamp"; c.transform.SetParent(f.transform.parent, true);
-            c.transform.position = f.Centre; c.transform.localScale = Vector3.one * 0.05f;
+            c.transform.position = f.Centre;
             f.Clamp = c;
             Sfx.Play("sfx_pop", f.Centre, 0.8f);
         }
@@ -251,11 +254,29 @@ namespace ElfWorkshop
                 var r = f.GetComponent<Renderer>();
                 bool weak = ShowWeakSpots && f.Folded && f.Glue < WeakGlue;
                 bool springy = f.Springy && !f.Pinned;
+                Sticker(f, springy);
                 if (!weak && !springy) { r.SetPropertyBlock(null); continue; } // the paper material's own colour
                 r.GetPropertyBlock(tint);
                 tint.SetColor(BaseColorId, weak ? new Color(1f, 0.55f, 0.55f) : new Color(0.6f, 0.8f, 1f));
                 r.SetPropertyBlock(tint);
             }
+        }
+
+        // The springy-flap sticker: a small card hovering over the flap, turned to face the camera.
+        void Sticker(PaperFlap f, bool on)
+        {
+            var d = f.transform.Find("Springy");
+            if (!d && on && springyDecal)
+            {
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Destroy(q.GetComponent<Collider>());
+                q.name = "Springy"; q.GetComponent<Renderer>().sharedMaterial = springyDecal;
+                d = q.transform; d.SetParent(f.transform, false); d.localScale = Vector3.one * 0.1f;
+            }
+            if (!d) return;
+            d.gameObject.SetActive(on);
+            var cam = Camera.main;
+            if (on && cam) { d.position = f.Centre + Vector3.up * 0.04f; d.rotation = Quaternion.LookRotation(d.position - cam.transform.position); }
         }
 
         PaperFlap LookedAtFlap(Ray aim)

@@ -224,6 +224,8 @@ MonoBehaviour:
   tools: {fileID: 4476270015383775167}
   benchTop: 0.6
   reach: 3
+  clampPrefab: {fileID: 1546375167688821773, guid: 3f7fe836ae99e67499ed89730a94caaa, type: 3}
+  springyDecal: {fileID: 2100000, guid: 7d6cc9a72efd4ae4aac36f4cf6a1da8e, type: 2}
 --- !u!1 &2461847264545273826
 GameObject:
   m_ObjectHideFlags: 0
@@ -576,6 +578,10 @@ MonoBehaviour:
   boxHoldSeconds: 0.4
   pileBoxes: 6
   reach: 3
+  consoles: []
+  consolePrefabs:
+  - {fileID: 2005883445028295245, guid: 33d977513f2f0d2479f3b61b623b2eee, type: 3}
+  - {fileID: 1642445582247847057, guid: d0b23710cee9f9641af0d19d3b274ab3, type: 3}
 --- !u!1 &5592184351300944809
 GameObject:
   m_ObjectHideFlags: 0
