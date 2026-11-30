@@ -141,9 +141,39 @@ def tiles():
     return img.filter(ImageFilter.GaussianBlur(0.4))
 
 
+def nightsky():
+    """Window panes (hub pass 2): a moonlit sky, deep blue at the top to a softer blue at the horizon, a few stars,
+    a cream moon with a soft halo, and snowy hills. RGB (used as an emissive map, not tinted)."""
+    import random as rnd
+    rnd.seed(7)
+    img = Image.new("RGB", (N, N))
+    px = img.load()
+    for y in range(N):
+        t = y / (N - 1)
+        c = tuple(int(a + (b - a) * t) for a, b in zip((22, 30, 62), (70, 88, 140)))
+        for x in range(N):
+            px[x, y] = c
+    d = ImageDraw.Draw(img)
+    mx, my, mr = int(N * 0.68), int(N * 0.26), int(N * 0.09)
+    for k in range(6, 0, -1):   # halo
+        r = mr + k * 10
+        a = 6 * (7 - k)
+        d.ellipse([mx - r, my - r, mx + r, my + r], fill=tuple(min(255, v + a) for v in (40, 52, 96)))
+    d.ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=(255, 244, 208))
+    for _ in range(46):
+        x, y = rnd.randrange(N), rnd.randrange(int(N * 0.7))
+        if (x - mx) ** 2 + (y - my) ** 2 < (mr + 40) ** 2:
+            continue
+        r = rnd.choice([1, 1, 2, 2, 3])
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 246, 220))
+    for cx, cy, rx in ((0.2, 1.02, 0.45), (0.75, 1.06, 0.5)):   # snowy hills
+        d.ellipse([int((cx - rx) * N), int((cy - 0.22) * N), int((cx + rx) * N), int((cy + 0.3) * N)], fill=(200, 210, 232))
+    return img.filter(ImageFilter.GaussianBlur(0.6))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug), ("Planks", planks), ("Tiles", tiles)):
+    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug), ("Planks", planks), ("Tiles", tiles), ("NightSky", nightsky)):
         im = make().convert("RGB")
         im.save(os.path.join(OUT, f"T_{name}.png"))
         print(f"T_{name}.png")
