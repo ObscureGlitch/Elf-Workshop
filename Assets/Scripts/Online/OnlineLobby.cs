@@ -39,24 +39,23 @@ namespace ElfWorkshop
         public List<Standing> Standings { get; } = new List<Standing>();
         public int LocalIndex { get; private set; } = -1;
 
-        static string carriedMessage; // survives the reload below, shown on the fresh title
-
         void Awake()
         {
-            if (carriedMessage != null) { error = carriedMessage; carriedMessage = null; }
             if (!SteamLobby.Ready) return;
             steam = new SteamLobby();
             steam.HostLeft += BackToTitle;
             NightFlow.InviteFriends = steam.Invite; // pause menu "Invite" opens the Steam overlay
         }
 
-        // Host gone mid-lobby or mid-night: reload the scene, which resets the whole night to the title screen.
-        // shortcut: reloads the active scene; once Game Dev's additive split lands, reload its root/bootstrap scene instead.
+        // Host gone mid-lobby or mid-night: NightFlow resets to the title in place (the session is already left).
         void BackToTitle()
         {
-            carriedMessage = "The host left the game, so the night ended. Host your own, or wait for an invite.";
-            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+            Standings.Clear(); LocalIndex = -1;
+            error = "The host left the game, so the night ended. Host your own, or wait for an invite.";
+            var flow = FindAnyObjectByType<NightFlow>();
+            if (flow) flow.ReturnToTitle(leaveSession: false);
         }
+
         void Start() => steam?.JoinFromCommandLine();
 
         async Task<bool> SignIn()
