@@ -76,7 +76,12 @@ public static class LevelHub
         Box(g, "Wall S", wall, new Vector3(0, ROOF / 2, ZS), new Vector3(XE - XW + WT, ROOF, WT), true);
         // north wall, with the arch into the workshop at x 0
         float half = ArchW / 2;
-        Box(g, "Wall N West", wall, new Vector3((XW - half) / 2, ROOF / 2, ZN), new Vector3(-half - XW + WT / 2, ROOF, WT), true);
+        // west of the arch, with the attic door (L2) at x -11, from the attic landing (7.5 m) to 9.7 m
+        float d0 = AtticDoorX - 0.7f, d1 = AtticDoorX + 0.7f, wx0 = XW - WT / 2;
+        Box(g, "Wall N West", wall, new Vector3((wx0 + d0) / 2, ROOF / 2, ZN), new Vector3(d0 - wx0, ROOF, WT), true);
+        Box(g, "Wall N West Below Attic Door", wall, new Vector3(AtticDoorX, AtticY / 2, ZN), new Vector3(1.4f, AtticY, WT), true);
+        Box(g, "Wall N West Above Attic Door", wall, new Vector3(AtticDoorX, (AtticY + 2.2f + ROOF) / 2, ZN), new Vector3(1.4f, ROOF - AtticY - 2.2f, WT), true);
+        Box(g, "Wall N West 2", wall, new Vector3((d1 - half) / 2, ROOF / 2, ZN), new Vector3(-half - d1, ROOF, WT), true);
         Box(g, "Wall N East", wall, new Vector3((XE + half) / 2, ROOF / 2, ZN), new Vector3(XE - half + WT / 2, ROOF, WT), true);
         Box(g, "Wall N Over Arch", wall, new Vector3(0, (ArchH + ROOF) / 2, ZN), new Vector3(ArchW, ROOF - ArchH, WT), true);
         var wood = M("BO_Structure", Palette.ElfLeather);
@@ -118,7 +123,7 @@ public static class LevelHub
         Slab("Walkway E", 10f, XE, -23f, -15f);   // over the east corridor, beside the east stair
         // rails 0.9 m (elf chest height), with colliders
         Rail(g, new Vector3(-8f, GAL, -31f), new Vector3(-8f, GAL, -23f));
-        Rail(g, new Vector3(XW + WT / 2, GAL, -23f), new Vector3(-10f, GAL, -23f));   // over the west corridor, beside the stair top
+        AtticStair(g);   // L2: from the west gallery's north edge up to the attic door (replaces the rail that closed it)
         Rail(g, new Vector3(-8f, GAL, -31f), new Vector3(8f, GAL, -31f));
         Rail(g, new Vector3(8f, GAL, -31f), new Vector3(8f, GAL, -23f));
         Rail(g, new Vector3(10f, GAL, -23f), new Vector3(10f, GAL, -16.6f));
@@ -129,6 +134,30 @@ public static class LevelHub
         var door = M("BO_Door", Palette.ElfLeather);
         Box(g, "Door Bedroom (closed)", door, new Vector3(XW + 0.2f, GAL + 2.1f, -29f), new Vector3(0.1f, 4.2f, 3.5f));
         Box(g, "Door Santa Lounge (closed)", door, new Vector3(XE - 0.2f, GAL + 2.1f, -29f), new Vector3(0.1f, 4.2f, 3.5f));
+    }
+
+    // L2 attic access: 10 open treads (0.25 m, 0.4 m) over the west corridor, from the gallery (5 m, local z -23) north to a
+    // landing at 7.5 m along the north-west wall, and through the attic door in the north wall (vault/Design/Map-v3.md)
+    const float AtticDoorX = -11f, AtticY = 7.5f;
+    static void AtticStair(Transform g)
+    {
+        var t = G(g, "Attic Stair");
+        var m = M("BO_Stair", Palette.ToyBrown);
+        const int steps = 10; const float rise = (AtticY - GAL) / steps, run = 0.4f, z0 = -23f, cx = -11.0f, w = 1.96f;
+        for (int i = 0; i < steps; i++)
+        {
+            float top = GAL + (i + 1) * rise;
+            Box(t, "Tread", m, new Vector3(cx, top - 0.05f, z0 + i * run + run / 2), new Vector3(w, 0.1f, run + 0.02f), true);
+        }
+        var a = new Vector3(cx, GAL, z0 - run); var b = new Vector3(cx, AtticY, z0 + steps * run);
+        var dir = (b - a).normalized; var nrm = Vector3.Cross(dir, Vector3.left).normalized; if (nrm.y < 0) nrm = -nrm;
+        var ramp = new GameObject("Ramp (collider)"); ramp.transform.SetParent(t, false);
+        ramp.transform.SetPositionAndRotation((a + b) / 2 - nrm * 0.05f, Quaternion.LookRotation(dir, nrm));
+        ramp.AddComponent<BoxCollider>().size = new Vector3(w, 0.1f, Vector3.Distance(a, b)); ramp.isStatic = true;
+        float zl = z0 + steps * run;   // the landing, reaching through the door onto the attic floor
+        Box(t, "Attic Landing", M("BO_Structure", Palette.ElfLeather), new Vector3(cx, AtticY - 0.15f, (zl + ZN + 0.6f) / 2), new Vector3(w, 0.3f, ZN + 0.6f - zl), true);
+        Rail(t, new Vector3(-10f, GAL + rise, z0), new Vector3(-10f, AtticY, zl));
+        Rail(t, new Vector3(-10f, AtticY, zl), new Vector3(-10f, AtticY, ZN - WT / 2));
     }
 
     // A see-through elf rail: a thin cream bar at 0.6 m on posts (the elf's 1.0 m eye looks over it), plus an invisible
