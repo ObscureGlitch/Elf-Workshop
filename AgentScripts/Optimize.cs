@@ -17,6 +17,8 @@ public static class Optimize
         foreach (var r in env.GetComponentsInChildren<Renderer>(true))
         {
             if (r.GetComponentInParent<ElfWorkshop.BeltScroll>() || r.GetComponentInParent<ElfWorkshop.SirenLight>()) continue;   // these move/animate
+            bool lantern = false; for (var t = r.transform; t; t = t.parent) if (t.name.StartsWith("Lantern ")) lantern = true;
+            if (lantern) continue;   // hero lanterns swing
             if (!r.gameObject.isStatic) { r.gameObject.isStatic = true; madeStatic++; }
         }
         foreach (var mc in env.GetComponentsInChildren<MeshCollider>(true))
