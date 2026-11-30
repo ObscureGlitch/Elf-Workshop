@@ -13,6 +13,35 @@ All colors come from `Assets/Scripts/Palette.cs`. If a color isn't in there, add
 
 ---
 
+## 0. Steam desktop update (2026-11-30)
+
+The jam build was made for WebGL. The paid Steam version runs on Windows desktops, so the budget goes up, but the look stays the same: **cozy, saturated, chunky, funny**. More GPU buys depth and warmth, not realism. Where this section conflicts with §1-9 (which were written for the jam), **this section wins**.
+
+**Quality target (High preset, GTX 1060 / RX 580 class at 1080p 60 fps; a quality slider covers lower-end PCs):**
+- **Real lighting.** Soft shadows on the key light, plus **shadowed point lights** for the fireplace, the giant tree and the lanterns (at most 4 shadowed lights in view). Baked light probes and reflection probes per room. SSAO on (soft, low radius), so props sit in their corners.
+- **Materials get a light texture pass.** We keep the palette materials. Wood, felt, plaster and stone get a subtle detail or normal map (as the jam's MT_* family does). Gift paper gets real patterns. No photoreal PBR, and no grime.
+- **Post:** keep Neutral tonemapping. Bloom reaches the string lights and gold (threshold ~0.9). Add a warm colour grade (white balance +5) and a gentle vignette. Depth of field stays **off** in play; use it only in the finale and photo moments.
+- **Density:** decorations can double in the hub and rooms, but every gameplay object (parts, belts, panels, stations, MAT spots) must still read at a glance. Run the squint test: if you can't find the part in a screenshot within a second, remove some decor.
+- **Low preset (the slider):** the jam settings (one shadowed light, no SSAO, half-res bloom). The game must still look like itself there.
+
+**The hub and the giant tree:**
+- The **main hub** is a tall hall (7.2 m or more, with timber trusses) around **one giant tree, 6-7 m tall**. It's modelled properly (tiered and chunky, with a short trunk, never a stretched model). It has emissive bulbs that slowly chase, a big gold star with a real light, and presents piled at its base. It is the landmark you can see from every doorway, and every room's "way back" points to it.
+- The hub has a **walk-up shop counter** (Santa's Shop: striped awning, price tags as gift tags, coin jar) and the **lounge corner** (fire, sofa, cocoa). The hub stays warm gold; the work rooms keep their own accent (kitchen copper, postal red/cream, repair tin/teal, belt room yellow/slate), so you always know which room you're in.
+- Santa is **never** seen. The "To Santa" hatches stay the hint.
+
+**Elves:**
+- They stay on model with the reference sheet (green felt tunic, cream collar and cuffs, brown belt, gold buckle; P1-P4 hat bands). The Modeler's new elves (A1) become the in-game elves once scale and axes are fixed. "Arm R"/"Arm L" and Elf_Hat stay, and they are prefab-only swaps.
+- Next up (M2, after A1): blink and simple face swaps (happy, oops, focused), hat bells that jiggle, mitten squash on grab, a ragdoll flop on big fails, and cosmetics unlocks that change the hat only, so the silhouette and the player colour stay readable.
+
+**UI:**
+- **Fonts:** Fredoka (titles, buttons) and Nunito ExtraBold (body, numbers), both SIL OFL. They replace LiberationSans everywhere.
+- The style is still **gift tags and candy cane**. Cream panels, chocolate text, a hard paper-cut shadow (no blur), and small hand-placed tilts are allowed only on titles and buttons, never on numbers or prompts.
+- On desktop, design for 16:9 at 1080p and scale up to 4K, with safe areas for ultrawide. Every menu works with mouse, keyboard and controller (focus states are a must). The HUD stays in the corners.
+- Icons first, words second, as in the jam pass. Keep text short. Everything is localisable (no text baked into images).
+- **Store art** (Steam capsules, header, library hero) is rendered from the real game with `AgentScripts/Icon.cs` + `Tools/make_icon.py`. It's the same hero elf and gift, the candy-cane logo, and the hub tree as bokeh. Store images must show the real game. The game's art was made with AI assistants, so this goes in Steam's AI-content disclosure (see [[Roadmap]]).
+
+**Review rule:** every visual PR includes before/after screenshots at High and Low, taken from the same camera spots.
+
 ## 1. The three rules
 
 1. **Read it at a glance, up close.** In first person, the player should tell the toy, the paper, the tape and what they're holding within half a second, and spot another elf across the room by its hat. Shape and color come first, detail never.
