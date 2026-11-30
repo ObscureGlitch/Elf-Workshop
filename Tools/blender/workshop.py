@@ -101,7 +101,7 @@ def floor(name, x0, x1, z0, z1, shades=WOOD, plank=0.36):
 def stone_floor(name, x0, x1, z0, z1):
     g = G(name)
     if MERGE_FLOORS:   # v2: square 33 cm tiles with light grout, no rotation jitter
-        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat(STONE, tex="Tiles"), r=0, parent=g)
+        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat("E2CCA4", tex="Tiles"), r=0, parent=g)   # v2.1: warm cream tile (CDBBA2 went grey under the moon fill)
         col(name, ((x0 + x1) / 2, -0.25, (z0 + z1) / 2), (x1 - x0, 0.5, z1 - z0))
         return
     t = 0.75
@@ -1222,6 +1222,35 @@ wreath((19.85, 2.6, -9.3), "x")
 small_tree(13.0, -12.3, 1.2, PO)
 picture((12.255, 1.6, -7.0), "e", PO, "list")
 picture((12.255, 1.6, -12.2), "e", PO)
+
+# ============================================================================ v2.1 WALL VIGNETTES: break up big flat walls in clusters, not noise
+def wall_vignette(x, z, facing, grp, accent, side=1, frames=2):
+    """A shelf at 1.55 m with a few things on it (odd count, varied sizes) and two frames beside it (big + small)."""
+    n = {"n": (0, 1), "s": (0, -1), "e": (1, 0), "w": (-1, 0)}[facing]
+    along = (side, 0) if facing in "ns" else (0, side)
+    def P(a, y, out):
+        return U(x + along[0] * a + n[0] * out, y, z + along[1] * a + n[1] * out)
+    def S(w, h, d):
+        return US(w, h, d) if facing in "ns" else US(d, h, w)
+    box("Shelf", S(1.3, 0.05, 0.26), P(0, 1.55, 0.13), mat(WOOD_MID, tex="Wood"), r=0.015, segs=2, parent=G(grp))
+    for a_ in (-0.5, 0.5):
+        box("Shelf Bracket", S(0.04, 0.2, 0.2), P(a_, 1.44, 0.1), mat(WOOD_DARK), r=0.01, segs=1, parent=G(grp))
+    items = [("jar", -0.42, 0.11), ("jar", -0.24, 0.08), ("gift", 0.02, 0.14), ("jar", 0.36, 0.1), ("jar", 0.5, 0.07)]
+    for kind, a_, s_ in items[:5 if random.random() < 0.5 else 3]:
+        if kind == "jar":
+            cyl("Jar", s_ * 0.55, s_ * 1.6, P(a_, 1.575 + s_ * 0.8, 0.13), mat(random.choice([CREAM, "BFD8E0", accent])), verts=12, r=0.01, parent=G(grp))
+            cyl("Jar Lid", s_ * 0.58, 0.03, P(a_, 1.6 + s_ * 1.6, 0.13), mat(random.choice([RED, GOLD, WOOD_DARK])), verts=12, r=0.005, parent=G(grp))
+        else:
+            cheap_gift((P(a_, 1.575, 0.13)[0], 1.575, P(a_, 1.575, 0.13)[1]) if False else (x + along[0] * a_ + n[0] * 0.13, 1.575, z + along[1] * a_ + n[1] * 0.13), s_, grp)
+    picture((x + along[0] * 1.25, 1.75, z + along[1] * 1.25), facing, grp)
+    if frames > 1:
+        picture((x + along[0] * 1.95, 1.45, z + along[1] * 1.95), facing, grp, random.choice(["star", "tree"]))
+
+
+random.seed(77)
+wall_vignette(7.2, 5.125, "n", "Decor Belt", YELLOW, frames=1)          # belt room south wall, between the door and the lane signs
+wall_vignette(-13.3, -5.125, "s", "Room Kitchen", "C87533", side=-1, frames=1)   # kitchen north wall, above the milk-and-cookies table
+wall_vignette(-11.0, 5.125, "n", "Decor Repair", "9FB4C2")    # repair south wall, by the tool shelf corner
 
 # ============================================================================ scavenging pickup spots (empties, Game Dev spawns parts here)
 MATS = [(-11.2, 0.4, 4.3), (11.2, 0.4, 1.4), (0.0, 0.4, -4.4),            # hall corners and by the lounge door
