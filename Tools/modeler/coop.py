@@ -17,7 +17,7 @@ import mk, style  # noqa: E402
 
 OUT = os.path.join(style.PROJECT, "Assets", "Art", "Models", "Modeler")
 TIN, SLATE, GREEN, RED, GOLD, CREAM, WALNUT, DARK, IRON, SCREEN = \
-    "9FB4C2", "3A4256", "2E7D3E", "D2393D", "F5C542", "EBCB9F", "86563A", "5E3A24", "4A5A7A", "4FA3D9"
+    "9FB4C2", "3A4256", "2E7D3E", "D2393D", "F5C542", "EBCB9F", "86563A", "5E3A24", "4A5A7A", "2E6A8E"   # screen: dim teal (the icy cyan 4FA3D9 is reserved for the part beacon)
 
 
 # ------------------------------------------------------------------ twin consoles (repair family: tin / teal)

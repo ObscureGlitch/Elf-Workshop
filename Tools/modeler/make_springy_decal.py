@@ -40,21 +40,30 @@ def main():
         d.polygon([P(150, 96 + grow), P(40 + grow * 1.6, 256), P(150, 416 - grow)], fill=col)
     d.ellipse(P(96, 240) + P(128, 272), fill=(0, 0, 0, 0))                        # string hole (cut through)
     d.ellipse(P(88, 232) + P(136, 280), outline=INK, width=8 * SS)
-    # Coiled spring glyph: a vertical zig-zag coil with round end caps, standing in the tag.
-    cx, top, bot, rx = 262, 160, 352, 58
-    turns = 3
-    pts = [(cx, top - 8)]
-    for k in range(turns * 2 + 1):
-        y = top + (bot - top) * k / (turns * 2)
-        pts.append((cx + (rx if k % 2 else -rx), y))
-    pts.append((cx, bot + 8))
-    poly(d, pts, W, INK)
-    for y in (top - 8, bot + 8):                                                  # end plates
-        poly(d, [(cx - 44, y), (cx + 44, y)], W, INK)
+    # Coiled spring glyph: a real coil, a helix seen slightly from above. Back halves of each turn are thin,
+    # front halves full stroke, so the loops read as wrapping round (not a zig-zag).
+    cx, top, bot, rx, ry, turns = 262, 172, 340, 60, 14, 4
+    n = 240
+    pts = []
+    for i in range(n + 1):
+        t = 2 * math.pi * turns * i / n
+        y = top + (bot - top) * i / n + ry * math.cos(t)
+        pts.append((cx + rx * math.sin(t), y, math.cos(t) > 0))       # cos > 0: the near (lower) half of the loop
+    for front, width in ((False, int(W * 0.45)), (True, int(W * 0.8))):
+        run = []
+        for x, y, f in pts:
+            if f == front:
+                run.append((x, y))
+            elif run:
+                if len(run) > 1: poly(d, run, width, INK)
+                run = []
+        if len(run) > 1: poly(d, run, width, INK)
+    for y in (top - ry + 2, bot + ry - 2):                                        # flat end plates, joined to the coil ends
+        poly(d, [(cx - 50, y), (cx + 50, y)], W, INK)
     # "Boing" swirl: two curved motion lines off the top-right of the spring.
     for k, r in enumerate((40, 64)):
         a0, a1 = math.radians(-60), math.radians(40)   # ) ) motion lines to the right of the coil
-        arc = [(cx + 96 + r * math.cos(a), top + 70 + r * math.sin(a)) for a in [a0 + (a1 - a0) * i / 12 for i in range(13)]]
+        arc = [(cx + 100 + r * math.cos(a), top + 60 + r * math.sin(a)) for a in [a0 + (a1 - a0) * i / 12 for i in range(13)]]
         poly(d, arc, (W * 2) // 3, INK)
     img = img.resize((N, N), Image.LANCZOS)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
