@@ -27,6 +27,7 @@ namespace ElfWorkshop
         [SerializeField] int pileBoxes = 6;
         [SerializeField] float reach = 3f;
         [SerializeField] Transform[] consoles;         // twin consoles, left/right of the fix panel (null = grey placeholders)
+        [SerializeField] GameObject[] consolePrefabs;  // Game art: Coop/Console_L, _R (pivot 0.45 m up, like the placeholder); empty = grey cubes
 
         // ---- Two-switch fix (vault/Design/Spec-Coop-M1.md Job 3) -----------------------------------------------
         // Two elves holding E on the two consoles together for 2 s fix the jam (0.5 s grace for a re-grab).
@@ -277,9 +278,10 @@ namespace ElfWorkshop
                 consoles = new Transform[2];
                 for (int i = 0; i < 2; i++)
                 {
-                    var c = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                    bool real = consolePrefabs != null && consolePrefabs.Length > i && consolePrefabs[i];
+                    var c = real ? Instantiate(consolePrefabs[i]).transform : GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
                     c.name = i == 0 ? "Console_L" : "Console_R";
-                    c.localScale = new Vector3(0.35f, 0.9f, 0.35f);
+                    if (real) c.rotation = fixStation.rotation; else c.localScale = new Vector3(0.35f, 0.9f, 0.35f);
                     c.position = fixStation.position + fixStation.right * (i == 0 ? -1.6f : 1.6f) + Vector3.up * 0.45f;
                     consoles[i] = c;
                 }
