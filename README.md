@@ -75,3 +75,12 @@ Online play uses Unity Gaming Services (Multiplayer Services sessions for the lo
 - Music: "Hidden Agenda" by Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/
 - Jingle music: a procedurally generated arrangement of "Jingle Bells" (public domain).
 - Sound effects: Freesound.org (CC0) by Rob_Marion, VKProduktion, Harrisando, keweldog, AGFX, magnuswaker, Selector, Tairblenn and plasterbrain.
+
+## Developer setup (once per clone)
+```
+git lfs install
+git config merge.unityyamlmerge.name "Unity SmartMerge"
+git config merge.unityyamlmerge.driver "'<UnityEditor>/Editor/Data/Tools/UnityYAMLMerge.exe' merge -p %O %B %A %A"
+git config merge.unityyamlmerge.recursive binary
+```
+Binaries (fbx, png, wav, mp3, ...) go through Git LFS; scenes, prefabs and assets merge with UnityYAMLMerge.
