@@ -26,6 +26,19 @@ namespace ElfWorkshop
         [SerializeField] float boxHoldSeconds = 0.4f;
         [SerializeField] int pileBoxes = 6;
         [SerializeField] float reach = 3f;
+        [SerializeField] Transform[] consoles;         // twin consoles, left/right of the fix panel (null = grey placeholders)
+
+        // ---- Two-switch fix (vault/Design/Spec-Coop-M1.md Job 3) -----------------------------------------------
+        // Two elves holding E on the two consoles together for 2 s fix the jam (0.5 s grace for a re-grab).
+        // This device reports its own elf's hold; Netcode reports the other elf's with SetRemoteConsoleHeld.
+        public event System.Action<int, bool> ConsoleHeld;   // (side 0/1, held) by this device's elf
+        public event System.Action JamFixedByTwo;
+        const float TwinSeconds = 2f, TwinGrace = 0.5f;
+        readonly bool[] localHeld = new bool[2], remoteHeld = new bool[2];
+        readonly float[] lastHeld = { -99f, -99f };
+        float twinTime;
+        string basePrompt = "";
+        public void SetRemoteConsoleHeld(int side, bool held) { if (side == 0 || side == 1) remoteHeld[side] = held; }
 
         public Kind Active { get; private set; }
         public bool Blocking => Active != Kind.None;
@@ -124,6 +137,7 @@ namespace ElfWorkshop
             if (k != Kind.None && Active == Kind.None) { TimeLeft = FixSeconds; Expired = false; SessionLog.Log("emergency_start", k.ToString(), FixSeconds); } // a fresh emergency: the clock starts
             Active = k;
             FixProgress = 0f;
+            ReleaseConsoles();
             if (siren) siren.SetOn(k != Kind.None);
             Prompt = k switch
             {
@@ -131,6 +145,8 @@ namespace ElfWorkshop
                 Kind.PileUp => "GIFT PILE-UP!  Look at each box and hold <b>E</b> to bin it",
                 _ => "",
             };
+            basePrompt = Prompt;
+            ShowConsoles(k == Kind.BeltJam);
         }
 
         void Solved()
@@ -213,6 +229,64 @@ namespace ElfWorkshop
             }
         }
 
+        // True while this elf is at a console (the panel's E is then the console's).
+        bool TwinConsoles(Ray aim, Keyboard kb)
+        {
+            if (consoles == null || consoles.Length < 2 || !consoles[0]) return false;
+            int at = -1;
+            for (int i = 0; i < 2; i++)
+            {
+                var to = consoles[i].position - aim.origin;
+                if (to.magnitude < 2f && Vector3.Dot(aim.direction, to.normalized) > 0.9f) at = i;
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                bool held = at == i && kb != null && kb.eKey.isPressed;
+                if (held != localHeld[i]) { localHeld[i] = held; ConsoleHeld?.Invoke(i, held); }
+                if (localHeld[i] || remoteHeld[i]) lastHeld[i] = Time.time;
+            }
+            bool both = Time.time - lastHeld[0] <= TwinGrace && Time.time - lastHeld[1] <= TwinGrace;
+            twinTime = both ? twinTime + Time.deltaTime : 0f;
+            if (both) FixProgress = twinTime / TwinSeconds;
+            Prompt = at >= 0 ? $"Hold <b>E</b> here while a teammate holds the {(at == 0 ? "right" : "left")} console (2 s)" : basePrompt;
+            if (twinTime >= TwinSeconds)
+            {
+                SessionLog.Log("jam_fixed_by_two", "BeltJam", FixSeconds - TimeLeft); // Solved() logs the fix itself
+                JamFixedByTwo?.Invoke();
+                Solved();
+                return true;
+            }
+            return at >= 0;
+        }
+
+        void ReleaseConsoles()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (localHeld[i]) { localHeld[i] = false; ConsoleHeld?.Invoke(i, false); }
+                remoteHeld[i] = false; lastHeld[i] = -99f;
+            }
+            twinTime = 0f;
+        }
+
+        // Placeholder consoles (Game art can assign real ones): 1.6 m either side of the fix panel, shown during a jam.
+        void ShowConsoles(bool on)
+        {
+            if ((consoles == null || consoles.Length < 2) && on && fixStation)
+            {
+                consoles = new Transform[2];
+                for (int i = 0; i < 2; i++)
+                {
+                    var c = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                    c.name = i == 0 ? "Console_L" : "Console_R";
+                    c.localScale = new Vector3(0.35f, 0.9f, 0.35f);
+                    c.position = fixStation.position + fixStation.right * (i == 0 ? -1.6f : 1.6f) + Vector3.up * 0.45f;
+                    consoles[i] = c;
+                }
+            }
+            if (consoles != null) foreach (var c in consoles) if (c) c.gameObject.SetActive(on);
+        }
+
         // NightFlow calls this every frame of the wrap phase with the elf's aim ray.
         public void Tick(Ray aim)
         {
@@ -223,6 +297,7 @@ namespace ElfWorkshop
             Physics.Raycast(aim, out var hit, reach);
             if (Active == Kind.BeltJam)
             {
+                if (TwinConsoles(aim, kb)) return;
                 bool atStation = hit.collider && fixStation && (hit.collider.transform.IsChildOf(fixStation)
                     || new Vector2(hit.point.x - fixStation.position.x, hit.point.z - fixStation.position.z).magnitude < 1.2f); // big map: panel collider lives elsewhere
                 var panel = useGears ? (MonoBehaviour)gears : rewire;

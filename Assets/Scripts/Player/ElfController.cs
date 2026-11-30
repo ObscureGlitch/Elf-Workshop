@@ -24,6 +24,7 @@ namespace ElfWorkshop
         public bool CanMove { get; set; } = true;
         public static bool PointerLocked => Cursor.lockState == CursorLockMode.Locked;
         public bool NoSprint { get; set; }            // e.g. while pulling a tape strip
+        public float SpeedScale { get; set; } = 1f;  // e.g. 0.6 while pushing the Handcart (Spec-Coop-M1 4)
         public bool Carrying { get; set; }            // holding a toy part (PartCarrier sets it; Netcode syncs it)
 
         // Centre-of-screen ray, for aiming tools and picking parts.
@@ -63,7 +64,7 @@ namespace ElfWorkshop
                 input = new Vector2((kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0),
                                     (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0));
             bool sprint = !NoSprint && kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
-            var move = (transform.right * input.x + transform.forward * input.y) * (moveSpeed * (sprint ? sprintMultiplier : 1f));
+            var move = (transform.right * input.x + transform.forward * input.y) * (moveSpeed * SpeedScale * (sprint ? sprintMultiplier : 1f));
 
             if (body.isGrounded)
             {

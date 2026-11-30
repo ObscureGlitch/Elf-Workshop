@@ -3,7 +3,7 @@ using System.Text;
 
 namespace ElfWorkshop
 {
-    public enum ShopItem { BigRoll, TapeGun, HotGlue, StressScanner }
+    public enum ShopItem { BigRoll, TapeGun, HotGlue, StressScanner, Handcart, Clamp } // append only: the save flags follow this order
 
     public readonly struct ShopItemInfo
     {
@@ -43,6 +43,8 @@ namespace ElfWorkshop
         public static int TapeStripCap(this IWallet w) => w.Owns(ShopItem.TapeGun) ? 20 : 12;             // strips per round
         public static int HotGlueFixesPerNight(this IWallet w) => w.Owns(ShopItem.HotGlue) ? 3 : 0;       // instant fixes
         public static bool ShowWeakSpots(this IWallet w) => w.Owns(ShopItem.StressScanner);                // red spots before the shake
+        public static bool HasHandcart(this IWallet w) => w.Owns(ShopItem.Handcart);                        // solo Big Order carry (Spec-Coop-M1 4)
+        public static int ClampsPerRound(this IWallet w) => w.Owns(ShopItem.Clamp) ? 2 : 0;                 // solo springy-flap holder
     }
 
     public sealed class ShopState : IWallet
@@ -53,6 +55,8 @@ namespace ElfWorkshop
             new ShopItemInfo(ShopItem.TapeGun,       "Tape Gun",       50, "Longer tape strips, more of them."),
             new ShopItemInfo(ShopItem.HotGlue,       "Hot Glue",       80, "3 instant emergency fixes per night."),
             new ShopItemInfo(ShopItem.StressScanner, "Stress Scanner", 70, "Weak spots glow red before the shake."),
+            new ShopItemInfo(ShopItem.Handcart,      "Handcart",       90, "Push a Big Order to the belt on your own."),
+            new ShopItemInfo(ShopItem.Clamp,         "Clamp",          60, "Clamps hold springy flaps down: 2 per round."),
         };
 
         readonly bool[] owned = new bool[Catalog.Length];
@@ -113,7 +117,7 @@ namespace ElfWorkshop
         // Call once from a test or a debug button: throws if the shop rules ever break.
         public static void SelfCheck()
         {
-            Check(Catalog.Length == 4 && PriceOf(ShopItem.BigRoll) == 50 && PriceOf(ShopItem.HotGlue) == 80, "catalog");
+            Check(Catalog.Length == 6 && PriceOf(ShopItem.Handcart) == 90 && PriceOf(ShopItem.Clamp) == 60 && PriceOf(ShopItem.BigRoll) == 50 && PriceOf(ShopItem.HotGlue) == 80, "catalog");
             var s = new ShopState();
             Check(s.Coins == 0 && !s.Owns(ShopItem.BigRoll), "starts empty");
             Check(!s.Buy(ShopItem.BigRoll), "can't buy with no coins");
@@ -128,7 +132,7 @@ namespace ElfWorkshop
 
             string text = s.Serialize();
             var back = Deserialize(text);
-            Check(text == "v1|0|1111" && back.Coins == 0 && back.Owns(ShopItem.TapeGun) && back.Owns(ShopItem.BigRoll), "round trip " + text);
+            Check(text == "v1|0|111100" && back.Coins == 0 && back.Owns(ShopItem.TapeGun) && back.Owns(ShopItem.BigRoll), "round trip " + text);
             var mid = new ShopState(); mid.AddCoins(75); mid.Buy(ShopItem.TapeGun);
             var mid2 = Deserialize(mid.Serialize());
             Check(mid2.Coins == 25 && mid2.Owns(ShopItem.TapeGun) && !mid2.Owns(ShopItem.HotGlue), "partial round trip");
@@ -137,6 +141,9 @@ namespace ElfWorkshop
                 var f = Deserialize(bad);
                 Check(f.Coins == 0 && !f.Owns(ShopItem.BigRoll), "bad string gives an empty shop: " + bad);
             }
+            Check(Deserialize("v1|0|1111").Owns(ShopItem.StressScanner) && !Deserialize("v1|0|1111").Owns(ShopItem.Clamp), "old 4-flag saves load");
+            var tools = new ShopState(); tools.AddCoins(150); tools.Buy(ShopItem.Handcart); tools.Buy(ShopItem.Clamp);
+            Check(tools.Coins == 0 && tools.HasHandcart() && tools.ClampsPerRound() == 2 && Deserialize(tools.Serialize()).Owns(ShopItem.Clamp), "solo tools");
             Check(Deserialize("v1|10|1").Owns(ShopItem.BigRoll) && !Deserialize("v1|10|1").Owns(ShopItem.TapeGun), "short flags tolerated");
         }
 
