@@ -29,11 +29,13 @@ def console(side):
     p.append(mk.box("Console_Body", (W, D, 0.80), TIN, "Metal", at=(0, 0, 0.08), taper=0.06))
     # Sloped control desk facing the player (-Y): a tilted slab on top of the body.
     desk = mk.box("Console_Desk", (W + 0.04, 0.34, 0.08), TIN, "Metal", hero=True)
-    desk.rotation_euler = (math.radians(-28), 0, 0); desk.location = (0, -0.02, 0.86)
+    tilt = math.radians(28)                        # the desk top faces the player (-Y) and up
+    desk.rotation_euler = (tilt, 0, 0); desk.location = (0, -0.02, 0.86)
     p.append(desk)
-    tilt = math.radians(-28)
-    def on_desk(x, v, lift=0.0):   # a point on the desk's top face, v along its slope (-0.15..0.15)
-        return (x, -0.02 + v * math.cos(tilt) - (0.08 + lift) * math.sin(tilt), 0.86 + v * -math.sin(tilt) * -1 + (0.08 + lift) * math.cos(tilt))
+    from mathutils import Euler, Vector
+    R = Euler((tilt, 0, 0)).to_matrix()
+    def on_desk(x, v, lift=0.0):   # a point on the desk's top face: x across, v along the slope (-0.15..0.15)
+        return tuple(Vector((0, -0.02, 0.86)) + R @ Vector((x, v, 0.08 + lift)))
     scr = mk.box("Console_Screen", (0.22, 0.13, 0.015), SCREEN, "Paint", glow=1.2)   # dim: a hint, not a lamp
     scr.rotation_euler = (tilt, 0, 0); scr.location = on_desk(-0.08 * s, 0.04)
     p.append(scr)
@@ -51,7 +53,7 @@ def console(side):
     lever.location = (pivot[0], pivot[1], pivot[2]); lever.rotation_euler = (math.radians(25), 0, 0)
     p += [hub, lever]
     # Little rivet feet on the side panels so the tin reads as a toy, not a fridge.
-    for z in (0.25, 0.65):
+    for z in (0.25,):
         for x in (-1, 1):
             p.append(mk.ball(f"Console_Rivet{'R' if x > 0 else 'L'}{int(z * 100)}", 0.018, TIN, "Metal", at=(x * (W / 2 - 0.06), -D / 2 - 0.004, z)))
     return p
@@ -70,10 +72,9 @@ def handcart():
     p.append(mk.cyl("Cart_Axle", 0.02, Wd + 0.16, IRON, "Metal", axis="X", at=(-(Wd + 0.16) / 2, 0, -0.0), sides=10))
     for s in (-1, 1):
         x0 = s * (Wd / 2 + 0.06)
-        p.append(mk.cyl(f"Cart_Wheel{'R' if s > 0 else 'L'}", R, 0.05, RED, "Lacquer", axis="X", at=(x0 - 0.025, 0, -R + R), sides=20))
-        p[-1].location = (x0 - 0.025, 0, 0)
-        p[-1].data.transform(__import__("mathutils").Matrix.Translation((0, 0, -R)))   # cyl() builds from its base; centre it on the axle
-        p.append(mk.ball(f"Cart_Hubcap{'R' if s > 0 else 'L'}", 0.045, GOLD, "Metal", at=(x0 + s * 0.03, 0, -0.045 * 0.6), squash=(0.6, 1, 1)))
+        # cyl(axis="X") spans x 0..h around z = 0, so a wheel sits centred on the axle at the origin height.
+        p.append(mk.cyl(f"Cart_Wheel{'R' if s > 0 else 'L'}", R, 0.05, RED, "Lacquer", axis="X", at=(x0 - 0.025, 0, 0), sides=20))
+        p.append(mk.ball(f"Cart_Hubcap{'R' if s > 0 else 'L'}", 0.045, GOLD, "Metal", at=(x0 + s * 0.035, 0, -0.045), squash=(0.6, 1, 1)))
     # Front prop leg so the cart stands level when let go.
     p.append(mk.box("Cart_Leg", (0.06, 0.06, R + bed_z), DARK, "Wood", at=(0, 0.1 + L / 2 - 0.08, -R), taper=0.1))
     # Looped push handle at the back (-Y), rising to ~0.85 m above the floor.
@@ -92,21 +93,22 @@ def clamp():
     # Chunky C frame in red paint: an outline extruded 4 cm deep, bevelled by rule.
     t = 0.045                                          # bar thickness
     outer = [(-0.10, 0.0), (0.06, 0.0), (0.06, t), (-0.10 + t, t), (-0.10 + t, 0.25 - t), (0.06, 0.25 - t), (0.06, 0.25), (-0.10, 0.25)]
-    frame = mk.extrude("Clamp_Frame", outer, 0.04, RED, "Lacquer", at=(0, -0.02, 0))
+    frame = mk.extrude("Clamp_Frame", outer, 0.07, RED, "Lacquer", at=(0, -0.035, 0))   # 7 cm deep: chunky, toy-like
     p.append(frame)
     # Gold screw through the top jaw with a T-handle; felt pads on both jaw tips.
-    p.append(mk.cyl("Clamp_Screw", 0.012, 0.20, GOLD, "Metal", at=(0.03, 0, 0.08), sides=10))
-    p.append(mk.cyl("Clamp_THandle", 0.012, 0.14, GOLD, "Metal", axis="X", at=(-0.04, 0, 0.29), sides=10))
-    p.append(mk.ball("Clamp_THandleCapL", 0.018, GOLD, "Metal", at=(-0.04, 0, 0.29 - 0.018)))
-    p.append(mk.ball("Clamp_THandleCapR", 0.018, GOLD, "Metal", at=(0.10, 0, 0.29 - 0.018)))
-    p.append(mk.cyl("Clamp_PadTop", 0.026, 0.02, CREAM, "Felt", at=(0.03, 0, 0.06), sides=12))
-    p.append(mk.cyl("Clamp_PadBottom", 0.026, 0.02, CREAM, "Felt", at=(0.03, 0, t), sides=12))
+    p.append(mk.cyl("Clamp_Screw", 0.014, 0.20, GOLD, "Metal", at=(0.03, 0, 0.08), sides=8, bevel=False))
+    p.append(mk.cyl("Clamp_THandle", 0.016, 0.16, GOLD, "Metal", axis="X", at=(-0.05, 0, 0.29), sides=8, bevel=False))
+    p.append(mk.cyl("Clamp_PadTop", 0.03, 0.022, CREAM, "Felt", at=(0.03, 0, 0.06), sides=10))
+    p.append(mk.cyl("Clamp_PadBottom", 0.03, 0.022, CREAM, "Felt", at=(0.03, 0, t), sides=10))
     return p
 
 
-def build(name, parts, review, cls, recenter=True, front=-1):
+def build(name, parts, review, cls, recenter=True, front=-1, lift=0.0):
     line = mk.export(name, parts, os.path.join(OUT, name + ".fbx"), cls=cls, recenter=recenter)
     if review:
+        if lift:   # review only: stand a piece whose origin isn't its bottom (the handcart's axle) on the floor
+            bpy.data.objects[name].location.z = lift
+            bpy.context.view_layer.update()
         mk.review_render(review.replace(".png", f"_{name}.png"), front=front)
     return line
 
@@ -117,7 +119,7 @@ def main():
     out = []
     for name, side in (("Coop_Console_L", -1), ("Coop_Console_R", 1)):
         mk.reset(); out.append(build(name, console(side), review, "toy"))
-    mk.reset(); out.append(build("Coop_Handcart", handcart(), review, "furniture", recenter=False))   # origin = axle centre
+    mk.reset(); out.append(build("Coop_Handcart", handcart(), review, "furniture", recenter=False, lift=0.125))   # origin = axle centre
     mk.reset(); out.append(build("Coop_Clamp", clamp(), review, "toy"))
     print("COOP\n" + "\n".join(out))
 

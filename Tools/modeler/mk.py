@@ -119,7 +119,7 @@ def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, tape
     return paint(o, color, family, glow)
 
 
-def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=None, axis="Z", hero=False, taper=0.0):
+def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=None, axis="Z", hero=False, taper=0.0, bevel=True):
     """A bevelled cylinder (sides from the detail rule: ~1 side per 2.5 cm of circumference, 8-32)."""
     sides = sides or max(8, min(32, int(2 * math.pi * radius / 0.025)))
     bm = bmesh.new()
@@ -131,7 +131,7 @@ def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=
         bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(-math.pi / 2, 3, "X"))
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = _obj(name, me); o.location = at
-    _finish(o, (2 * radius, 2 * radius, height), hero)
+    _finish(o, (2 * radius, 2 * radius, height), hero, bevel=bevel)   # bevel=False only for thin rods (a rule bevel would just add triangles)
     return paint(o, color, family)
 
 
