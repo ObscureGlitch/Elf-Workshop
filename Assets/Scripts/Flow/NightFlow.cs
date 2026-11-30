@@ -928,10 +928,10 @@ namespace ElfWorkshop
         [SerializeField] RoundTuning tuning;
         RoundTuning Tuning => tuning ? tuning : (tuning = ScriptableObject.CreateInstance<RoundTuning>());
         public Stage CurrentStage { get; private set; }
+        public bool StageClocksOn => clocks;               // false in the guided round: the strip shows no par/over-par
         float elapsed, stageStart, bellEnd;
         bool clocks, unfixedEmergency, bellRang;
         int clockSecond = -1;
-        static readonly string[] StageNames = { "HUNT", "BUILD", "WRAP", "SEND" };
         static readonly Color Amber = new Color(0.96f, 0.65f, 0.14f), Red = new Color(0.88f, 0.21f, 0.17f);
 
         void SetStage(Stage st)
@@ -984,14 +984,14 @@ namespace ElfWorkshop
             if (sec != shownSecond)
             {
                 shownSecond = sec;
-                string line = clocks ? $"{StageNames[(int)CurrentStage]}  {Clock(inStage)}<size=60%>  par {Clock(par)}</size>" : StageNames[(int)CurrentStage];
+                string line = clocks ? $"{Clock(inStage)}<size=60%>  par {Clock(par)}</size>" : ""; // the HUD stage strip names the stage
                 if (clocks && elapsed > late) line += $"\n<size=60%>Late ×{Tuning.Payout(elapsed, parts, false, false):0.00}   ·   sends itself in {Mathf.CeilToInt(cap - elapsed)}</size>";
                 if (bellRang) line += $"\n<size=60%>Closing bell {Mathf.Max(0, Mathf.CeilToInt(bellEnd - Time.time))}</size>";
                 timerText.text = line;
             }
             bool hurry = (clocks && cap - elapsed <= 15f) || (bellRang && bellEnd - Time.time <= 15f);
             timerText.color = hurry || (clocks && inStage > par + grace) ? Red : clocks && inStage > par ? Amber : timerColor;
-            timerText.transform.localScale = Vector3.one * (hurry ? 1.15f + 0.15f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f);
+            timerText.transform.localScale = Vector3.one * (hurry && !Juice.ReduceMotion ? 1.15f + 0.15f * Mathf.Abs(Mathf.Sin(Time.time * 6f)) : 1f);
         }
 
         static string Clock(float s) => $"{(int)s / 60}:{(int)s % 60:00}";
