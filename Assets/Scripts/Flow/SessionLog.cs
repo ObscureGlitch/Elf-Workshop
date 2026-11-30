@@ -6,7 +6,7 @@ using UnityEngine;
 namespace ElfWorkshop
 {
     // Playtest log (vault/Process/Playtest Log.md): one CSV per play session in
-    // <persistentDataPath>/sessions/, one row per event: time_s,event,detail,value.
+    // <save folder>/sessions/ (persistentDataPath, or beside -savePath), one row per event: time_s,event,detail,value.
     // On in the Editor and development builds, off in release (Enabled = Debug.isDebugBuild).
     // Call Log(...) from anywhere; NightFlow calls Tick() every frame for the ~5 s fps sample.
     public static class SessionLog
@@ -42,9 +42,10 @@ namespace ElfWorkshop
 
         static void Open()
         {
-            var dir = Path.Combine(Application.persistentDataPath, "sessions");
+            // Next to the save (so -savePath test runs keep their logs apart); ms + pid: two processes started together don't collide.
+            var dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(SaveGame.FilePath)) ?? Application.persistentDataPath, "sessions");
             Directory.CreateDirectory(dir);
-            FilePath = Path.Combine(dir, $"session_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+            FilePath = Path.Combine(dir, $"session_{DateTime.Now:yyyyMMdd_HHmmss_fff}_{System.Diagnostics.Process.GetCurrentProcess().Id}.csv");
             writer = new StreamWriter(FilePath, false);
             writer.WriteLine("time_s,event,detail,value");
             Application.quitting += () => { writer?.Dispose(); writer = null; };
