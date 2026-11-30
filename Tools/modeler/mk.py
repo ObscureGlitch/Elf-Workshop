@@ -100,7 +100,7 @@ def _finish(o, dims, hero=False, ratio=style.BEVEL_RATIO, bevel=True):
     return o
 
 
-def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, taper=0.0, round_top=False):
+def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, taper=0.0, round_top=False, glow=0.0):
     """A bevelled box, origin at its bottom centre. taper: top shrink fraction (0.03 ~ a 2-5 degree lean on tall things).
     round_top: domes the top face slightly (one of the "toy features")."""
     w, d, h = size
@@ -116,10 +116,10 @@ def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, tape
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = _obj(name, me); o.location = at
     _finish(o, size, hero)
-    return paint(o, color, family)
+    return paint(o, color, family, glow)
 
 
-def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=None, axis="Z", hero=False, taper=0.0):
+def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=None, axis="Z", hero=False, taper=0.0, bevel=True):
     """A bevelled cylinder (sides from the detail rule: ~1 side per 2.5 cm of circumference, 8-32)."""
     sides = sides or max(8, min(32, int(2 * math.pi * radius / 0.025)))
     bm = bmesh.new()
@@ -131,7 +131,7 @@ def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=
         bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(-math.pi / 2, 3, "X"))
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = _obj(name, me); o.location = at
-    _finish(o, (2 * radius, 2 * radius, height), hero)
+    _finish(o, (2 * radius, 2 * radius, height), hero, bevel=bevel)   # bevel=False only for thin rods (a rule bevel would just add triangles)
     return paint(o, color, family)
 
 
@@ -209,6 +209,23 @@ def ribbon(name, path_xz, width, thickness, color="ElfPrimary", family="Felt", a
     o = _obj(name, me); o.location = at
     so = o.modifiers.new("MK_Thick", "SOLIDIFY"); so.thickness = thickness; so.offset = 1.0
     _finish(o, (width, width, thickness * 4), bevel=False)
+    return paint(o, color, family)
+
+
+def tube(name, pts, radius, color="Walls", family="Paint", at=(0, 0, 0), res=8, cyclic=False):
+    """A round tube along a smooth path [(x, y, z), ...] (handles, pipes, springs), capped, ~res sides per quarter."""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"; cu.bevel_depth = radius; cu.bevel_resolution = max(1, res // 4); cu.use_fill_caps = True
+    sp = cu.splines.new("NURBS"); sp.points.add(len(pts) - 1)
+    for p, c in zip(sp.points, pts):
+        p.co = (*c, 1.0)
+    sp.use_endpoint_u = not cyclic; sp.use_cyclic_u = cyclic; sp.order_u = min(4, len(pts)); sp.resolution_u = 6
+    co = bpy.data.objects.new(name + "_curve", cu)
+    bpy.context.scene.collection.objects.link(co)
+    me = bpy.data.meshes.new_from_object(co.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(co); bpy.data.curves.remove(cu)
+    o = _obj(name, me); o.location = at
+    _finish(o, (radius * 2,) * 3, bevel=False)
     return paint(o, color, family)
 
 
