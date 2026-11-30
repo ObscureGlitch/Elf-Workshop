@@ -26,7 +26,7 @@ public static class Props
         ("Hide_Sack", new Vector3(19.3f, 0f, -7.0f), 0f, true),            // postal, next to the sorter
         ("Rug", new Vector3(16.0f, 0.08f, -9.6f), 0f, false),             // origin lump dips 8 cm: lifted               // postal floor (flat)
         ("Bunting", new Vector3(16.0f, 3.15f, -11.0f), 0f, false),         // across the postal office
-        ("Clock", new Vector3(2.8f, 1.5f, -5.13f), 180f, false),           // wall clock (origin = back face): lounge north wall
+        // (the lounge wall clock went with the lounge: that wall is now the 12 m arch to the hub)
         ("Hide_Crate", new Vector3(-11.45f, 0f, 8.55f), 0f, true),         // repair corner, by the tool shelf
     };
 
