@@ -9,12 +9,38 @@ namespace ElfWorkshop
     // whole wallet (ShopState text, a few bytes) on every change and to every elf that connects.
     public class WalletSync : MonoBehaviour
     {
-        const string WalletMsg = "wallet", BuyMsg = "buy";
+        const string WalletMsg = "wallet", BuyMsg = "buy", NewsMsg = "buynews";
+        public const float UndoSeconds = 5f;
+
+        // For the TV / hub toast (Particle-UI), raised on every PC, host included:
+        public static event System.Action<ShopItem, int> Bought; // item, buyer's lobby seat (0-3, -1 unknown)
+        public static event System.Action<ShopItem> Undone;      // the host took a purchase back within UndoSeconds
+
+        static WalletSync instance;
+        readonly bool[] knownOwned = new bool[ShopState.Catalog.Length];   // host: last owned flags, to spot buys and undos
+        readonly float[] boughtAt = new float[ShopState.Catalog.Length];
+        int nextBuyerSeat = -1;                                            // host: set while applying a client's buy
 
         CustomMessagingManager registered;
         NightFlow flow;
         WalletMirror mirror;   // set while we're a client
         IWallet watched;       // the host's wallet we listen to
+
+        void Awake() => instance = this;
+
+        // Host only, for the undo button: true while the purchase is younger than UndoSeconds.
+        public static bool CanUndo(ShopItem item)
+        {
+            var nm = NetworkManager.Singleton;
+            return instance && instance.watched != null && nm && nm.IsServer && instance.watched.Owns(item)
+                && Time.unscaledTime - instance.boughtAt[(int)item] <= UndoSeconds;
+        }
+
+        public static void Undo(ShopItem item)
+        {
+            if (!CanUndo(item) || !(instance.watched is ShopState s) || !s.Refund(item)) return;
+            SaveGame.Current.shop = s.Serialize(); SaveGame.Save();
+        }
 
         void Update()
         {
@@ -26,15 +52,17 @@ namespace ElfWorkshop
                 registered = nm.CustomMessagingManager;
                 registered.RegisterNamedMessageHandler(WalletMsg, OnWallet);
                 registered.RegisterNamedMessageHandler(BuyMsg, OnBuy);
+                registered.RegisterNamedMessageHandler(NewsMsg, OnNews);
                 if (nm.IsServer) nm.OnClientConnectedCallback += SendWalletTo; // late joiners get the wallet once
             }
             if (nm.IsServer)
             {
                 if (watched != flow.Wallet) // NightFlow can swap its wallet (e.g. reload from the save): follow it
                 {
-                    if (watched != null) watched.Changed -= SendWalletToAll;
+                    if (watched != null) watched.Changed -= OnHostWalletChanged;
                     watched = flow.Wallet;
-                    watched.Changed += SendWalletToAll;
+                    for (int i = 0; i < knownOwned.Length; i++) knownOwned[i] = watched.Owns((ShopItem)i);
+                    watched.Changed += OnHostWalletChanged;
                 }
             }
             else if (nm.IsConnectedClient && mirror == null)
@@ -48,11 +76,54 @@ namespace ElfWorkshop
         {
             if (mirror != null && flow) flow.Wallet = null; // back to this PC's own saved wallet
             mirror = null;
-            if (watched != null) watched.Changed -= SendWalletToAll;
+            if (watched != null) watched.Changed -= OnHostWalletChanged;
             watched = null;
             if (registered != null && NetworkManager.Singleton) NetworkManager.Singleton.OnClientConnectedCallback -= SendWalletTo;
             registered = null;
         }
+
+        // Host: every wallet change goes to everyone; a newly owned item is a purchase, a lost one an undo.
+        void OnHostWalletChanged()
+        {
+            SendWalletToAll();
+            for (int i = 0; i < knownOwned.Length; i++)
+            {
+                bool owns = watched.Owns((ShopItem)i);
+                if (owns == knownOwned[i]) continue;
+                knownOwned[i] = owns;
+                int seat = owns ? (nextBuyerSeat >= 0 ? nextBuyerSeat : SeatOf(NetworkManager.Singleton.LocalClientId)) : -1;
+                if (owns) boughtAt[i] = Time.unscaledTime;
+                SendNews((ShopItem)i, owns, seat);
+                Announce((ShopItem)i, owns, seat);
+            }
+        }
+
+        static void Announce(ShopItem item, bool bought, int seat)
+        {
+            if (bought) Bought?.Invoke(item, seat); else Undone?.Invoke(item);
+        }
+
+        void SendNews(ShopItem item, bool bought, int seat)
+        {
+            var nm = NetworkManager.Singleton;
+            using var w = new FastBufferWriter(4, Allocator.Temp);
+            w.WriteValueSafe((byte)item);
+            w.WriteValueSafe(bought);
+            w.WriteValueSafe((sbyte)seat);
+            foreach (var c in nm.ConnectedClientsIds)
+                if (c != nm.LocalClientId) nm.CustomMessagingManager.SendNamedMessage(NewsMsg, c, w, NetworkDelivery.ReliableSequenced);
+        }
+
+        void OnNews(ulong sender, FastBufferReader r)
+        {
+            if (sender != NetworkManager.ServerClientId) return;
+            r.ReadValueSafe(out byte b);
+            r.ReadValueSafe(out bool bought);
+            r.ReadValueSafe(out sbyte seat);
+            if (b < ShopState.Catalog.Length) Announce((ShopItem)b, bought, seat);
+        }
+
+        int SeatOf(ulong client) { var e = GetComponent<ElfSync>(); return e ? e.SeatOf(client) : -1; }
 
         void SendWalletToAll()
         {
@@ -90,7 +161,10 @@ namespace ElfWorkshop
             if (!NetworkManager.Singleton.IsServer || flow == null) return;
             r.ReadValueSafe(out byte b);
             if (b >= ShopState.Catalog.Length) return; // not an item we know
-            if (!flow.Wallet.Buy((ShopItem)b)) { SendWalletTo(sender); return; } // refused: resend so their mirror is right
+            nextBuyerSeat = SeatOf(sender); // read by OnHostWalletChanged during Buy
+            bool ok = flow.Wallet.Buy((ShopItem)b);
+            nextBuyerSeat = -1;
+            if (!ok) { SendWalletTo(sender); return; } // refused: resend so their mirror is right
             if (flow.Wallet is ShopState) { SaveGame.Current.shop = flow.Wallet.Serialize(); SaveGame.Save(); } // same as NightFlow.SaveShop
         }
     }
