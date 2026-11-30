@@ -21,7 +21,7 @@ namespace ElfWorkshop
 
             var src = Voice();
             src.clip = clip;
-            src.volume = volume;
+            src.volume = volume * GameSettings.Current.sfx; // Settings > Audio > Effects
             src.pitch = pitch * (1f + Random.Range(-pitchJitter, pitchJitter));
             src.spatialBlend = at.HasValue ? 0.8f : 0f;   // mostly 3D, still audible from across the workshop
             if (at.HasValue) src.transform.position = at.Value;
