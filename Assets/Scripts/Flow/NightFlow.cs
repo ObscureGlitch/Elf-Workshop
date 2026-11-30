@@ -1418,6 +1418,8 @@ namespace ElfWorkshop
             body.MovePosition(Vector3.Lerp(body.position, target, Mathf.Clamp01(Time.deltaTime * 12f)));
         }
 
+        public bool GiftOverBelt => currentToy && OverOutBelt(); // netcode hook: a carrying teammate's E sends too
+
         bool OverOutBelt()
         {
             if (!outBelt) return false;

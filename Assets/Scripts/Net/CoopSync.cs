@@ -152,6 +152,7 @@ namespace ElfWorkshop
         void Carry()
         {
             if (!gift || !flow.IsBigOrder) { if (lifted) Drop(); gift = null; helper = null; helperHandle = -1; return; }
+            if (lifted && helper && Pressed(helper) && flow.GiftOverBelt) { OnSendPressed(); return; } // the helper's E at the belt sends too
             foreach (var r in elves.Remotes)
             {
                 if (!r || !Pressed(r) || Flat(r.Feet, gift.position) > ReachHandle) continue;
@@ -174,20 +175,30 @@ namespace ElfWorkshop
             flow.ApplyGiftPose(Vector3.MoveTowards(gift.position, target, CarrySpeed * Time.deltaTime), gift.rotation);
         }
 
-        // A carrier let go or walked off: the gift sets down where it is and is a local gift again.
+        // A carrier let go or walked off: the gift sets down gently on whatever is below it (the toy stays kinematic,
+        // as NightFlow keeps it; letting physics drop it sends it through the floor) and is a local gift again.
         void Drop()
         {
             lifted = false;
-            if (gift && gift.TryGetComponent<Rigidbody>(out var rb)) rb.isKinematic = false;
+            if (gift && flow)
+            {
+                var b = new Bounds(gift.position, Vector3.zero);
+                foreach (var r in gift.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+                float ground = float.MinValue; // the highest surface under the gift that isn't the gift itself
+                foreach (var hit in Physics.RaycastAll(b.center, Vector3.down, 20f, ~0, QueryTriggerInteraction.Ignore))
+                    if (!hit.transform.IsChildOf(gift) && hit.point.y <= b.min.y + 0.05f) ground = Mathf.Max(ground, hit.point.y);
+                if (ground > float.MinValue) flow.ApplyGiftPose(gift.position + Vector3.up * (ground - b.min.y), gift.rotation);
+            }
             if (flow) flow.UnfreezeGift();
         }
 
-        // E over the belt on this PC while we carry it together: send (Idea: one press is enough).
+        // E over the belt by either carrier while we carry it together: send (Idea: one press is enough).
         void OnSendPressed()
         {
             if (!lifted || !helper) return;
             int mate = helper.Seat;
             flow.SendGiftNow();
+            lifted = false; gift = null; helper = null; helperHandle = -1; // NightFlow rides it out the hatch from here
             flow.AddTeamworkBonus(MySeat, CarryBonus);
             flow.AddTeamworkBonus(mate, CarryBonus);
         }
