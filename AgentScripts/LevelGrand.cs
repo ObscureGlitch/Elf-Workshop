@@ -75,6 +75,7 @@ public static class LevelGrand
             int rends = 0; long tris = 0;
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
             {
+                if (r.GetComponent<TextMeshPro>()) continue;   // the sign text keeps its font material
                 var mats = r.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++) if (mats[i]) mats[i] = Remap(mats[i].name);
                 r.sharedMaterials = mats;
@@ -116,6 +117,7 @@ public static class LevelGrand
             ("kitchen",      new Vector3(-13.0f, 1f, -11.8f), new Vector3(-6, -80, 0)),
             ("postal",       new Vector3(13.0f, 1f, -10.3f), new Vector3(-8, 115, 0)),
             ("bench_P2",     new Vector3(-2.5f, 1f, 1.8f),   new Vector3(-4, 0, 0)),
+            ("arch_to_hub",  new Vector3(-2.5f, 1f, -1.9f),  new Vector3(-8, 172, 0)),   // must still frame the hub tree
         };
         Directory.CreateDirectory("Screenshots");
         foreach (var (n, p, e) in poses) Pose($"Screenshots/grand_{tag}_{n}.png", p, Quaternion.Euler(e));
