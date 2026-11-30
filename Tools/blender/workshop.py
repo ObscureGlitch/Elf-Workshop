@@ -61,8 +61,8 @@ def mark(name, at, yaw=0.0, parent=None):
     return empty(f"{name}@{yaw:g}", U(*at), parent or G("Markers"))
 
 
-def light(hexc, intensity, rng, at, flicker=False):
-    empty(f"LIGHT_{hexc}_{intensity}_{rng}" + ("_F" if flicker else ""), U(*at), G("Lights"))
+def light(hexc, intensity, rng, at, flicker=False, shadow=False):
+    empty(f"LIGHT_{hexc}_{intensity}_{rng}" + ("_F" if flicker else "") + ("_S" if shadow else ""), U(*at), G("Lights"))
 
 
 WOOD = [mat(FLOOR, tex="Wood"), mat(WOOD_MID, tex="Wood"), mat("6E4429", tex="Wood")]
@@ -75,13 +75,13 @@ PAPER = bpy.data.materials.new("M_GiftPaper")      # Unity maps this name onto t
 
 
 # ============================================================================ shell
-MERGE_FLOORS = os.environ.get("ELF_MERGE_FLOORS") == "1"   # WebGL fallback: one textured slab per room instead of ~250 planks
+MERGE_FLOORS = os.environ.get("ELF_PLANK_MESH") != "1"   # v2: one slab per room with the 17 cm plank texture (ART_DIRECTION v2 §3); ELF_PLANK_MESH=1 for the jam planks   # WebGL fallback: one textured slab per room instead of ~250 planks
 
 
 def floor(name, x0, x1, z0, z1, shades=WOOD, plank=0.36):
     g = G(name)
     if MERGE_FLOORS:
-        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat(FLOOR, tex="Planks"), r=0, parent=g)
+        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat("9A6844", tex="Planks"), r=0, parent=g)   # v2: warmer, lighter honey wood so the floor stays wood under the cool moon fill
         col(name, ((x0 + x1) / 2, -0.25, (z0 + z1) / 2), (x1 - x0, 0.5, z1 - z0))
         return
     x = x0
@@ -100,6 +100,10 @@ def floor(name, x0, x1, z0, z1, shades=WOOD, plank=0.36):
 
 def stone_floor(name, x0, x1, z0, z1):
     g = G(name)
+    if MERGE_FLOORS:   # v2: square 33 cm tiles with light grout, no rotation jitter
+        box("Floor Slab", US(x1 - x0, 0.05, z1 - z0), U((x0 + x1) / 2, -0.025, (z0 + z1) / 2), mat(STONE, tex="Tiles"), r=0, parent=g)
+        col(name, ((x0 + x1) / 2, -0.25, (z0 + z1) / 2), (x1 - x0, 0.5, z1 - z0))
+        return
     t = 0.75
     for i in range(int((x1 - x0) / t)):
         for j in range(int((z1 - z0) / t)):
@@ -188,7 +192,12 @@ def wall(name, a, b, axis, at, inward=0, doors=(), windows=()):
     solid(x, b, 0, H); colbox(x, b, 0, H)
 
 
+CEILINGS = os.environ.get("ELF_CEILINGS") == "1"   # v2: ceilings are owned by Level design's LVL_Grand (7.2 m / 3.6 m); ELF_CEILINGS=1 restores the jam ones
+
+
 def ceiling(name, x0, x1, z0, z1):
+    if not CEILINGS:
+        return
     g = G("Timber")
     box(name + " Ceiling", US(x1 - x0, 0.1, z1 - z0), U((x0 + x1) / 2, H + 0.05, (z0 + z1) / 2), mat("4E3020"), r=0, parent=g)
     n = max(2, int((x1 - x0) / 3.4))
@@ -234,13 +243,13 @@ def lantern(x, z, y=2.55, power=1.1):
         for sz in (-1, 1):
             box("Bar", US(0.03, 0.34, 0.03), U(x + sx * 0.11, y + 0.05, z + sz * 0.11), IRON, r=0.008, segs=1, parent=g)
     box("Base", US(0.27, 0.05, 0.27), U(x, y - 0.13, z), IRON, r=0.015, parent=g)
-    light(LANTERN, power, 6, (x, y - 0.1, z))
+    light("FFC27A", round(power * 2.0, 2), 5, (x, y - 0.1, z))   # v2: a real warm pool, tight range
 
 
 def bunting(x0, x1, z, y=3.1, sag=0.35):
     g = G("Decor")
     n = int(abs(x1 - x0) / 0.34)
-    cols = [RED, GOLD, GREEN, WALLS, "3A86FF"]
+    cols = [RED, WALLS, GREEN]   # v2: 3 hues
     for i in range(n):
         t = (i + 0.5) / n
         cyl("Flag", 0.12, 0.01, U(x0 + (x1 - x0) * t, y - sag * math.sin(t * math.pi) - 0.08, z), mat(cols[i % len(cols)]), rot=(90, 0, 30), verts=3, r=0, parent=g)
@@ -469,7 +478,7 @@ for k, a in enumerate((-12, 14, 0)):
 blob("Flames", [(0, 0, 0.1, 0.24), (0.16, 0.05, 0.27, 0.17), (-0.18, 0, 0.22, 0.18), (0.02, 0, 0.46, 0.12)], U(FX, 0.34, FZ - 0.27), mat(FIRE, glow=6.0), resolution=0.03, parent=fp)
 blob("Flame Core", [(0, 0, 0.08, 0.14), (0.06, 0, 0.22, 0.1)], U(FX, 0.34, FZ - 0.35), mat(FLAME, glow=9.0), resolution=0.025, parent=fp)
 col("Fireplace", (FX, 1.0, FZ - 0.45), (3.2, 2.0, 1.0))
-light(FIRE, 2.6, 7, (FX, 0.7, FZ - 1.2), flicker=True)
+light(FIRE, 3.0, 7, (FX, 0.7, FZ - 1.2), flicker=True, shadow=True)   # v2: shadowed practical
 # tree in the south-east corner by the big window
 TX, TZ = 8.5, -11.0
 tr = G("Tree")
@@ -547,7 +556,7 @@ mark("MARK_Podium", (0, 0, -8.6), 0)
 
 
 # ============================================================================ Christmas density pass (emissive, WebGL-cheap)
-BULBS = [mat("FFE6A8", glow=6.0), mat(RED, glow=5.0), mat("3CB05A", glow=5.0), mat(GOLD, glow=6.0), mat("5AA0FF", glow=5.0)]
+BULBS = [mat("FFE6A8", glow=6.0), mat("FFE6A8", glow=6.0), mat(GOLD, glow=6.0), mat("FFE6A8", glow=6.0), mat(RED, glow=5.0)]   # v2: warm-white led, gold + red accents (3 hues)
 _bulb_i = [0]
 
 
@@ -587,10 +596,7 @@ def perimeter(x0, x1, z0, z1, y=3.28, inset=0.18, step=1.6):
 for room in ((-12, 12, -5, 5), (-12, 0, 5, 13), (0, 12, 5, 13), (-12, 12, -13, -5)):
     perimeter(*room)
 # ceiling drapes across the hall and lounge (from wall to wall, sagging low and cosy)
-for z in (-3.2, 3.2):
-    string_lights([(-11.8, 3.3, z), (-4, 3.3, z * 0.4), (4, 3.3, z * 0.4), (11.8, 3.3, z)], sag=0.55, spacing=0.4)
-for x in (-8, 0, 8):
-    string_lights([(x, 3.3, -12.8), (x * 0.5, 3.3, -9), (x, 3.3, -5.2)], sag=0.5, spacing=0.4)
+# v2 declutter: the ceiling drapes are cut (one strong motif per room: the perimeter lights + the garland)
 # lights round every doorway
 for (dx, dz, w, h, ax) in ((-5, 5, 2.2, 2.6, "x"), (5, 5, 2.2, 2.6, "x"), (0, -5, 3.0, 2.8, "x"), (0, 7, 2.2, 2.6, "z")):
     r = w / 2
@@ -627,7 +633,7 @@ for at in ((-11.85, 2.95, -3.0), (11.85, 2.95, -3.0), (-11.85, 2.95, 3.0), (11.8
     wreath(at, "x")
 
 # ornaments hanging from the hall and lounge beams on little strings
-for k in range(26):
+for k in range(0):   # v2 declutter: hanging baubles cut (ceiling noise)
     x = random.uniform(-11, 11)
     z = random.choice([random.uniform(-4.5, -1.5), random.uniform(-12.5, -6)])
     drop = random.uniform(0.25, 0.7)
@@ -779,17 +785,23 @@ def cheap_gift(at, s, grp):
 
 
 def gift_row(a0, a1, at, axis, grp, depth=0.45):
-    """Gifts along a wall base from a0 to a1 (along x if axis 'x' at z=at, else along z at x=at), stacked 1-2 high."""
-    a = a0 + 0.2
-    while a < a1 - 0.2:
-        s = random.uniform(0.24, 0.4)
-        p = (a, at) if axis == "x" else (at, a)
+    """v2: ONE clustered pile per wall span (odd count, mixed sizes, a big one at the back, some tipped), never an even row.
+    The pile sits at a random point of the span; the rest of the wall stays empty on purpose (negative space)."""
+    span = a1 - a0
+    n = 3 if span < 2.5 else 5
+    c = a0 + span * random.uniform(0.35, 0.65)
+    p0 = (c, at) if axis == "x" else (at, c)
+    out = 1 if (at > 0) else -1   # push the big box toward the wall
+    for i in range(n):
+        big = i == 0
+        s = random.uniform(0.38, 0.48) if big else random.uniform(0.18, 0.32)
+        da = random.uniform(-0.45, 0.45) if not big else 0.0
+        dp = (0.08 * out if big else random.uniform(-0.15, 0.2) * -out)
+        p = (p0[0] + (da if axis == "x" else dp), p0[1] + (dp if axis == "x" else da))
         h = cheap_gift((p[0], 0, p[1]), s, grp)
-        if random.random() < 0.5:
-            cheap_gift((p[0] + random.uniform(-0.05, 0.05), h, p[1] + random.uniform(-0.05, 0.05)), s * 0.65, grp)
-        a += s + random.uniform(0.05, 0.3)
-    c = (a0 + a1) / 2
-    col("Gift Row", (c, 0.3, at) if axis == "x" else (at, 0.3, c), (a1 - a0, 0.6, depth) if axis == "x" else (depth, 0.6, a1 - a0))
+        if big and n == 5:
+            cheap_gift((p[0] + 0.03, h, p[1] - 0.02), s * 0.55, grp)
+    col("Gift Pile", (p0[0], 0.3, p0[1]), (1.1, 0.6, 1.0))
 
 
 def picture(at, facing, grp, kind=None):
@@ -827,6 +839,7 @@ def picture(at, facing, grp, kind=None):
 
 
 def flake(at, facing, s, grp):
+    return   # v2 declutter: paper snowflakes on walls cut (confetti noise)
     kit.star("Paper Flake", s, s * 0.35, 0.01, U(*at), mat(WHITE_FUR), rot=(90, 0, 0) if facing in "ns" else (90, 0, 90), parent=G(grp))
 
 
@@ -909,9 +922,7 @@ for k in range(14):   # paper snowflakes high on the hall's south and north wall
     x = -11 + k * 1.7 + random.uniform(-0.3, 0.3)
     flake((x, random.uniform(2.3, 2.7), -4.86), "n", random.uniform(0.08, 0.13), "Decor Hall")
 # zig-zag fairy lights across the hall ceiling
-zz = [(-11.6 + i * 2.9, 3.3, -4.4 if i % 2 == 0 else 4.4) for i in range(9)]
-string_lights(zz, sag=0.35, spacing=0.4)
-string_lights([(x, 3.3, -z) for (x, _, z) in zz], sag=0.35, spacing=0.4)
+# v2 declutter: the zig-zag ceiling lights are cut
 soldier(-1.9, -4.4, 0, "Decor Hall")   # guards either side of the lounge door
 soldier(1.9, -4.4, 0, "Decor Hall")
 # --- belt room
@@ -1073,7 +1084,7 @@ box("Fire Surround", US(0.5, 1.3, 2.0), U(LFX + 0.1, 0.65, 2.5), mat(STONE, tex=
 box("Firebox", US(0.05, 0.7, 1.0), U(LFX + 0.37, 0.45, 2.5), mat("2A1A14"), r=0, parent=G(LV))
 box("Fire Glow", US(0.04, 0.35, 0.7), U(LFX + 0.39, 0.3, 2.5), mat(FIRE, glow=6.0), r=0, parent=G(LV))
 box("Mantel", US(0.45, 0.12, 2.3), U(LFX + 0.15, 1.36, 2.5), mat(WOOD_MID, tex="Wood"), r=0.03, segs=1, parent=G(LV))
-light(FIRE, 1.4, 5, (LFX + 0.9, 0.6, 2.5), flicker=True)
+light(FIRE, 2.0, 5, (LFX + 0.9, 0.6, 2.5), flicker=True, shadow=True)   # v2: shadowed practical
 garland(1.5, 3.5, LFX + 0.3, y=1.55, along="z")
 for k, c in enumerate((RED, GREEN, GOLD)):
     sz_ = 1.9 + k * 0.6

@@ -36,6 +36,7 @@ public static class Palette
 
     // FX and UI states (#RRGGBBAA where see-through). Same values the scripts used as literals before.
     public static readonly Color Highlight = Hex("#FFF6E0");      // warm white: sparkles, flashes
+    public static readonly Color Untinted = Hex("#FFFFFF");       // multiply-neutral tint for full-colour sprites (FX coin cell)
     public static readonly Color Dust = Hex("#C9B89E");           // landing and footstep puffs
     public static readonly Color SlotMissing = Hex("#40332E59");  // inventory: part not found yet
     public static readonly Color StarEmpty = Hex("#73737359");    // finale: star not earned

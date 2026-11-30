@@ -99,9 +99,10 @@ namespace ElfWorkshop
             Kick(1f);
         }
 
+        // The FX_Coin cell is drawn in full colour (gold face, rim, highlight, chocolate edge), so it is emitted untinted.
         public static void Coins(Vector3 at, int count)
         {
-            if (ScoreFx) JuiceRunner.Get().Burst(JuiceRunner.Fx.Coin, at, Mathf.Clamp(count, 0, 30), Palette.Accent, 2.5f);
+            if (ScoreFx) JuiceRunner.Get().Burst(JuiceRunner.Fx.Coin, at, Mathf.Clamp(count, 0, 30), Palette.Untinted, 2.5f);
         }
 
         // "+N coins" flies from the gift into the HUD quota bar, which flashes and counts up.
@@ -230,17 +231,20 @@ namespace ElfWorkshop
             LoadScraps();
             if (!scraps) return;
             var p = new ParticleSystem.EmitParams { position = at, applyShapeToPosition = true };
-            scraps.Emit(p, count);
+            scraps.Emit(p, FxQuality.Count(count));
         }
 
         // Puff in every direction (sparkles shoot up, coins arc out and fall).
         public void Burst(Fx kind, Vector3 at, int count, Color colour, float speed)
         {
             var ps = Pool(kind);
+            count = FxQuality.Count(count);
             if (!ps || count <= 0) return;
             var p = new ParticleSystem.EmitParams { position = at, startColor = colour, applyShapeToPosition = true };
+            var sz = poolSize[(int)kind];
             for (int i = 0; i < count; i++)
             {
+                p.startSize = Random.Range(sz.x, sz.y);
                 var v = Random.onUnitSphere; v.y = Mathf.Abs(v.y) + 0.6f;
                 p.velocity = v.normalized * speed * Random.Range(0.6f, 1f);
                 ps.Emit(p, 1);
@@ -251,10 +255,13 @@ namespace ElfWorkshop
         public void Ring(Vector3 at, int count, Color colour, float speed, Fx kind = Fx.Sparkle)
         {
             var ps = Pool(kind);
-            if (!ps) return;
+            count = FxQuality.Count(count);
+            if (!ps || count <= 0) return;
             var p = new ParticleSystem.EmitParams { startColor = colour };
+            var sz = poolSize[(int)kind];
             for (int i = 0; i < count; i++)
             {
+                p.startSize = Random.Range(sz.x, sz.y);
                 float a = i * Mathf.PI * 2f / count;
                 var d = new Vector3(Mathf.Cos(a), 0.15f, Mathf.Sin(a));
                 p.position = at + d * 0.05f;
@@ -268,47 +275,32 @@ namespace ElfWorkshop
             if (scrapsLoaded) return;
             scrapsLoaded = true;
             var prefab = Resources.Load<ParticleSystem>("FX_PaperScraps");
-            if (prefab) scraps = Instantiate(prefab, transform);
+            if (!prefab) return;
+            scraps = Instantiate(prefab, transform);
+            var main = scraps.main;
+            main.maxParticles = FxQuality.Cap(main.maxParticles);
         }
 
-        // Every pool is a clone of FX_PaperScraps (same mesh and M_Confetti material), retuned here,
-        // so there are no new assets and nothing for WebGL to strip. Budget (max alive): sparkle 80, dust 40, coin 60.
+        // One long-lived copy per effect of the shared library prefabs (Particle & UI design owns their look;
+        // FxPool plays the same prefabs as whole bursts). Juice Emit()s into its copy for rings and per-part colours.
+        static readonly string[] PoolPrefab = { "FX/FX_SparkleBurst", "FX/FX_Puff", "FX/FX_Coin" };
+        static readonly int[] PoolMax = { 80, 40, 60 };   // max alive at Medium; FxQuality scales it
+        // The library prefabs are sized for room-scale bursts; Juice works at bench scale, right under your nose.
+        static readonly float[] BenchScale = { 0.35f, 0.3f, 0.4f };
+        readonly Vector2[] poolSize = new Vector2[3];   // min, max start size per pool after BenchScale
         ParticleSystem Pool(Fx kind)
         {
             int i = (int)kind;
             if (pools[i]) return pools[i];
-            var prefab = Resources.Load<ParticleSystem>("FX_PaperScraps");
+            var prefab = Resources.Load<ParticleSystem>(PoolPrefab[i]);
             if (!prefab) return null;
             var ps = pools[i] = Instantiate(prefab, transform);
-            ps.name = "FX_" + kind;
             var main = ps.main;
-            var shape = ps.shape;
-            var size = ps.sizeOverLifetime;
-            size.enabled = true; size.separateAxes = false;
-            main.startSize3D = false;   // the scraps are flat 3D sizes; sparkle and dust are little cubes
-            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
-            switch (kind)
-            {
-                case Fx.Sparkle:
-                    main.maxParticles = 80; main.startLifetime = 0.35f; main.gravityModifier = 0.2f;
-                    main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.025f);
-                    shape.radius = 0.03f;
-                    break;
-                case Fx.Dust:
-                    main.maxParticles = 40; main.startLifetime = 0.45f; main.gravityModifier = -0.05f;
-                    main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.06f);
-                    shape.radius = 0.05f;
-                    break;
-                case Fx.Coin:
-                    main.maxParticles = 60; main.startLifetime = 0.9f; main.gravityModifier = 1.2f;
-                    main.startSize3D = true;
-                    main.startSizeX = 0.05f; main.startSizeY = 0.012f; main.startSizeZ = 0.05f; // flat gold discs
-                    shape.radius = 0.05f;
-                    size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0.7f, 1f, 1f, 0f));
-                    break;
-            }
-            var col = ps.colorOverLifetime;
-            col.enabled = false;   // keep the colour we emit with (all from Palette)
+            main.maxParticles = FxQuality.Cap(PoolMax[i]);
+            var size = main.startSize;
+            poolSize[i] = new Vector2(size.constantMin, size.constantMax) * BenchScale[i];
+            var emission = ps.emission;
+            emission.enabled = false;   // only our Emit() calls spawn; the prefab's own burst is for FxPool.Play
             return ps;
         }
 
