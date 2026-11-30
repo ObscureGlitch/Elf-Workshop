@@ -1,0 +1,393 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// Particle & UI design: the gift-tag sprite kit (vault/Design/UI.md §2, Game art's calls 2026-11-30), drawn in code
+// so every piece shares one radius, outline, stitch and grain. Authored at 2x (use Image.pixelsPerUnitMultiplier = 2).
+//   unity command script run --file AgentScripts/UiKit.cs --entry UiKit.Build   -> Assets/Art/UI/Kit/T_Kit_*.png
+// Sizes below are in 2x texels: radius 56 (28 px), outline 12 (6 px), stitch 6 wide at inset 24 (3 px at 12 px),
+// dash 20 / gap 16 (10 / 8 px), stitch ink at 60%. Grain: at most ±6% luminance, inside the outline only.
+public static class UiKit
+{
+    public const string Dir = "Assets/Art/UI/Kit";
+    const int R = 56, Outline = 12, StitchInset = 24, StitchW = 6, Dash = 20, Gap = 16, Period = Dash + Gap;
+
+    public static string Build()
+    {
+        Directory.CreateDirectory(Dir);
+        var made = new List<string>
+        {
+            // Modal panel: 9-slice, Tiled so the stitch dashes repeat instead of stretching (centre = 4 dash periods).
+            Save("T_Kit_Modal", Panel(64 + 4 * Period + 64, 64 + 4 * Period + 64, Palette.Walls, stitch: true, felt: false), 64),
+            Save("T_Kit_Card", Panel(64 + 4 * Period + 64, 64 + 4 * Period + 64, Palette.ElfSecondary, stitch: false, felt: false), 64),
+        };
+        // Pills 64 px tall (128 texels): fully round ends, centre width = 4 dash periods so the focus ring tiles.
+        int pw = 128 + 4 * Period, ph = 128;
+        foreach (var (name, fill, felt) in new[] { ("Cream", Palette.Walls, false), ("Green", Palette.ElfPrimary, true), ("Red", Palette.Props, true) })
+        {
+            made.Add(Save($"T_Kit_Pill{name}", Pill(pw, ph, fill, felt, ring: false, alpha: 1f), 64));
+            made.Add(Save($"T_Kit_Pill{name}Focus", Pill(pw, ph, fill, felt, ring: true, alpha: 1f), 64));
+            made.Add(Save($"T_Kit_Pill{name}Pressed", Pill(pw, ph, Color.Lerp(fill, Palette.ElfLeather, 0.15f), felt, ring: false, alpha: 1f), 64));
+        }
+        made.Add(Save("T_Kit_PillDisabled", Pill(pw, ph, Palette.ElfSecondary, false, ring: false, alpha: 0.5f), 64));
+        // Slider: track 24 px (48), gold fill inset, round knob 40 px (80).
+        made.Add(Save("T_Kit_SliderTrack", Pill(48 + 2 * Period, 48, Palette.ElfSecondary, false, ring: false, alpha: 1f, outline: 8), 24));
+        made.Add(Save("T_Kit_SliderFill", Pill(48 + 2 * Period, 48, Palette.Accent, false, ring: false, alpha: 1f, outline: 8), 24));
+        made.Add(Save("T_Kit_Knob", Pill(80, 80, Palette.Walls, false, ring: false, alpha: 1f), 0));
+        // Toggle: 48 px box (96), radius 16 px (32); check mark in ink.
+        made.Add(Save("T_Kit_ToggleBox", Box(96, 32), 40));
+        made.Add(Save("T_Kit_Check", Check(96), 0));
+        AssetDatabase.Refresh();
+        foreach (var path in made) Import(path);
+        return string.Join("\n", made);
+    }
+
+    // ---------- skin Game Dev's G1a screens in place (names untouched; SettingsScreen/PauseMenu find by name) ----------
+    //   --entry UiKit.SkinMenus
+    const string UiDir = "Assets/Art/Prefabs/UI";
+    static readonly string[] Primary = { "btn_resume", "btn_apply", "btn_keep" };
+    static readonly string[] Tabs = { "tab_graphics", "tab_audio", "tab_controls", "tab_accessibility" };
+
+    public static string SkinMenus()
+    {
+        var display = AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/Art/Fonts/Fredoka-Bold SDF.asset");
+        var semi = AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/Art/Fonts/Fredoka-SemiBold SDF.asset");
+        var body = AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/Art/Fonts/Nunito-ExtraBold SDF.asset");
+        var log = new List<string>();
+        foreach (var (file, w, h) in new[] { ("UI_Settings", 1200f, 920f), ("UI_Pause", 640f, 616f) })
+        {
+            string path = $"{UiDir}/{file}.prefab";
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                // Scrim: the scene dims to ~40% (Game art: dim only, no blur).
+                var scrim = root.GetComponent<UnityEngine.UI.Image>();
+                scrim.sprite = null; scrim.color = new Color(Palette.Backdrop.r, Palette.Backdrop.g, Palette.Backdrop.b, 0.6f);
+
+                var panel = Find(root.transform, "panel");
+                var pi = panel.GetComponent<UnityEngine.UI.Image>();
+                Kit(pi, "T_Kit_Modal"); pi.color = Color.white;
+                ((RectTransform)panel).sizeDelta = new Vector2(w, h);
+                Shadow(panel.gameObject);
+                var v = panel.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+                v.padding = new RectOffset(48, 48, 40, 40); v.spacing = 16;
+
+                foreach (var t in root.GetComponentsInChildren<TMPro.TMP_Text>(true))
+                {
+                    t.color = Palette.ElfLeather; t.fontStyle = TMPro.FontStyles.Normal;
+                    if (t.name.EndsWith("_title")) { t.font = display; t.fontSize = 64; t.fontSharedMaterial = display.material; t.alignment = TMPro.TextAlignmentOptions.Left; t.transform.localRotation = Quaternion.Euler(0, 0, -2f); }
+                    else if (t.name == "Label" && t.transform.parent.GetComponent<UnityEngine.UI.Button>()) { t.font = semi; t.fontSize = 32; t.fontSharedMaterial = semi.material; }
+                    else { t.font = body; t.fontSize = t.name == "pause_online" ? 24 : 28; t.fontSharedMaterial = body.material; }
+                }
+                var online = Find(root.transform, "pause_online");
+                if (online) { var ot = online.GetComponent<TMPro.TMP_Text>(); ot.color = new Color(Palette.ElfLeather.r, Palette.ElfLeather.g, Palette.ElfLeather.b, 0.8f); ot.alignment = TMPro.TextAlignmentOptions.Center; }
+
+                foreach (var b in root.GetComponentsInChildren<UnityEngine.UI.Button>(true)) Pill(b, Array.IndexOf(Primary, b.name) >= 0 ? "Green" : "Cream");
+
+                if (file == "UI_Settings") SettingsLayout(root.transform, display, body);
+                else
+                {
+                    foreach (var b in root.GetComponentsInChildren<UnityEngine.UI.Button>(true)) b.GetComponent<UnityEngine.UI.LayoutElement>().preferredHeight = 64;
+                    // Card hugs its buttons: solo hides Invite and the online line, so no empty band.
+                    var fit = panel.GetComponent<UnityEngine.UI.ContentSizeFitter>(); if (!fit) fit = panel.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>();
+                    fit.verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+                }
+
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+                log.Add($"{path}: skinned");
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+        return string.Join("\n", log);
+    }
+
+    static void SettingsLayout(Transform root, TMPro.TMP_FontAsset display, TMPro.TMP_FontAsset body)
+    {
+        var panel = Find(root, "panel");
+        var header = Find(root, "header");
+        var hl = header.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>(); hl.spacing = 16;
+        header.GetComponent<UnityEngine.UI.LayoutElement>().preferredHeight = 80;
+        Find(root, "settings_title").GetComponent<UnityEngine.UI.LayoutElement>().flexibleWidth = 1;
+
+        // Tabs get their own row under the header (the header keeps the title and Back).
+        var tabsRow = Find(root, "tabs");
+        if (!tabsRow)
+        {
+            var go = new GameObject("tabs", typeof(RectTransform), typeof(UnityEngine.UI.HorizontalLayoutGroup), typeof(UnityEngine.UI.LayoutElement));
+            go.transform.SetParent(panel, false);
+            go.transform.SetSiblingIndex(header.GetSiblingIndex() + 1);
+            tabsRow = go.transform;
+        }
+        var th = tabsRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        th.spacing = 8; th.childControlWidth = th.childControlHeight = true; th.childForceExpandWidth = false; th.childAlignment = TextAnchor.MiddleLeft;
+        tabsRow.GetComponent<UnityEngine.UI.LayoutElement>().preferredHeight = 64;
+        var tabButtons = new UnityEngine.UI.Button[Tabs.Length];
+        for (int i = 0; i < Tabs.Length; i++)
+        {
+            var t = Find(root, Tabs[i]); t.SetParent(tabsRow, false); t.SetSiblingIndex(i);
+            tabButtons[i] = t.GetComponent<UnityEngine.UI.Button>();
+            var le = t.GetComponent<UnityEngine.UI.LayoutElement>(); le.preferredWidth = -1; le.flexibleWidth = 1; // four equal tabs
+        }
+        var group = tabsRow.GetComponent<ElfWorkshop.TabGroup>(); if (!group) group = tabsRow.gameObject.AddComponent<ElfWorkshop.TabGroup>();
+        var so = new SerializedObject(group);
+        var arr = so.FindProperty("tabs"); arr.arraySize = tabButtons.Length;
+        for (int i = 0; i < tabButtons.Length; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = tabButtons[i];
+        so.FindProperty("idle").objectReferenceValue = Get("T_Kit_PillCream");
+        so.FindProperty("active").objectReferenceValue = Get("T_Kit_PillGreen");
+        SetStates(so.FindProperty("idleStates"), "Cream"); SetStates(so.FindProperty("activeStates"), "Green");
+        so.FindProperty("idleText").colorValue = Palette.ElfLeather;
+        so.FindProperty("activeText").colorValue = Palette.Walls;
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        // Rows: 64 px, label left, control on the right at a fixed width so every row lines up.
+        var content = Find(root, "content");
+        content.GetComponent<UnityEngine.UI.VerticalLayoutGroup>().spacing = 8;
+        foreach (var rowName in new[] { "RowSlider", "RowToggle", "RowChoice" })
+        {
+            var row = Find(root, rowName);
+            var rle = row.GetComponent<UnityEngine.UI.LayoutElement>(); rle.preferredHeight = 64; rle.minHeight = 64; // every row 64, whatever its control
+            var rh = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>(); rh.spacing = 16; rh.childForceExpandHeight = false; rh.childControlHeight = false;
+            Find(row, "Label").GetComponent<TMPro.TMP_Text>().alignment = TMPro.TextAlignmentOptions.Left;
+        }
+        // Slider: felt-free track, gold fill, cream knob. Value right-aligned in tabular Nunito.
+        var slider = Find(root, "RowSlider").GetComponentInChildren<UnityEngine.UI.Slider>(true);
+        ((RectTransform)slider.transform).sizeDelta = new Vector2(480, 40);
+        slider.GetComponent<UnityEngine.UI.LayoutElement>().preferredWidth = 480;
+        var bg = Find(slider.transform, "Background").GetComponent<UnityEngine.UI.Image>();
+        Kit(bg, "T_Kit_SliderTrack"); bg.color = Color.white;
+        var bgrt = (RectTransform)bg.transform; bgrt.anchorMin = new Vector2(0, 0.5f); bgrt.anchorMax = new Vector2(1, 0.5f); bgrt.sizeDelta = new Vector2(0, 24);
+        var fillArea = (RectTransform)Find(slider.transform, "Fill Area"); fillArea.anchorMin = new Vector2(0, 0.5f); fillArea.anchorMax = new Vector2(1, 0.5f); fillArea.sizeDelta = new Vector2(-24, 24); fillArea.anchoredPosition = new Vector2(-6, 0);
+        var fill = Find(slider.transform, "Fill").GetComponent<UnityEngine.UI.Image>();
+        Kit(fill, "T_Kit_SliderFill"); fill.color = Color.white; ((RectTransform)fill.transform).sizeDelta = new Vector2(12, 0);
+        var handle = Find(slider.transform, "Handle").GetComponent<UnityEngine.UI.Image>();
+        handle.sprite = Get("T_Kit_Knob"); handle.type = UnityEngine.UI.Image.Type.Simple; handle.color = Color.white;
+        ((RectTransform)handle.transform).sizeDelta = new Vector2(40, 0); ((RectTransform)Find(slider.transform, "Handle Slide Area")).sizeDelta = new Vector2(-40, 40);
+        Shadow(handle.gameObject);
+        var sv = Find(root, "RowSlider").Find("Value");
+        var svt = sv.GetComponent<TMPro.TMP_Text>(); svt.alignment = TMPro.TextAlignmentOptions.Right;
+        var sle = sv.GetComponent<UnityEngine.UI.LayoutElement>(); sle.flexibleWidth = 0; sle.preferredWidth = 96;
+        // Toggle: 48 px box with an ink check.
+        var toggle = Find(root, "RowToggle").GetComponentInChildren<UnityEngine.UI.Toggle>(true);
+        ((RectTransform)toggle.transform).sizeDelta = new Vector2(48, 48);
+        toggle.GetComponent<UnityEngine.UI.LayoutElement>().preferredWidth = 48;
+        var box = Find(toggle.transform, "Background").GetComponent<UnityEngine.UI.Image>();
+        Kit(box, "T_Kit_ToggleBox"); box.type = UnityEngine.UI.Image.Type.Sliced; box.color = Color.white;
+        var brt = (RectTransform)box.transform; brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f); brt.anchoredPosition = Vector2.zero; brt.sizeDelta = new Vector2(48, 48);
+        var check = Find(toggle.transform, "Checkmark").GetComponent<UnityEngine.UI.Image>();
+        check.sprite = Get("T_Kit_Check"); check.type = UnityEngine.UI.Image.Type.Simple; check.color = Color.white;
+        var crt = (RectTransform)check.transform; crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0.5f); crt.anchoredPosition = Vector2.zero; crt.sizeDelta = new Vector2(40, 40);
+        // Choice: round < > buttons around a fixed-width value.
+        foreach (var n in new[] { "btn_prev", "btn_next" })
+        {
+            var le = Find(root, n).GetComponent<UnityEngine.UI.LayoutElement>(); le.preferredWidth = 64; le.minWidth = 64; le.preferredHeight = 64;
+            ((RectTransform)Find(root, n)).sizeDelta = new Vector2(64, 64);
+        }
+        var cv = Find(root, "RowChoice").Find("Value");
+        var cle = cv.GetComponent<UnityEngine.UI.LayoutElement>(); cle.flexibleWidth = 0; cle.preferredWidth = 320;
+        foreach (var b in root.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+        {
+            var le = b.GetComponent<UnityEngine.UI.LayoutElement>(); le.preferredHeight = 64;
+            ((RectTransform)b.transform).sizeDelta = new Vector2(((RectTransform)b.transform).sizeDelta.x, 64);
+        }
+        // Fixed-height rows: no force-expand, or they report flexible height and soak up the panel (pills stretch).
+        foreach (var n in new[] { "header", "tabs", "footer", "keep_settings" })
+        {
+            var r = Find(root, n);
+            var g = r.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>(); g.childForceExpandHeight = false; g.childControlHeight = false; g.childAlignment = n == "footer" ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            r.GetComponent<UnityEngine.UI.LayoutElement>().flexibleHeight = 0;
+        }
+        // Footer: Reset and Apply on the right. Keep-settings strip on a card.
+        Find(root, "footer").GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
+        var keep = Find(root, "keep_settings");
+        var ki = keep.GetComponent<UnityEngine.UI.Image>(); if (!ki) ki = keep.gameObject.AddComponent<UnityEngine.UI.Image>();
+        Kit(ki, "T_Kit_Card"); ki.color = Color.white;
+        var kh = keep.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>(); kh.padding = new RectOffset(24, 16, 8, 8); kh.childForceExpandHeight = false; kh.childControlHeight = false;
+        keep.GetComponent<UnityEngine.UI.LayoutElement>().preferredHeight = 80;
+    }
+
+    static void Pill(UnityEngine.UI.Button b, string colour)
+    {
+        var img = (UnityEngine.UI.Image)b.targetGraphic;
+        Kit(img, $"T_Kit_Pill{colour}"); img.color = Color.white;
+        b.transition = UnityEngine.UI.Selectable.Transition.SpriteSwap;
+        var st = new UnityEngine.UI.SpriteState
+        {
+            highlightedSprite = Get($"T_Kit_Pill{colour}Focus"), selectedSprite = Get($"T_Kit_Pill{colour}Focus"),
+            pressedSprite = Get($"T_Kit_Pill{colour}Pressed"), disabledSprite = Get("T_Kit_PillDisabled"),
+        };
+        b.spriteState = st;
+        var label = b.GetComponentInChildren<TMPro.TMP_Text>(true);
+        if (label) label.color = colour == "Cream" ? Palette.ElfLeather : Palette.Walls; // never ink on green (Game art)
+        Shadow(b.gameObject);
+        if (!b.GetComponent<ElfWorkshop.GiftButton>()) b.gameObject.AddComponent<ElfWorkshop.GiftButton>();
+    }
+
+    static void SetStates(SerializedProperty p, string colour)
+    {
+        p.FindPropertyRelative("m_HighlightedSprite").objectReferenceValue = Get($"T_Kit_Pill{colour}Focus");
+        p.FindPropertyRelative("m_SelectedSprite").objectReferenceValue = Get($"T_Kit_Pill{colour}Focus");
+        p.FindPropertyRelative("m_PressedSprite").objectReferenceValue = Get($"T_Kit_Pill{colour}Pressed");
+        p.FindPropertyRelative("m_DisabledSprite").objectReferenceValue = Get("T_Kit_PillDisabled");
+    }
+
+    // Kit sprites are 2x: tiled so stitches repeat, multiplier 2 so 2 texels = 1 UI pixel.
+    static void Kit(UnityEngine.UI.Image img, string sprite)
+    {
+        img.sprite = Get(sprite); img.type = UnityEngine.UI.Image.Type.Tiled; img.pixelsPerUnitMultiplier = 2f; img.fillCenter = true;
+    }
+
+    static void Shadow(GameObject go)
+    {
+        var sh = go.GetComponent<UnityEngine.UI.Shadow>(); if (!sh) sh = go.AddComponent<UnityEngine.UI.Shadow>();
+        sh.effectColor = new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0.45f);
+        sh.effectDistance = new Vector2(0, -8);
+    }
+
+    static Transform Find(Transform root, string n)
+    {
+        foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == n) return t;
+        return null;
+    }
+
+    // ---------- shapes (signed distance, 1-texel anti-aliasing) ----------
+
+    static float RoundRect(Vector2 p, Vector2 min, Vector2 max, float r)
+    {
+        var c = (min + max) * 0.5f; var h = (max - min) * 0.5f - new Vector2(r, r);
+        var q = new Vector2(Mathf.Abs(p.x - c.x) - h.x, Mathf.Abs(p.y - c.y) - h.y);
+        return new Vector2(Mathf.Max(q.x, 0), Mathf.Max(q.y, 0)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0) - r;
+    }
+
+    static float Cover(float d) => Mathf.Clamp01(0.5f - d); // 1 inside, 0 outside, AA edge
+
+    // Arc length along a rounded-rect path, clockwise from the top-left end of the top edge (for dash phase).
+    static float PathS(Vector2 p, Vector2 min, Vector2 max, float r)
+    {
+        float w = max.x - min.x - 2 * r, h = max.y - min.y - 2 * r, a = Mathf.PI * 0.5f * r;
+        float l = min.x + r, rr = max.x - r, b = min.y + r, t = max.y - r; // y up: top = max.y
+        if (p.x >= l && p.x <= rr && p.y > (min.y + max.y) * 0.5f) return p.x - l;                         // top
+        if (p.x > rr && p.y >= t) return w + Angle(p, new Vector2(rr, t), 90f) * r;                         // top-right arc
+        if (p.x > (min.x + max.x) * 0.5f && p.y >= b && p.y <= t) return w + a + (t - p.y);                // right
+        if (p.x > rr && p.y < b) return w + a + h + Angle(p, new Vector2(rr, b), 0f) * r;                   // bottom-right arc
+        if (p.x >= l && p.x <= rr) return w + 2 * a + h + (rr - p.x);                                        // bottom (right to left)
+        if (p.x < l && p.y < b) return 2 * w + 2 * a + h + Angle(p, new Vector2(l, b), -90f) * r;           // bottom-left arc
+        if (p.y >= b && p.y <= t) return 2 * w + 3 * a + h + (p.y - b);                                      // left (bottom to top)
+        return 2 * w + 3 * a + 2 * h + Angle(p, new Vector2(l, t), 180f) * r;                               // top-left arc
+    }
+
+    // Clockwise angle (radians, 0..pi/2) from the arc's start direction, for the arc centred at c.
+    static float Angle(Vector2 p, Vector2 c, float startDeg)
+    {
+        float ang = Mathf.Atan2(p.y - c.y, p.x - c.x) * Mathf.Rad2Deg; // ccw from +x
+        float cw = Mathf.DeltaAngle(ang, startDeg);                     // how far clockwise from start
+        return Mathf.Clamp(cw, 0f, 90f) * Mathf.Deg2Rad;
+    }
+
+    static float Grain(int x, int y, bool felt, int period)
+    {
+        // Periodic so tiled centres stay seamless. Felt = 3-texel blobs, paper = fine speckle. ±6% max.
+        int cell = felt ? 3 : 1;
+        int gx = (x / cell) % (period / cell), gy = (y / cell) % (period / cell);
+        uint hsh = (uint)(gx * 73856093) ^ (uint)(gy * 19349663) ^ (felt ? 0x9E3779B9u : 0x85EBCA6Bu);
+        hsh ^= hsh >> 13; hsh *= 0x5bd1e995; hsh ^= hsh >> 15;
+        return ((hsh & 0xFFFF) / 65535f * 2f - 1f) * (felt ? 0.06f : 0.04f);
+    }
+
+    static Color Shade(Color c, float g) => new Color(Mathf.Clamp01(c.r * (1 + g)), Mathf.Clamp01(c.g * (1 + g)), Mathf.Clamp01(c.b * (1 + g)), c.a);
+
+    static Texture2D Panel(int w, int h, Color fill, bool stitch, bool felt) => Draw(w, h, R, fill, felt, stitch, Outline, 1f, Period * 4);
+
+    static Texture2D Pill(int w, int h, Color fill, bool felt, bool ring, float alpha, int outline = Outline)
+        => Draw(w, h, h / 2f, fill, felt, ring, outline, alpha, Period * 4);
+
+    static Texture2D Box(int s, float r) => Draw(s, s, r, Palette.Walls, false, false, Outline, 1f, s);
+
+    static Texture2D Draw(int w, int hgt, float radius, Color fill, bool felt, bool stitch, int outline, float alpha, int grainPeriod)
+    {
+        var tex = new Texture2D(w, hgt, TextureFormat.RGBA32, false);
+        var px = new Color[w * hgt];
+        var min = new Vector2(0.5f, 0.5f); var max = new Vector2(w - 0.5f, hgt - 0.5f);
+        float sr = Mathf.Max(radius - StitchInset, 2f);
+        var smin = min + Vector2.one * StitchInset; var smax = max - Vector2.one * StitchInset;
+        var ink = Palette.ElfLeather;
+        var thread = fill.grayscale < 0.5f ? Palette.Walls : ink; // cream thread on felt, ink thread on paper
+        for (int y = 0; y < hgt; y++)
+            for (int x = 0; x < w; x++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f);
+                float d = RoundRect(p, min, max, radius);
+                float shape = Cover(d);
+                if (shape <= 0f) { px[y * w + x] = Color.clear; continue; }
+                float inner = Cover(d + outline);                 // inside the outline band
+                var c = Color.Lerp(ink, Shade(fill, Grain(x, y, felt, grainPeriod)), inner);
+                if (stitch && inner > 0f)
+                {
+                    float ds = Mathf.Abs(RoundRect(p, smin, smax, sr)) - StitchW * 0.5f;
+                    float on = Cover(ds);
+                    if (on > 0f)
+                    {
+                        float s = PathS(p, smin, smax, sr) % Period;
+                        float dash = Mathf.Clamp01(Mathf.Min(s, Dash - s) + 0.5f); // AA at dash ends
+                        c = Color.Lerp(c, thread, on * dash * (thread == ink ? 0.6f : 0.85f));
+                    }
+                }
+                c.a = shape * alpha;
+                px[y * w + x] = c;
+            }
+        tex.SetPixels(px); tex.Apply();
+        return tex;
+    }
+
+    static Texture2D Check(int s)
+    {
+        var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        var px = new Color[s * s];
+        Vector2 a = new Vector2(0.22f, 0.52f) * s, b = new Vector2(0.42f, 0.30f) * s, c = new Vector2(0.80f, 0.74f) * s;
+        float half = s * 0.075f;
+        for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f);
+                float d = Mathf.Min(Seg(p, a, b), Seg(p, b, c)) - half;
+                var col = Palette.ElfLeather; col.a = Cover(d);
+                px[y * s + x] = col;
+            }
+        tex.SetPixels(px); tex.Apply();
+        return tex;
+    }
+
+    static float Seg(Vector2 p, Vector2 a, Vector2 b)
+    {
+        var pa = p - a; var ba = b - a; float t = Mathf.Clamp01(Vector2.Dot(pa, ba) / ba.sqrMagnitude);
+        return (pa - ba * t).magnitude;
+    }
+
+    // ---------- import ----------
+
+    static readonly Dictionary<string, int> Borders = new Dictionary<string, int>();
+
+    static string Save(string name, Texture2D tex, int border)
+    {
+        string path = $"{Dir}/{name}.png";
+        File.WriteAllBytes(path, tex.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(tex);
+        Borders[path] = border;
+        return path;
+    }
+
+    static void Import(string path)
+    {
+        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+        var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+        ti.textureType = TextureImporterType.Sprite; ti.spriteImportMode = SpriteImportMode.Single;
+        ti.alphaIsTransparency = true; ti.mipmapEnabled = false; ti.wrapMode = TextureWrapMode.Clamp;
+        ti.textureCompression = TextureImporterCompression.Uncompressed; // flat shapes band badly under block compression
+        int b = Borders.TryGetValue(path, out var v) ? v : 0;
+        ti.spriteBorder = new Vector4(b, b, b, b);
+        ti.SaveAndReimport();
+    }
+
+    public static Sprite Get(string name) => AssetDatabase.LoadAssetAtPath<Sprite>($"{Dir}/{name}.png");
+}

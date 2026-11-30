@@ -264,9 +264,9 @@ public static class Imports
                 var l = t.gameObject.AddComponent<Light>();
                 l.type = LightType.Point;
                 l.color = ColorUtility.TryParseHtmlString("#" + p[1], out var c) ? c : Color.white;
-                // v2: practicals carry the warmth against a cool moon key, so they're ~2.6x the jam values (tuned on the morning board)
-                l.intensity = 2.6f * float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
-                l.range = 1.3f * float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture);
+                // v2: practicals carry the warmth against a cool moon key, so they're ~4x the jam values, with 1.7x reach (warm pools dominate where players work) (tuned on the morning board)
+                l.intensity = 4.0f * float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
+                l.range = 1.7f * float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture);
                 bool flick = System.Array.IndexOf(p, "F") > 3, shadow = System.Array.IndexOf(p, "S") > 3;   // LIGHT_<hex>_<i>_<r>[_F][_S]
                 l.shadows = shadow ? LightShadows.Soft : LightShadows.None;   // v2: only the fireplaces cast shadows (<= 4 in view)
                 if (flick) t.gameObject.AddComponent<ElfWorkshop.FlickerLight>();
@@ -411,7 +411,9 @@ public static class Imports
         TMPro.TextMeshProUGUI T(string n, Transform parent, string text, float size, Vector2 box, Vector2 pos, Color c)
         {
             var t = R(n, parent, box, pos).gameObject.AddComponent<TMPro.TextMeshProUGUI>();
-            t.text = text; t.fontSize = size; t.color = c; t.fontStyle = TMPro.FontStyles.Bold;
+            t.font = TMPro.TMP_Settings.defaultFontAsset;   // Fredoka (UI.md); its own material, so re-exports keep the UI font
+            t.fontSharedMaterial = t.font ? t.font.material : t.fontSharedMaterial;
+            t.text = text; t.fontSize = size; t.color = c; t.fontStyle = TMPro.FontStyles.Normal;   // Fredoka is already bold
             t.alignment = TMPro.TextAlignmentOptions.Center; t.raycastTarget = false;
             t.outlineWidth = 0.25f; t.outlineColor = new Color32(0x16, 0x20, 0x2E, 255);
             return t;
