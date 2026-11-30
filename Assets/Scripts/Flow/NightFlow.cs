@@ -1513,6 +1513,8 @@ namespace ElfWorkshop
         void FillPodium(int count, int golden, int coal)
         {
             ClearPodium();
+            var hub = GameObject.Find("HUB_Podium"); // Level design's anchor in Env_Hub, in front of the tree (loaded additively)
+            if (hub) podium = hub.transform;
             if (!podium || elfPrefabs == null || elfPrefabs.Length == 0) return;
             for (int i = 0; i < count; i++)
             {
