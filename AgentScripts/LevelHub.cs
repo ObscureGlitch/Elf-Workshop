@@ -297,6 +297,9 @@ public static class LevelHub
         Anchor(g, "HUB_Light_DressUp", new Vector3(9.2f, 2.2f, -33.0f), 0);       // wall lamp by the mirror
         Anchor(g, "HUB_Light_Lounge_W", new Vector3(-6.5f, 4.6f, -24f), 0);       // hung from the west gallery edge, pools on the west sofas
         Anchor(g, "HUB_Light_Lounge_E", new Vector3(6.5f, 4.6f, -27f), 0);
+        // end-of-night podium (Game Dev / NightFlow): forward faces the overview camera at the arch, elves line up along
+        // local +X ~1.05 m apart (x -1.6..1.6), the giant tree behind them; clear of the slide run-out and the bell
+        Anchor(g, "HUB_Podium", new Vector3(0, 0, -16.8f), 0);
         Anchor(g, "HUB_Porch", new Vector3(0, 0, ZS - 1.5f), 180);
         // 4 new near-ring part spots (Spec-Hub §3), 0.4 m up like the jam's MAT_ spots; ring tag = a child named RING_near
         // ring per the bench stopwatch (LevelHub.Walk, slowest of the 4 benches): near <= 6 s (the far benches are 2.6 s from the arch alone), ground <= 9 s (Spec-Hub §3, Idea's PR #4 review)
