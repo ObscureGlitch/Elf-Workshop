@@ -41,6 +41,7 @@ namespace ElfWorkshop
 
         public static readonly string[] DisplayModes = { "Borderless window", "Windowed", "Fullscreen" };
         public static readonly string[] QualityNames = { "Low", "Medium", "High" };
+        public static readonly string[] GuideModes = { "Always on", "Auto-fade", "Off" };
         public static readonly int[] FrameCaps = { 0, 30, 60, 120, 144, 240 };
 
         public static Data Current { get; private set; } = Load();

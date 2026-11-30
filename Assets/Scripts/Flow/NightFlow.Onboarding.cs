@@ -11,7 +11,7 @@ namespace ElfWorkshop
         public event System.Action<int> TutorialStep;   // (step 0-9) for Netcode / the TV ("Mo: step 4 of 9")
         public bool Guided => guided;
 
-        bool guided, tutSkip, tutTaped, tutHooked, stageOverPar;
+        bool guided, tutSkip, tutTaped, tutHooked, stageOverPar, tutRunHint;
         int tutStep = -1;
         float tutStepStart, lastProgress;
         Vector3 tutStartPos; float tutStartYaw;
@@ -47,6 +47,7 @@ namespace ElfWorkshop
         void TutBegin()
         {
             tutSkip = tutTaped = false;
+            tutRunHint = Once(PromptRun); // "hold Shift to run", shown during step 0 once per player
             if (!tutHooked) { tutHooked = true; wrapStation.FlapTaped += _ => tutTaped = true; }
             tutStartPos = elf.transform.position; tutStartYaw = elf.transform.eulerAngles.y;
             TutSet(0);
@@ -84,7 +85,7 @@ namespace ElfWorkshop
             if (tutStep == 2 && tv && Time.frameCount % 30 == 0) tv.Flash(Head(2)); // re-count after each pickup
 
             float idle = Time.time - tutStepStart;
-            string hint = TutHint[tutStep] + (tutStep == 0 && Once(PromptRun) ? "   ·   hold <b>Shift</b> to run" : "");
+            string hint = TutHint[tutStep] + (tutStep == 0 && tutRunHint ? "   ·   hold <b>Shift</b> to run" : "");
             if (idle > 30f) hint += "\n<b>Need a hand? Follow the arrow</b>";
             if (events && events.Blocking) return; // an emergency's line wins (none in the guided round, but just in case)
             hintText.text = CaptureHint + $"<b>{Head(tutStep)}</b>\n" + hint;

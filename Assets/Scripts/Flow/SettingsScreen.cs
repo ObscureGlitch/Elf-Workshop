@@ -101,6 +101,8 @@ namespace ElfWorkshop
                     Toggle("Hold-to-toggle for \"hold E\"", () => d.holdToToggle, v => d.holdToToggle = v);
                     Toggle("Subtitles and sound captions", () => d.subtitles, v => d.subtitles = v);
                     Toggle("Colourblind-safe mode", () => d.colourblind, v => d.colourblind = v);
+                    Choice("Guide arrow", GameSettings.GuideModes, () => d.guide, v => d.guide = v);
+                    Toggle("Replay the tutorial (next night 1)", () => !SaveGame.Current.tutorialDone, v => { SaveGame.Current.tutorialDone = !v; SaveGame.Save(); });
                     break;
             }
         }
@@ -113,7 +115,7 @@ namespace ElfWorkshop
                 case 0: d.displayMode = n.displayMode; d.width = n.width; d.height = n.height; d.quality = n.quality; d.frameCap = n.frameCap; d.vsync = n.vsync; d.fov = n.fov; d.brightness = n.brightness; GameSettings.ApplyDisplay(); break;
                 case 1: d.master = n.master; d.music = n.music; d.sfx = n.sfx; d.voice = n.voice; d.muteWhenUnfocused = n.muteWhenUnfocused; break;
                 case 2: d.mouseSensitivity = n.mouseSensitivity; d.padSensitivity = n.padSensitivity; d.invertY = n.invertY; break;
-                case 3: d.reduceMotion = n.reduceMotion; d.effectsQuality = n.effectsQuality; d.textScale = n.textScale; d.crosshairSize = n.crosshairSize; d.screenShake = n.screenShake; d.holdToToggle = n.holdToToggle; d.subtitles = n.subtitles; d.colourblind = n.colourblind; break;
+                case 3: d.reduceMotion = n.reduceMotion; d.effectsQuality = n.effectsQuality; d.textScale = n.textScale; d.crosshairSize = n.crosshairSize; d.screenShake = n.screenShake; d.holdToToggle = n.holdToToggle; d.subtitles = n.subtitles; d.colourblind = n.colourblind; d.guide = n.guide; break;
             }
             GameSettings.ApplyLive(); GameSettings.Save(); Build(tab);
         }
