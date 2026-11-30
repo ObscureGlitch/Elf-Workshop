@@ -33,17 +33,17 @@ namespace ElfWorkshop
         [SerializeField] float reach = 3f;               // how far the elf can grab a part
 
         [Header("HUD")]
-        [SerializeField] TMP_Text roundText;             // top-left
-        [SerializeField] TMP_Text timerText;             // top-right
-        [SerializeField] TMP_Text scoresText;            // bottom-left
-        [SerializeField] TMP_Text bannerText;            // centre: announcements
-        [SerializeField] TMP_Text scoreText;             // centre: Santa's number (ScorePop animates it)
-        [SerializeField] TMP_Text detailText;            // under the score: points breakdown and title
-        [SerializeField] TMP_Text hintText;              // bottom-centre: what to do now
-        [SerializeField] GameObject crosshairRing;       // UI_Crosshair/Ring: looking at something usable
-        [SerializeField] GameObject crosshairPrompt;     // UI_Crosshair/Prompt
-        [SerializeField] TMP_Text crosshairLabel;        // UI_Crosshair/Prompt/Label
-        [SerializeField] StarsView starsView;            // Game art's 0-3 star row on the finale
+        TMP_Text roundText;             // top-left
+        TMP_Text timerText;             // top-right
+        TMP_Text scoresText;            // bottom-left
+        TMP_Text bannerText;            // centre: announcements
+        TMP_Text scoreText;             // centre: Santa's number (ScorePop animates it)
+        TMP_Text detailText;            // under the score: points breakdown and title
+        TMP_Text hintText;              // bottom-centre: what to do now
+        GameObject crosshairRing;       // UI_Crosshair/Ring: looking at something usable
+        GameObject crosshairPrompt;     // UI_Crosshair/Prompt
+        TMP_Text crosshairLabel;        // UI_Crosshair/Prompt/Label
+        StarsView starsView;            // Game art's 0-3 star row on the finale
         [SerializeField] ViewModelTools tools;           // Game art's first-person hands / sprayer / tape
 
         [Header("Workshop")]
@@ -52,17 +52,17 @@ namespace ElfWorkshop
         [SerializeField] ConveyorBelt outBelt;           // takes the finished gift away to Santa
         [SerializeField] EventDirector events;           // belt jams / pile-ups from round 2
         [SerializeField] bool finalRoundDouble = true;   // round 5 counts double
-        [SerializeField] TvScreen tv;                    // Game art's order TV: shows the wanted toy and the scores
+        TvScreen tv;                    // Game art's order TV: shows the wanted toy and the scores
         [SerializeField] PartCarrier carrier;            // carries a toy part in front of the elf
         [SerializeField] Material ghostMaterial;         // see-through toy that shows where the next part goes
         [SerializeField] int bagSlots = 5;
         [SerializeField] AwardCard awardCardPrefab;      // Game art's UI_AwardCard: end-of-night award cards
-        [SerializeField] InventoryStrip inventory;       // Game art's UI_Inventory: the toy's parts, lit when found
-        [SerializeField] QuotaBar quotaBar;              // Game art's UI_QuotaBar: team coins vs the night's quota
+        InventoryStrip inventory;       // Game art's UI_Inventory: the toy's parts, lit when found
+        QuotaBar quotaBar;              // Game art's UI_QuotaBar: team coins vs the night's quota
         [SerializeField] Sprite[] partIcons;             // T_Part_<ToyPrefab>_<PartName>
-        [SerializeField] GameObject titleMenu;           // Game art's UI_TitleMenu: logo, control icons, Solo / Host / Join
-        [SerializeField] GameObject shopUI;              // Game art's UI_Shop (inactive under the HUD)
-        [SerializeField] GameObject cancelledUI;         // Game art's UI_Cancelled
+        GameObject titleMenu;           // Game art's UI_TitleMenu: logo, control icons, Solo / Host / Join
+        GameObject shopUI;              // Game art's UI_Shop (inactive under the HUD)
+        GameObject cancelledUI;         // Game art's UI_Cancelled
         [SerializeField] GameObject partBeam;            // Game art's FX_PartBeam: a light column over each scattered part
         const float SnapRadius = 0.3f;
 
@@ -229,6 +229,16 @@ namespace ElfWorkshop
 
         bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
         static bool Clicked() => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+
+        void Awake()
+        {
+            var h = FindAnyObjectByType<HudRefs>(FindObjectsInactive.Include);
+            roundText = h.roundText; timerText = h.timerText; scoresText = h.scoresText; bannerText = h.bannerText;
+            scoreText = h.scoreText; detailText = h.detailText; hintText = h.hintText; crosshairLabel = h.crosshairLabel;
+            crosshairRing = h.crosshairRing; crosshairPrompt = h.crosshairPrompt; starsView = h.starsView;
+            inventory = h.inventory; quotaBar = h.quotaBar; titleMenu = h.titleMenu; shopUI = h.shopUI; cancelledUI = h.cancelledUI;
+            tv = FindAnyObjectByType<TvScreen>(FindObjectsInactive.Include); // the one TV lives in the Env map prefab
+        }
 
         void OnEnable()
         {

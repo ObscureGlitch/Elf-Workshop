@@ -20,8 +20,8 @@ namespace ElfWorkshop
         [SerializeField] Transform pileDrop;           // spare gifts tumble out here, onto the hand-in
         [SerializeField] SirenLight siren;
         [SerializeField] GameObject[] spareGifts;      // Gift_Spare_* prefabs
-        [SerializeField] GearsPanel gears;
-        [SerializeField] RewirePanel rewire;
+        GearsPanel gears;
+        RewirePanel rewire;
         [SerializeField] float jamHoldSeconds = 3f;    // fallback if no mini-game panel is wired
         [SerializeField] float boxHoldSeconds = 0.4f;
         [SerializeField] int pileBoxes = 6;
@@ -58,6 +58,8 @@ namespace ElfWorkshop
 
         void Awake()
         {
+            var h = FindAnyObjectByType<HudRefs>(FindObjectsInactive.Include); // the mini-game panels live in the UI_HUD prefab
+            if (h) { gears = h.gears; rewire = h.rewire; }
             if (gears) gears.Solved += Solved;
             if (rewire) rewire.Solved += Solved;
         }
