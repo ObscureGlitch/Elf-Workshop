@@ -23,7 +23,7 @@ import mk, style  # noqa: E402
 
 OUT = os.path.join(style.PROJECT, "Assets", "Art", "Models", "Modeler")
 PCOL = ["E8B23A", "C8423F", "EBCB9F", "5868C0"]           # Palette.Players
-STAGE, WALNUT, DARK, SLATE = "D08F4E", "86563A", "5E3A24", "3A4256"
+STAGE, LIP, WALNUT, DARK, SLATE = "E3B98A", "D08F4E", "86563A", "5E3A24", "3A4256"   # stage: pale honey, the calm lightest mid-tone (v2 §5)
 YELLOW, TIN, IRON, CREAM, RED, GOLD, FLAME, FUR = "FFE15A", "9FB4C2", "4A5A7A", "EBCB9F", "D2393D", "F5C542", "FFD15A", "F7F2EA"
 
 
@@ -34,7 +34,7 @@ def bench(player):
     # The "stage": the lightest mid-tone in the room, calm and flat, so the toy reads on it.
     p.append(mk.box("Bench_Top", (W, D, T), STAGE, "Wood", at=(0, 0, TOP - T)))
     # Toy feature: a raised back lip that stops parts rolling off (back = +Y, away from the player).
-    p.append(mk.box("Bench_BackLip", (W - 0.1, 0.06, 0.06), WALNUT, "Wood", at=(0, D / 2 - 0.05, TOP)))
+    p.append(mk.box("Bench_BackLip", (W - 0.1, 0.06, 0.06), LIP, "Wood", at=(0, D / 2 - 0.05, TOP), round_top=True))   # a step darker than the stage
     p.append(mk.box("Bench_Apron", (W - 0.2, D - 0.2, 0.10), WALNUT, "Wood", at=(0, 0, TOP - T - 0.10)))
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -52,7 +52,7 @@ def bench(player):
     roll = mk.cyl("Bench_PaperRoll", 0.09, 0.55, CREAM, "Paint", axis="X", at=(rx - 0.275, ry, TOP + 0.16), sides=24)
     roll.data.materials[0] = bpy.data.materials.get("M_GiftPaper") or bpy.data.materials.new("M_GiftPaper")   # Unity maps this name to the striped paper
     p.append(roll)
-    p.append(mk.cyl("Bench_RollCore", 0.035, 0.6, STAGE, "Wood", axis="X", at=(rx - 0.30, ry, TOP + 0.215), sides=12))
+    p.append(mk.cyl("Bench_RollCore", 0.035, 0.6, LIP, "Wood", axis="X", at=(rx - 0.30, ry, TOP + 0.215), sides=12))
     # Tape stand (right end, front): a chunky red dispenser with a cream tape roll and a tin cutter lip.
     tx, ty = 1.05, -0.35
     p.append(mk.box("Bench_TapeStand", (0.24, 0.16, 0.10), RED, "Lacquer", at=(tx, ty, TOP), round_top=True))
@@ -66,7 +66,7 @@ def belt_frame():
     L, TOPB, W = 1.0, 0.75, 0.7
     p = [mk.box("Belt_FrameBody", (W + 0.1, L, 0.18), SLATE, "Paint", at=(0, 0, TOPB - 0.20))]
     for s in (-1, 1):
-        p.append(mk.box(f"Belt_Rail{'R' if s > 0 else 'L'}", (0.06, L, 0.10), YELLOW, "Lacquer", at=(s * (W / 2 + 0.05), 0, TOPB - 0.03)))
+        p.append(mk.box(f"Belt_Rail{'R' if s > 0 else 'L'}", (0.06, L, 0.10), YELLOW, "Lacquer", at=(s * (W / 2 + 0.05), 0, TOPB - 0.03), hero=True, round_top=True))   # soft like the bench edge
         for yy in (-0.3, 0.3):   # roller caps every 0.6 m: tin, not gold (gold is only for the output hatch)
             p.append(mk.cyl(f"Belt_RollerCap{'R' if s > 0 else 'L'}{'+' if yy > 0 else '-'}", 0.06, 0.03, TIN, "Metal", axis="X",
                             at=(s * (W / 2 + 0.06) - (0.015 if s > 0 else -0.015) * 0, yy, TOPB - 0.10 - 0.06), sides=14))
