@@ -89,7 +89,7 @@ for k, (tz, th, tr) in enumerate(tiers):
             c = BULB_COLS[(j + k + q) % 4]
             sz = s * (1.0 if k < 4 else 0.8)
             ball("Bulb", sz, p, mat(c, glow=6.0), scale=(1, 1, 1.25), seg=8, parent=G(f"Bulbs_B{band}"))
-            ball("Bulb", sz, p, mat(c), scale=(1, 1, 1.25), seg=8, parent=G(f"BulbsDim_B{band}"))
+            ball("Bulb", sz, p, mat("2C3242"), scale=(1, 1, 1.25), seg=8, parent=G(f"BulbsDim_B{band}"))   # v2.2: unlit bulbs are dark glass, so the lit bands read as a progress bar (VFX TreeLights)
 
 # ---------------------------------------------------------------- spiral garland (dark + lit copies)
 pts, rads = [], []
