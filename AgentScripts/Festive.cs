@@ -30,7 +30,7 @@ public static class Festive
         RenderSettings.ambientGroundColor = Hex("#8A5E44");
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogStartDistance = 10f; RenderSettings.fogEndDistance = 60f;
+        RenderSettings.fogStartDistance = 18f; RenderSettings.fogEndDistance = 70f;   // the 12 m hub greyed out at 10 m
         RenderSettings.fogColor = Hex("#6E5A7A");
 
         var profile = Object.FindAnyObjectByType<Volume>().sharedProfile;
