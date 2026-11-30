@@ -1,173 +1,220 @@
-# Elf Workshop: Art Direction
+# Elf Workshop: Art Direction v2
 
-**One line:** a cozy toy workshop on Christmas Eve, seen through the eyes of a clumsy little elf who wraps gifts badly, and the physics is the joke.
+> **A handmade felt-and-gingerbread toy box at night: chunky bevelled shapes, warm lamplight pools against cool blue shadow, and only the things you can grab, fix or ship are allowed to be loud.**
 
-**View:** first person, single player first, split screen later. You see your own mitten hands and tools, the bench and the toy in front of you, and the other elves around the workshop.
+v2 (2026-11-30) replaces the jam guide. It comes from the honest audit (`vault/Design/Art-Audit.md`) and the reference study (`vault/Design/Art-Study.md`). The style was right; the execution wasn't. v2 is a **rulebook**: every asset, light and screen follows the same rules, and the art lead rejects anything that doesn't. Where v1 and v2 conflict, v2 wins. Conflict decisions are logged in `vault/Process/Decisions.md`.
 
-References:
-- **PEAK**: the first-person feel, simple characters and floppy physics that makes failure funny.
-- **Overcooked**: the saturated toy-kitchen look and chaos you can read at a glance.
-- **The user's elf reference sheet** ("Elf Workshop: Player Elf", front, side, back and P1-P4) is the source of truth for the elves; see §2. Keep a copy at `Assets/Art/Reference/elf_reference.png`.
-
-All colors come from `Assets/Scripts/Palette.cs`. If a color isn't in there, add it there first.
+All colours come from `Assets/Scripts/Palette.cs`. We learn principles from PEAK, Lethal Company, Overcooked, A Short Hike and the like. We never copy their characters, assets, fonts or signature looks.
 
 ---
 
-## 0. Steam desktop update (2026-11-30)
+## 1. The five rules
+1. **One hand.** Every asset obeys §3-§5 (bevel, poly, roughness, saturation), whoever made it: Blender kit, Modeler, Level design or a script. Raw primitives never ship.
+2. **Light makes the mood, not post.** Warmth comes from lamps, fire, the tree and the star making **pools of light**. Cool moonlight fills the shadows. Post only finishes the image.
+3. **Saturation budget.** Parts, toys, paper, tape, belts, emergencies and hat bands are loud (chroma > 60%). Architecture and furniture are calm (< 40%). Decor louder than a toy part is a bug.
+4. **Fewer, better, clustered.** Decor lives in 3-5 **vignettes** per room around stations, with negative space between them. Odd numbers, variants and jitter. Every prop has a gameplay or story reason, or it's cut.
+5. **Read it in half a second.** In first person you must find the toy, the part, the tape and the next step instantly. Silhouette and value come first, detail last.
 
-The jam build was made for WebGL. The paid Steam version runs on Windows desktops, so the budget goes up, but the look stays the same: **cozy, saturated, chunky, funny**. More GPU buys depth and warmth, not realism. Where this section conflicts with §1-9 (which were written for the jam), **this section wins**.
+## 2. Characters (elves)
+- **Reference sheet is canon:** a chibi bean body, a head 40-45% of total height, no neck, pointy ears, green felt tunic with a jagged hem, cream scalloped collar and cuffs, brown belt with a gold buckle, mittens, chunky boots. Identity = **hat silhouette + band colour** (P1 gold/bell, P2 red/bell, P3 cream/pom, P4 blue jester).
+- **Material: felt, not plastic.** Smoothness 0.05, plus a fresnel rim (cream, ~15%) for fuzz. No glossy elves.
+- **Faces are decals, not geometry:** an atlas of states for idle, blink (every 3-6 s), happy, oops `> <`, focused, and a 2-frame talk flap tied to voice. Pupils track the nearest elf within 3 m.
+- **Life:** the hat tip and bell on a spring, a mitten squash on grab, and a ragdoll flop on big fails.
+- **Budget:** 8-12k tris per elf. Cosmetics change the hat only.
+- **First-person hands:** oversized felt mittens with a fur cuff, kept to the lower corners and never covering the toy.
 
-**Quality target (High preset, GTX 1060 / RX 580 class at 1080p 60 fps; a quality slider covers lower-end PCs):**
-- **Real lighting.** Soft shadows on the key light, plus **shadowed point lights** for the fireplace, the giant tree and the lanterns (at most 4 shadowed lights in view). Baked light probes and reflection probes per room. SSAO on (soft, low radius), so props sit in their corners.
-- **Materials get a light texture pass.** We keep the palette materials. Wood, felt, plaster and stone get a subtle detail or normal map (as the jam's MT_* family does). Gift paper gets real patterns. No photoreal PBR, and no grime.
-- **Post:** keep Neutral tonemapping. Bloom reaches the string lights and gold (threshold ~0.9). Add a warm colour grade (white balance +5) and a gentle vignette. Depth of field stays **off** in play; use it only in the finale and photo moments.
-- **Density:** decorations can double in the hub and rooms, but every gameplay object (parts, belts, panels, stations, MAT spots) must still read at a glance. Run the squint test: if you can't find the part in a screenshot within a second, remove some decor.
-- **Low preset (the slider):** the jam settings (one shadowed light, no SSAO, half-res bloom). The game must still look like itself there.
+## 3. Modelling rules (Blender, every asset)
+- **Bevel = 8-12% of the object's smallest dimension**, 2 segments (3 on hero props), plus the **Weighted Normals** modifier so faces stay flat. A 60 cm bench top gets a ~2 cm bevel; a 6 cm toy part gets ~6 mm. No mushy auto-smooth blobs, and no sharp boxes.
+- **One "toy feature" per box:** a knob, a lip, feet, a rounded top or a toe-kick. Tall things get a 2-5° taper or lean.
+- **Detail goes on interactables and silhouettes;** big surfaces stay calm. At 2 m, at most one secondary feature per 30 cm. Background props get half the detail of station props.
+- **Triangle budgets:**
 
-**The hub and the giant tree:**
-- The **main hub** is a tall hall (7.2 m or more, with timber trusses) around **one giant tree, about 12 m tall (Spec-Hub; atrium ~15 m)**. It's modelled properly (tiered and chunky, with a short trunk, never a stretched model). It has emissive bulbs that slowly chase, a big gold star with a real light, and presents piled at its base. It is the landmark you can see from every doorway, and every room's "way back" points to it.
-- The hub has a **walk-up shop counter** (Santa's Shop: striped awning, price tags as gift tags, coin jar) and the **lounge corner** (fire, sofa, cocoa). The hub stays warm gold; the work rooms keep their own accent (kitchen copper, postal red/cream, repair tin/teal, belt room yellow/slate), so you always know which room you're in.
-- Santa is **never** seen. The "To Santa" hatches stay the hint.
-
-**Elves:**
-- They stay on model with the reference sheet (green felt tunic, cream collar and cuffs, brown belt, gold buckle; P1-P4 hat bands). The Modeler's new elves (A1) become the in-game elves once scale and axes are fixed. "Arm R"/"Arm L" and Elf_Hat stay, and they are prefab-only swaps.
-- Next up (M2, after A1): blink and simple face swaps (happy, oops, focused), hat bells that jiggle, mitten squash on grab, a ragdoll flop on big fails, and cosmetics unlocks that change the hat only, so the silhouette and the player colour stay readable.
-
-**UI:**
-- **Fonts:** Fredoka (titles, buttons) and Nunito ExtraBold (body, numbers), both SIL OFL. They replace LiberationSans everywhere.
-- The style is still **gift tags and candy cane**. Cream panels, chocolate text, a hard paper-cut shadow (no blur), and small hand-placed tilts are allowed only on titles and buttons, never on numbers or prompts.
-- On desktop, design for 16:9 at 1080p and scale up to 4K, with safe areas for ultrawide. Every menu works with mouse, keyboard and controller (focus states are a must). The HUD stays in the corners.
-- Icons first, words second, as in the jam pass. Keep text short. Everything is localisable (no text baked into images).
-- **Store art** (Steam capsules, header, library hero) is rendered from the real game with `AgentScripts/Icon.cs` + `Tools/make_icon.py`. It's the same hero elf and gift, the candy-cane logo, and the hub tree as bokeh. Store images must show the real game. The game's art was made with AI assistants, so this goes in Steam's AI-content disclosure (see [[Roadmap]]).
-
-**Review rule:** every visual PR includes before/after screenshots at High and Low, taken from the same camera spots.
-
-## 1. The three rules
-
-1. **Read it at a glance, up close.** In first person, the player should tell the toy, the paper, the tape and what they're holding within half a second, and spot another elf across the room by its hat. Shape and color come first, detail never.
-2. **Simple shapes, big motion.** Models stay simple enough to build from Unity primitives. The fun comes from how things move: wobble, squash, tumble, flop.
-3. **Failure looks funny, not punishing.** A gift falling apart should look like a cartoon, with paper flying and the elf flopping over, never like an error state.
-
-## 2. Shape language
-
-| Thing | Shape | Notes |
-|---|---|---|
-| Elves | **Follow the user's reference sheet.** Chibi build: a big round head (about 40% of the height), pointy ears, dot eyes, a rosy nose and a small smile. Green felt tunic with a jagged hem, cream scalloped collar and cuffs, brown belt with a gold buckle, green leggings, brown mittens and chunky brown boots. A green felt hat with a cream brim and a drooping tip with a gold bell. | Soft, felt-toy look. No fingers. Eyes blink and go `> <` on a hit. |
-| First-person hands | The same elf arm from the camera: a green sleeve, a cream fur cuff and a chunky brown mitten with a thumb. | Big and close to the camera, kept to the lower corners so they never cover the toy. |
-| Held tools | A cream tape roll with a caramel core. A candy-red "paper cannon" with a striped gift-paper roll loaded on top. | Toy-like and chunky, not realistic. Each tool must be recognizable from its silhouette alone. |
-| Toys to wrap | Block Tower, Toy Train, Teddy Bear, Rocket, Robot (see the vault's Toy Recipes). Every toy is made of 3 to 5 primitives. | Awkward shapes are the challenge. A plain box is too easy. |
-| Wrapping paper | Flat sheets that stick at slightly different angles. | Candy-red with cream stripes, the only texture in the game. |
-| Workshop | Rounded blocks: benches, conveyor belts, chimney, tree. Bevel or round every edge. | No sharp corners anywhere. |
-
-**Scale (first person):**
-- Elves are about 1.3 m tall with the hat, and the first-person eye height is about 1.0 m.
-- Workbenches are about 0.6 m tall: waist height for an elf. The old 0.9 m bench is at eye level and blocks the view.
-- Toys should fit on the bench and stay below eye level, so you look down at the gift you're wrapping. Check with `ArtReview.EyeLevel`.
-
-## 3. Color
-
-Base palette (already in `Palette.cs`):
-
-| Role | Color | Hex |
-|---|---|---|
-| Floor | walnut planks | `#7A4E32` |
-| Walls | gingerbread cream | `#F1E3C8` |
-| Elf felt (tunic, leggings, hat) | felt green | `#2E7D3E` |
-| Elf trim (collar, cuffs, hat brim) | felt cream | `#EBCB9F` |
-| Elf leather (mittens, boots, belt) | chocolate | `#6B3E26` |
-| Elf nose | rosy | `#E8907A` |
-| Props, gift paper | candy red | `#D2393D` |
-| Shadow tint | twilight blue | `#4A5A7A` |
-| Accent (stars, score, UI highlights) | gold | `#F5C542` |
-| Backdrop (windows, outside) | night navy | `#232B42` |
-| Toys | block yellow / teddy caramel / tin metal (plus candy red) | `#FFE15A` `#D08F4E` `#9FB4C2` |
-
-**Players**, from the reference sheet. Everyone wears the same green outfit; you tell players apart by the hat band color (`Palette.Players`), the hat shape, and hair and skin (`Palette.Hair`, `Palette.Skin`):
-
-| | P1 | P2 | P3 | P4 |
-|---|---|---|---|---|
-| Hat band | gold `#E8B23A` | red `#C8423F` | cream `#EBCB9F` | blue `#5868C0` |
-| Hat shape | drooping, gold bell | drooping, gold bell | upright, cream pom-pom | two-pointed jester, two bells |
-| Hair | ginger curls `#C0562B` | dark brown `#4A2C1E` | very dark curls `#3A2418` | blonde `#E3A845` |
-| Skin | light `#F4C8A4` | light | deep `#9C6644` | light |
-
-The hat shape is the cue that doesn't rely on color. P1 and P2 share a shape, so their band colors (gold and red) must stay strongly different.
-
-**Rules:**
-- Only the toys, paper and player details are saturated. The room stays warm and mid-toned, so the playable things stand out.
-- Gold means good things: score, a perfect wrap, Santa's approval. The one exception is small gold trim on the elves (bells and buckles), as on the reference sheet. Don't add gold anywhere else.
-- No pure black except the elves' eyes. Shadows are tinted twilight blue.
-
-## 4. Materials and rendering (URP)
-
-- **One material per palette color.** URP Lit, no textures, Smoothness 0.15 to 0.25, Metallic 0. That gives the soft, plasticky Overcooked look.
-- **No outlines and no hard cel-shading.** Simple soft shading looks closer to both reference games and saves jam time.
-- Shadows: one directional light with soft shadows on. Shadows matter, because they show where a falling object will land.
-
-**Lighting** (colors already in `Palette.cs`):
-- Key light: a warm directional light (`KeyLight`) from the fireplace side, at about 45° elevation.
-- Ambient: Gradient mode, set from `AmbientSky`, `AmbientEquator` and `AmbientGround`.
-- Optional: a small warm point light in the fireplace that flickers.
-
-**Post-processing** (in the Volume profile):
-- Tonemapping: **Neutral**. ACES washes out the saturated colors.
-- Bloom: threshold 1.0, intensity about 0.3. Only gold and lights should glow.
-- Color Adjustments: Saturation +10, Contrast +5.
-- Vignette: 0.2. Depth of field: off, because it hurts readability.
-
-## 5. Camera (first person)
-
-- **Main view:** first person at about 1.0 m eye height, with a vertical FOV of about 70°. Near clip 0.05 m, so the hands don't get cut off.
-- **View-models** (`Assets/Art/Prefabs/VM_*`) are parented to the camera, with their local transform reset. Use one at a time: `VM_Hands` when empty-handed, `VM_Tape` and `VM_PaperSpray` for the tools. They have shadows turned off.
-- Add a small bob while walking and a short squash or kick when using a tool (§6). Never use a big head bob, because it hurts readability and can cause motion sickness.
-- **Split screen later:** each player gets the same view. Their own hat isn't visible in first person, so their name and HUD accents use their `Players` color.
-- The top-down camera rig from the first look pass (fixed tilt, narrow FOV) can stay as the end-of-round scoreboard and Golden Hat shot.
-
-## 6. Juice: making physics look fun
-
-This is the part of the art direction that matters most. Spend polish time here before you spend it on models.
-
-| Moment | What we see |
+| Asset | Tris |
 |---|---|
-| Elf picks something up | Quick squash and stretch on the elf (0.1 s), and the item wobbles. |
-| Something lands or hits | Squash on impact, a small dust puff, and a "bonk" sound. |
-| Tape applied | Tape stretches as it's pulled, then a small "thwip" sparkle. |
-| Gift falls apart | Paper scraps burst out (particles in Props colors), and the elf does a short ragdoll flop. |
-| Elves bump into each other | Both wobble, and the eyes go `> <` for a moment. |
-| Gift scored | Confetti, gold stars pop out, and the score number bounces in. |
-| Golden Hat / Coal Elf | The winner gets a gold hat that glows a little. The loser gets a lump of coal and a small smoke puff. |
+| Held parts, toys | 300-1.5k |
+| Small decor | 200-800 |
+| Furniture, stations | 1.5-5k |
+| Landmarks (giant tree, shop, belt machine) | 6-35k |
+| Elves | 8-12k |
 
-- Animation should be procedural where possible: springs, wobble and squash in code, not hand-keyed clips.
-- Easing: overshoot (back-out) on anything that pops in. Nothing moves linearly.
-- Screen shake: small and short, only for big moments such as a gift falling apart or the final score.
+  10× over budget is a red flag.
+- **Scale is built around the 1.3 m elf** (eye height 1.0 m):
 
-## 7. UI
+| Thing | Size |
+|---|---|
+| Elf-sized rooms: bench top, handle | 0.6 m |
+| Elf-sized rooms: seat | 0.35 m |
+| Elf-sized rooms: door | 2.2 m wide |
+| Santa-sized rooms (living room, kitchen, bedroom) | ×1.6 |
+| Planks | 15-20 cm wide |
+| Floor tiles | 30 cm, laid square, thin light grout |
 
-- Big, rounded, chunky sans-serif font such as Fredoka or Baloo (both free on Google Fonts).
-- Panels are cream (`Walls`) with a thick rounded border, like gift tags.
-- Score numbers are gold with a dark outline, and they bounce when they change.
-- Keep the in-round HUD to the corners: a timer and the player scores, nothing else.
-- **Crosshair** (`UI_Crosshair`): a small cream dot with a chocolate outline. It turns into a ring when you look at something you can use. Never use a gun-style cross.
-- **Interact prompt:** a cream gift-tag pill under the crosshair with chocolate text, such as "**[E]** Pick up". Use short verbs: Pick up, Place, Tape, Spray, Judge.
+- **Variants:** repeated props get 2-3 variants, plus ±15° rotation and ±10% scale.
+- **Export (unchanged):** FBX with "FBX All" scale, -Z forward, Y up, bake_space_transform off (Unity bakes the axis conversion). Pivot bottom-centre. Placement code must multiply onto the FBX root's import rotation, never replace it.
 
-## 8. Tools for the game dev
+## 4. Materials (two families only)
+| Family | Use | Smoothness | Metallic |
+|---|---|---|---|
+| **Felt** | elves, hats, cushions, rugs, stockings, curtains | 0.05 + rim | 0 |
+| **Painted** wood / tin / paper / gingerbread | furniture, walls, toys, props | wood 0.30 · toy lacquer 0.55 · tin 0.6 · paper 0.15 | tin 0.6, gold 1.0 (smoothness 0.7), else 0 |
+- **Palette atlas:** one 256² texture of `Palette.cs` swatches, each a soft vertical gradient, so the paint gets free shading. Most props use one material with UVs on their swatch.
+- **One subtle detail overlay per family** (felt weave, wood grain, paper fibre): a 512 px tiling map at about 256 px/m, strength ≤ 15%. This **replaces v1's "no textures" rule**.
+- **Walls are clean:** cream with a gentle top-light gradient. Interest comes from geometry (wainscot, rails, beams). **The cloud-noise plaster is deleted.**
+- No baked lighting in textures, no photo textures, no grime.
 
-**Blender for all models.** The primitives in the scene are only placeholders.
-- Keep models low-poly and chunky, with every edge beveled. Match the reference sheet's chunky, felt-toy proportions; no fingers or fine detail.
-- Don't texture or paint in Blender. Assign the matching `Assets/Art/Materials/M_<hex>.mat` material in Unity, and give each color part its own material slot.
-- Export as FBX with Apply Scale set to "FBX All", Forward set to -Z and Up set to Y, and apply all transforms before exporting. An elf should come in about 1.3 units tall, including the hat.
-- Model the pivot at the bottom center, so objects sit on the floor at y = 0.
+## 5. Colour and palette zones
+- **Value plan:** walls light, floor mid-dark, and the bench top is the lightest mid-tone, so the toy always has a clean stage.
+- **At most 3 decor hues per room:** that room's **accent**, as one big shape, plus green and cream.
 
-**ChatGPT / Codex for art and everything else.** Use them for:
-- Concept sketches and variations (toys, hat tips, workshop props) before you model anything. Paste sections 2 and 3 of this guide into the prompt so the results stay on style.
-- The gift-paper pattern textures (stripes, dots, stars) in the palette colors.
-- Scripts for the juice in section 6 (spring wobble, squash and stretch, particles), Blender helper scripts, and general code help.
-- Check every result against this guide. If it adds detail, outlines or off-palette colors, tone it down.
+| Room | Accent |
+|---|---|
+| Hub | warm gold |
+| Kitchen | copper |
+| Postal | red / cream |
+| Repair | tin / teal |
+| Belt room | yellow / slate |
+| Living room | deep red |
+| Lounge | green / gold |
 
-## 9. Don't
+- Gold means "good" (score, stars, coins). Red with the siren icon means alert. The part beacon stays icy cyan (no part uses it).
 
-- Realistic textures, normal maps or PBR detail.
-- Thin props such as needles or string. Everything must be readable in first person, from across the workshop.
-- Sharp corners on anything.
-- Dark, desaturated or "gritty" scenes. It's Christmas Eve and it's cozy.
-- Hand-animating anything a spring could do.
+## 6. Lighting and post recipe (URP)
+**Lights**
+- **Key:** moonlight lavender-blue `#8FA0D0` at intensity ~0.4, through the windows, with soft shadows.
+- **Practicals carry the warmth:**
+  - The lanterns, fireplaces, tree star, counter lamp and oven are **real point lights** in `#FFC27A`, and they make pools on the benches and floor.
+  - Shadowed practicals: ≤ 4 in view, the fireplaces first. The rest stay unshadowed with tight ranges.
+  - Emissive-only sources: bulbs, string lights, garlands and candles.
+- **Ambient:** Gradient. Cool sky `#4A5A7A`, mid `#7A6A6A`, warm ground `#5A3E2E`. **Shadows read blue, light reads gold.**
+- **Probes:** Adaptive Probe Volumes (or light probes), plus one reflection probe per room. Bake the static rooms; dynamic lights stay realtime (tree bands, emergency lights).
+- **No black voids overhead:** uplight the trusses and ceilings with a soft warm wash.
+- **SSAO:** radius ~0.3, intensity ~0.8, direct-lighting strength 0.25 (High preset).
+
+**Post** (a global Volume, plus a per-room accent override if needed)
+- Tonemapping Neutral.
+- Shadows/Midtones/Highlights: shadows toward blue, highlights slightly warm.
+- Bloom: threshold 0.9, intensity 0.4, scatter 0.6, half-res HQ.
+- **Fog: Linear, start 10 m, end 60 m, warm lilac `#6E5A7A`.** It starts beyond the work zone, so play stays crisp, but the far hall and the atrium recede.
+- Vignette 0.2. **Film grain: Thin, 0.12** (the unifying grain).
+- No colour-grading tricks to fake warmth. Depth of field stays **off** in play (finale and photo spots only).
+- **Outlines:** still **none**. The exception, an *experiment*: a full-screen pass that darkens depth/normal edges by 20-30% **in shadow tint, never black**. It ships only if the High/Low review passes.
+
+**Quality presets**
+- **High:** as above.
+- **Low:** 1 shadowed light, no SSAO, quarter-res bloom without HQ, fog kept, grain off.
+- It must look like the same game on both.
+
+## 7. Set dressing
+- **Vignettes:**
+  - a tool wall by the repair panels
+  - a cookie-cooling corner by the ovens
+  - a letter-sorting island
+  - the lounge ring
+  - the hub counter
+- **Negative space between vignettes is deliberate.**
+- **Ceilings:** one strong motif per room, clustered on the main axis, with warm-white lights. No more "everything everywhere".
+- **Gift piles:** odd counts, varied sizes, some tipped. Never a row at even spacing.
+- **Pictures and signs:** fewer and bigger, with real illustrated content (the UI icon set or painted textures), not primitive icons.
+- **Text in the world** uses the UI fonts (Fredoka/Nunito). **No LiberationSans anywhere.**
+
+## 8. UI system
+The spec is `vault/Design/UI.md` (approved), and these rules are binding:
+- **Type:** Fredoka (display, buttons) and Nunito ExtraBold with tabular figures (body, numbers). Sizes per UI.md §2. **LiberationSans is removed from the build.**
+- **Shape:** an 8 px grid, cream gift-tag panels with a 6 px chocolate outline, a 3 px stitch on modal panels only, and a hard 8 px twilight shadow. Tilts:
+
+| Element | Tilt |
+|---|---|
+| Panels | ±0.75° |
+| Buttons | ±1.5° |
+| Titles | ±2° |
+| Stickers | ±4° |
+| Numbers, prompts, inputs | never |
+
+- **A scrim behind every menu:** blur and dim the scene to 40%.
+- **One icon set:** a 128 px grid, 6 px chocolate stroke, palette fills. **Placeholder art fails review.** Labels never overlap fills.
+- **Logo:** a shared baseline with deliberate alternating ±3° letter tilts and a paper-cut shadow.
+- **Store art** is rendered from the real game (`AgentScripts/Icon.cs` + `Tools/make_icon.py`) and re-rendered after the redo. AI assistance is declared in Steam's AI disclosure.
+
+## 9. Camera and motion
+- First person: eye height 1.0 m, FOV ~70°, near clip 0.05.
+- View-model bob is small, and a short kick plays on tool use. No big head bob.
+- **Motion sells simple shapes:**
+  - squash on every placement
+  - wobble on hanging decor when an elf bumps it
+  - the hat-tip spring
+  - a lantern flicker when an emergency fires
+  - back-out easing on pop-ins; nothing moves linearly
+- Screen shake is small and only for big moments.
+- **Reduce motion** stops wobble, bounce, flashing, chase lights and shake.
+
+## 10. The top 10 to redo (owner in brackets)
+1. **Lighting recipe (§6):**
+   - key, practicals, ambient, probes and post
+   - fewer lights, all motivated
+   - the ceiling uplight
+   - [Game art]
+2. **Walls and floors:**
+   - clean gradient plaster with wainscot
+   - 15-20 cm planks
+   - 30 cm square tiles
+   - re-export the map
+   - [Game art, `workshop.py`]
+3. **Material families (§4):**
+   - the palette atlas and detail overlays
+   - the felt shader plus rim
+   - the roughness pass on every material
+   - [Game art]
+4. **Declutter and cluster (§5, §7):**
+   - halve the hall-ceiling decor
+   - gift rows become odd piles
+   - fewer, bigger pictures
+   - 3 hues per room
+   - [Game art + Level design for LVL_Grand]
+5. **Elves:**
+   - the felt material
+   - decal face states, blink and talk flap
+   - the hat spring
+   - bigger soot
+   - [Modeler + VFX]
+6. **Hero stations:**
+   - a bevel pass on the workbench, belt frames and hatches
+   - a calm, light bench-top stage
+   - animated belt chevrons
+   - gold only on the output hatch
+   - [Modeler]
+7. **Kitchen island and stoves:**
+   - bevels, toe-kick, overhang and knobs
+   - a copper hood
+   - fire glow that lights the floor
+   - [Modeler]
+8. **Lanterns:**
+   - 2 variants (hanging, wall)
+   - a real light, chain-length and rotation jitter
+   - [Modeler + Game art]
+9. **HUD, shop UI and logo (§8):**
+   - fonts and the scrim
+   - the icon set, with no placeholders
+   - the fixed bar label
+   - the logo baseline
+   - [Particle & UI]
+10. **The hub (per `vault/Design/Art-Hub.md`):**
+    - the giant tree (builder done)
+    - counter, lounge ring, fireplace light
+    - the layout readability pass
+    - LVL_Grand pieces rebuilt to §3 (bevelled, palette materials, UI fonts)
+    - [Level design + Game art + Modeler]
+
+## 11. Review gate (every visual PR)
+- Before/after screenshots at **High and Low**, from fixed camera spots (`ArtReview.*`, `Festive.Shot*`, the room shots).
+- New assets are **screenshotted beside the elf lineup** before import.
+- A PR is rejected if it breaks the bevel, roughness, saturation or poly rules, adds raw primitives or placeholders, or adds decor louder than a toy.
+- The art lead approves; the Manager merges.
+
+## 12. Don't
+- Raw Unity primitives, unbevelled boxes or mushy blobs in the shipped game.
+- Noise textures, photo textures, baked lighting, grime.
+- Evenly spaced repeats, rainbow-everything decor, or decor louder than a toy.
+- Lights that light nothing, black ceilings, or warmth faked with a colour grade.
+- LiberationSans, placeholder squares, overlapping labels.
+- Thin props (needles, string) that can't be read in first person.
+- Copying another game's characters, assets, fonts or signature filter.
