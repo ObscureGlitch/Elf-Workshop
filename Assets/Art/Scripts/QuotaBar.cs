@@ -21,6 +21,9 @@ namespace ElfWorkshop
         bool met;
 
         static QuotaBar instance;
+
+        // Team coins / quota, not capped (1.25 = 125%), for the hub tree (TreeLights). -1 until a night sets it.
+        public static float Progress { get; private set; } = -1f;
         float shown, target, bounce = 1f;
 
         // Count-up: the label text with the coin number swapped for {0}, drawn with SetText (no garbage).
@@ -63,6 +66,7 @@ namespace ElfWorkshop
 
         public void Set(int coins, int quota, string text = null)
         {
+            Progress = quota > 0 ? coins / (float)quota : 0f;   // VFX TreeLights: uncapped coins/quota
             float t = quota > 0 ? Mathf.Clamp01(coins / (quota * Range)) : 0f;
             if (t > target) { bounce = 0f; Sfx.Play("sfx_pop", null, 0.4f, 0.05f, 1.3f); }
             target = t;
