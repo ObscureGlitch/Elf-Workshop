@@ -99,9 +99,10 @@ namespace ElfWorkshop
             Kick(1f);
         }
 
+        // The FX_Coin cell is drawn in full colour (gold face, rim, highlight, chocolate edge), so it is emitted untinted.
         public static void Coins(Vector3 at, int count)
         {
-            if (ScoreFx) JuiceRunner.Get().Burst(JuiceRunner.Fx.Coin, at, Mathf.Clamp(count, 0, 30), Palette.Accent, 2.5f);
+            if (ScoreFx) JuiceRunner.Get().Burst(JuiceRunner.Fx.Coin, at, Mathf.Clamp(count, 0, 30), Palette.Untinted, 2.5f);
         }
 
         // "+N coins" flies from the gift into the HUD quota bar, which flashes and counts up.
