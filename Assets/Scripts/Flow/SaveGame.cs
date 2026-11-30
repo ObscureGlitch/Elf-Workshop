@@ -18,6 +18,7 @@ namespace ElfWorkshop
             public bool tutorialDone;    // Spec-Onboarding: guided first round done or skipped
             public int shownPrompts;     // one-time prompts already shown (bitset)
             public int cleanGifts;       // gifts finished inside par: fades the guide arrow
+            public int treeOrnaments;    // Spec-Hub 6: one per star earned, kept between nights
         }
 
         public static Data Current { get; private set; } = Load();
