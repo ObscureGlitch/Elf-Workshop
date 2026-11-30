@@ -46,6 +46,9 @@ public static class Elves
 
                 var keep = new List<GameObject>();
                 for (int i = 0; i < root.transform.childCount; i++) keep.Add(root.transform.GetChild(i).gameObject);
+                // Re-running on an already-swapped prefab: keep its scale (re-measuring the new elf would drift, e.g. P4's short jester hat).
+                var prevVis = root.transform.Find("Visual");
+                float kPrev = prevVis && model.transform.localScale.x > 0f ? prevVis.localScale.x / model.transform.localScale.x : 0f;
                 var vis = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
                 vis.name = "Visual";
                 // Keep the FBX root's own import rotation (Blender's empty root comes in at +90 X). Resetting it to identity
@@ -61,7 +64,7 @@ public static class Elves
                 foreach (var c in keep) if (c != golden && c != coal) Object.DestroyImmediate(c);
                 PrefabUtility.UnpackPrefabInstance(vis, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
                 // Same body size for all four: the jester (P4) is shorter only because its prongs go sideways.
-                float k = oldH > 0.5f ? oldH / Mathf.Max(newH, 1.30f) : 1f;
+                float k = kPrev > 0f ? kPrev : oldH > 0.5f ? oldH / Mathf.Max(newH, 1.30f) : 1f;
                 vis.transform.localScale = model.transform.localScale * k;
                 foreach (var col in vis.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
 
@@ -102,18 +105,30 @@ public static class Elves
         return string.Join("\n", log);
     }
 
+    // Coal Elf soot: three big near-black smudges on both cheeks and the forehead, sitting on the head's surface and
+    // facing out, so the loser reads from the podium camera. Smoke puffs float above the head.
     static void FitCoal(Transform coal, Bounds head, Bounds body)
     {
+        var soot = SootMaterial();
+        var spots = new[] { new Vector2(0.52f, -0.22f), new Vector2(-0.55f, -0.18f), new Vector2(0.1f, 0.24f) };   // (x, y) on the face, in head half-extents
         int s = 0, m = 0;
         foreach (Transform c in coal)
         {
             if (c.name == "Soot")
             {
-                var spots = new[] {
-                    new Vector3(head.center.x + head.extents.x * 0.5f, head.center.y - head.extents.y * 0.2f, head.max.z - head.extents.z * 0.15f),
-                    new Vector3(head.center.x - head.extents.x * 0.4f, head.center.y + head.extents.y * 0.35f, head.max.z - head.extents.z * 0.2f),
-                    new Vector3(body.center.x - body.extents.x * 0.3f, body.center.y, body.max.z - body.extents.z * 0.05f) };
-                c.position = spots[Mathf.Min(s++, spots.Length - 1)];
+                if (s >= spots.Length) { c.gameObject.SetActive(false); s++; continue; }
+                var q = spots[s++];
+                var e = head.extents;
+                float zz = Mathf.Sqrt(Mathf.Max(0.05f, 1f - q.x * q.x - q.y * q.y));   // on the head ellipsoid's front
+                var n = new Vector3(q.x / e.x, q.y / e.y, zz / e.z).normalized;          // ellipsoid normal there
+                c.position = head.center + new Vector3(q.x * e.x, q.y * e.y, zz * e.z) - n * 0.004f;
+                c.rotation = Quaternion.LookRotation(n) * Quaternion.Euler(90f, 0f, 0f) * Quaternion.Euler(0f, s * 70f, 0f);
+                float d = s == 3 ? 0.11f : 0.13f;                                         // forehead a touch smaller
+                var mf = c.GetComponent<MeshFilter>();
+                var size = mf && mf.sharedMesh ? mf.sharedMesh.bounds.size : Vector3.one * 0.09f;
+                c.localScale = new Vector3(d / Mathf.Max(size.x, 1e-3f), 0.012f / Mathf.Max(size.y, 1e-3f), d * 0.8f / Mathf.Max(size.z, 1e-3f));
+                c.gameObject.SetActive(true);
+                var r = c.GetComponent<MeshRenderer>(); if (r && soot) r.sharedMaterial = soot;
             }
             else if (c.name == "Smoke")
             {
@@ -121,6 +136,21 @@ public static class Elves
                 m++;
             }
         }
+    }
+
+    // Near-black soot (~85% dark), its own material so the shared M_<hex> palette materials stay untouched.
+    static Material SootMaterial()
+    {
+        const string path = "Assets/Art/Materials/M_Soot.mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat) return mat;
+        var src = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/M_383845.mat");
+        mat = src ? new Material(src) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        mat.color = new Color(0.15f, 0.15f, 0.17f);
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", mat.color);
+        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.05f);
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
     }
 
     // World bounds of every MeshRenderer under `under`, from mesh bounds (Renderer.bounds is stale in prefab contents).
