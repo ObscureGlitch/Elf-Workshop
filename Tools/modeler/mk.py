@@ -85,7 +85,7 @@ def _finish(o, dims, hero=False, ratio=style.BEVEL_RATIO, bevel=True):
     if bevel:
         bv = o.modifiers.new("MK_Bevel", "BEVEL")
         bv.width = style.bevel_width(dims, ratio)
-        bv.segments = style.BEVEL_SEGMENTS_HERO if hero else style.BEVEL_SEGMENTS
+        bv.segments = 1 if bevel == "thin" else style.BEVEL_SEGMENTS_HERO if hero else style.BEVEL_SEGMENTS
         bv.limit_method = "ANGLE"
         bv.angle_limit = math.radians(40)
         bv.harden_normals = True
@@ -115,7 +115,7 @@ def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, tape
         bmesh.ops.inset_region(bm, faces=top, thickness=min(w, d) * 0.12, depth=min(w, d, h) * 0.06)
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = _obj(name, me); o.location = at
-    _finish(o, size, hero, bevel=bevel)   # bevel=False only for slivers (clock hands, rods) where it just adds triangles
+    _finish(o, size, hero, bevel=bevel)   # bevel="thin": one segment, for slivers (clock hands, ribbons) on a tight budget
     return paint(o, color, family, glow)
 
 

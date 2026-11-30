@@ -168,7 +168,7 @@ def train():
     for k, (body, gift) in enumerate(((BLUE, RED), (CREAM, GREEN))):
         car = [mk.box(f"Car{k}_Body", (0.24, 0.32, 0.12), body, "Lacquer", at=(0, 0, 0.03), round_top=True),
                mk.box(f"Car{k}_Gift", (0.15, 0.15, 0.13), gift, "Paint", at=(0, 0, 0.14)),
-               mk.box(f"Car{k}_Ribbon", (0.16, 0.035, 0.135), YELLOW, "Felt", at=(0, 0, 0.14), bevel=False)]
+               mk.box(f"Car{k}_Ribbon", (0.16, 0.035, 0.135), YELLOW, "Felt", at=(0, 0, 0.14), bevel="thin")]
         car += wheels(f"Car{k}", (-0.13, 0.13), (-0.09, 0.09), 0.05, 0.045, DARK)
         parts.append(place(car, a0 - (0.30 + k * 0.215)))      # trailing clockwise behind the engine
     w = 0.13                                     # the track: one lathe ring (bed + two raised rails), 40 sides
@@ -180,7 +180,7 @@ def train():
 def wall_clock():
     """Wall-hung: origin on the wall at the bottom of the case. The face looks along +Y (Unity +Z): AmbientLife swings
     "Pendulum" about its parent's forward, pivoting at the top of the pendulum's mesh."""
-    p = [mk.box("Clock_Back", (0.36, 0.03, 0.95), DARK, "Wood", at=(0, 0.015, 0.0), bevel=False),
+    p = [mk.box("Clock_Back", (0.36, 0.03, 0.95), DARK, "Wood", at=(0, 0.015, 0.0), bevel="thin"),
          mk.box("Clock_Bottom", (0.42, 0.14, 0.06), WALNUT, "Wood", at=(0, 0.07, 0.0)),
          mk.box("Clock_Head", (0.42, 0.14, 0.42), WALNUT, "Wood", at=(0, 0.07, 0.56))]
     for s in (-1, 1):
@@ -188,8 +188,8 @@ def wall_clock():
     p.append(mk.extrude("Clock_Crest", mk.arch_outline(0.3, 0.16, segs=5), 0.1, RED, "Lacquer", at=(0, 0.02, 0.98), bevel=False))
     p.append(mk.cyl("Clock_Face", 0.16, 0.02, CREAM, "Paint", axis="Y", at=(0, 0.14, 0.77), sides=16, bevel=False))
     for nm, sz, ang in (("Clock_HandH", (0.022, 0.012, 0.09), -60), ("Clock_HandM", (0.016, 0.012, 0.13), 20)):
-        h = mk.box(nm, sz, DARK, "Paint", at=(0, 0.165, 0.77), bevel=False); h.rotation_euler = (0, math.radians(ang), 0); p.append(h)
-    rod = mk.box("Pendulum", (0.02, 0.012, 0.36), YELLOW, "Lacquer", at=(0, 0.08, 0.17), bevel=False)
+        h = mk.box(nm, sz, DARK, "Paint", at=(0, 0.165, 0.77), bevel="thin"); h.rotation_euler = (0, math.radians(ang), 0); p.append(h)
+    rod = mk.box("Pendulum", (0.02, 0.012, 0.36), YELLOW, "Lacquer", at=(0, 0.08, 0.17), bevel="thin")
     bob = mk.cyl("Pendulum_Bob", 0.06, 0.025, YELLOW, "Lacquer", axis="Y", at=(0, 0.07, 0.17), sides=12, bevel=False)
     bpy.ops.object.select_all(action="DESELECT")
     rod.select_set(True); bob.select_set(True); bpy.context.view_layer.objects.active = rod
