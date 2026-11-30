@@ -18,7 +18,11 @@ namespace ElfWorkshop
         public float Glue { get; private set; }
         public bool Folded => folded;
         public bool Busy => anim != null;
-        public int Id { get; private set; }            // 0..3, its index in WrapStation.Flaps (co-op flap id)
+        public int Id { get; private set; }
+        // Springy flap (Spec-Coop-M1 Job 2): only stays down if it was held (or clamped) while tape crossed it.
+        public bool Springy { get; set; }
+        public bool Pinned { get; set; }               // springy + taped while held: stays down
+        public GameObject Clamp { get; set; }          // the solo Clamp sitting on it (counts as held)            // 0..3, its index in WrapStation.Flaps (co-op flap id)
         public Vector3 Centre => transform.TransformPoint(wrapped[wrapped.Length / 2]); // marker point for FlapProxy
 
         Mesh mesh;
@@ -115,6 +119,16 @@ namespace ElfWorkshop
             folded = up;
             col.sharedMesh = null; col.sharedMesh = mesh; // re-cook the collider in the new shape
             anim = null;
+        }
+
+        // A springy flap that was not held when taped: it springs open again.
+        public void SpringOpen(bool instant = false)
+        {
+            if (!folded && anim == null) return;
+            if (anim != null) { StopCoroutine(anim); anim = null; }
+            if (instant) { Write(flat, wrapped, 0f); folded = false; col.sharedMesh = null; col.sharedMesh = mesh; return; } // judged right away
+            anim = StartCoroutine(Fold(false));
+            Sfx.Play("sfx_bonk", Centre, 0.6f);
         }
 
         // Ripped by the shake: the flap springs open again (looks like a gift falling apart, scores as lost).
