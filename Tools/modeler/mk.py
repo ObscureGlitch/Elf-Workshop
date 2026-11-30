@@ -226,6 +226,7 @@ def group(name, children, at=(0, 0, 0)):
     e = bpy.data.objects.new(name, None)
     bpy.context.scene.collection.objects.link(e)
     e.location = at
+    bpy.context.view_layer.update()
     for c in children:
         mw = c.matrix_world.copy(); c.parent = e; c.matrix_world = mw
     return e
@@ -251,10 +252,11 @@ def bounds(objs):
     return lo, hi
 
 
-def export(root_name, objs, fbx_path, cls=None):
+def export(root_name, objs, fbx_path, cls=None, recenter=True):
     """Parent everything under one identity root at the bottom centre, check the rules, write the FBX
     (same axis/scale convention as Tools/blender/kit.py: -Z forward, Y up, FBX_SCALE_ALL, no baked space transform).
     Returns the check report line; raises if the model breaks a hard rule."""
+    bpy.context.view_layer.update()   # world matrices must be current before re-parenting (stale = snaps to origin)
     root = bpy.data.objects.new(root_name, None)
     bpy.context.scene.collection.objects.link(root)
     for o in objs:
@@ -262,9 +264,10 @@ def export(root_name, objs, fbx_path, cls=None):
             mw = o.matrix_world.copy(); o.parent = root; o.matrix_world = mw
     allo = [root] + list(root.children_recursive)
     lo, hi = bounds(allo)
-    shift = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
-    for o in root.children:
-        o.location -= shift
+    if recenter:   # off for pieces authored at a fixed origin (a station bench, a wall hatch, a belt segment)
+        shift = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+        for o in root.children:
+            o.location -= shift
     bpy.context.view_layer.update()
     cls = cls or style.asset_class(root_name)
     n = tris(allo)
@@ -287,7 +290,7 @@ def export(root_name, objs, fbx_path, cls=None):
     return note
 
 
-def review_render(path, elf_ref=True, size=(1920, 820), back=6.0):
+def review_render(path, elf_ref=True, size=(1920, 820), back=6.0, front=1):
     """Orthographic review shot of everything in the scene on a warm ground, optionally beside the 1.30 m elf base
     (ART_DIRECTION v2 §11: every asset is screenshotted beside the elf before import)."""
     sc = bpy.context.scene
@@ -318,7 +321,7 @@ def review_render(path, elf_ref=True, size=(1920, 820), back=6.0):
     lo, hi = bounds(every)
     c = (lo + hi) / 2
     cam.data.type = "ORTHO"; cam.data.ortho_scale = max(hi.x - lo.x, (hi.z - lo.z) * size[0] / size[1]) * 1.1
-    cam.location = (c.x + back * 0.35, hi.y + back, c.z + back * 0.3)   # fronts face Blender +Y (= Unity +Z)
+    cam.location = (c.x + back * 0.35, (hi.y + back) if front > 0 else (lo.y - back), c.z + back * 0.3)   # front=+1: faces Blender +Y (= Unity +Z)
     cam.rotation_euler = (Vector((c.x, c.y, c.z)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)

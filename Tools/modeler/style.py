@@ -23,12 +23,14 @@ BUDGETS = {
     "furniture": (1500, 5000),   # furniture and stations
     "landmark":  (6000, 35000),  # giant tree, shop, belt machine
     "elf":       (8000, 12000),
+    "modular":   (100, 1500),    # tiled kit pieces (a 1 m belt segment, a leg, an end cap)
 }
 # Name prefix -> class, so the checker can tell what an FBX is meant to be.
 CLASS_BY_PREFIX = [("Elf_", "elf"), ("Toy_", "toy"), ("Hide_", "furniture"), ("Shop_", "toy"),
-                   ("Conveyor", "furniture"), ("ChristmasTree", "landmark"), ("HubTree", "landmark"), ("Santa", "landmark"), ("KIT_Elf", "elf"), ("Kitchen_", "furniture"), ("Lantern", "decor")]
+                   ("Conveyor", "furniture"), ("ChristmasTree", "landmark"), ("HubTree", "landmark"), ("Santa", "landmark"), ("KIT_Elf", "elf"), ("Kitchen_", "furniture"), ("Lantern", "decor"), ("Belt_", "modular"),
+                   ("Station_", "furniture"), ("Hatch_", "furniture")]
 # Wall-hung or ceiling-hung pieces keep their mount point as the origin, not the bottom centre.
-ORIGIN_EXEMPT = ("Clock", "Bunting", "Lantern_Hanging", "Lantern_Wall")
+ORIGIN_EXEMPT = ("Clock", "Bunting", "Lantern_Hanging", "Lantern_Wall", "Belt_", "Hatch_", "Station_")
 
 # ---- Detail density: at 2 m, at most one secondary feature per 30 cm; background props get half.
 DETAIL_SPACING = 0.30
