@@ -103,6 +103,98 @@ public static class UiKit
         return string.Join("\n", log);
     }
 
+    // ---------- Game art's PR #10 follow-ups: keycap chips, Settings hugs its content, countdown pulse ----------
+    //   --entry UiKit.PolishMenus
+    public static string PolishMenus()
+    {
+        var body = AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/Art/Fonts/Nunito-ExtraBold SDF.asset");
+        var log = new List<string>();
+        foreach (var file in new[] { "UI_Pause", "UI_Settings" })
+        {
+            string path = $"{UiDir}/{file}.prefab";
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                if (file == "UI_Pause")
+                {
+                    var resume = Find(root.transform, "btn_resume");
+                    resume.GetComponentInChildren<TMPro.TMP_Text>(true).text = "Resume"; // UI Text.md btn_resume; the key is a chip now
+                    Keycap(resume, body, "Esc", "Start");
+                    // Guided round only (PauseMenu shows/hides it and arms a click-twice confirm, like Leave/Quit).
+                    var skip = Find(root.transform, "btn_skip_tutorial");
+                    if (!skip)
+                    {
+                        var src = Find(root.transform, "btn_settings");
+                        skip = UnityEngine.Object.Instantiate(src.gameObject, src.parent).transform;
+                        skip.name = "btn_skip_tutorial";
+                    }
+                    skip.SetSiblingIndex(resume.GetSiblingIndex() + 1);
+                    skip.GetComponentInChildren<TMPro.TMP_Text>(true).text = "Skip the tutorial";
+                }
+                else
+                {
+                    var back = Find(root.transform, "btn_back");
+                    Keycap(back, body, "Esc", "B");
+                    // Hug the content: the panel grows down from a fixed top edge, so short tabs leave no empty half
+                    // and switching tabs doesn't make the card jump around the centre.
+                    var panel = (RectTransform)Find(root.transform, "panel");
+                    panel.pivot = new Vector2(0.5f, 1f); panel.anchoredPosition = new Vector2(0, 480);
+                    var oldFit = panel.GetComponent<UnityEngine.UI.ContentSizeFitter>(); if (oldFit) UnityEngine.Object.DestroyImmediate(oldFit);
+                    var content = (RectTransform)Find(root.transform, "content");
+                    content.GetComponent<UnityEngine.UI.LayoutElement>().flexibleHeight = 0;
+                    var pf = panel.GetComponent<ElfWorkshop.PanelFit>(); if (!pf) pf = panel.gameObject.AddComponent<ElfWorkshop.PanelFit>();
+                    var pso = new SerializedObject(pf); pso.FindProperty("content").objectReferenceValue = content; pso.FindProperty("row").floatValue = 56; pso.ApplyModifiedPropertiesWithoutUndo();
+                    // 56 px rows (8 px grid) so the 10-row Accessibility tab fits 1080 with margin.
+                    foreach (var rowName in new[] { "RowSlider", "RowToggle", "RowChoice" })
+                    {
+                        var rle = Find(root.transform, rowName).GetComponent<UnityEngine.UI.LayoutElement>(); rle.preferredHeight = 56; rle.minHeight = 56;
+                    }
+                    foreach (var n in new[] { "btn_prev", "btn_next" }) // 48 px round buttons: sliced at 128/48 so the pill ends stay round
+                    {
+                        var b = Find(root.transform, n);
+                        var le = b.GetComponent<UnityEngine.UI.LayoutElement>(); le.preferredWidth = le.minWidth = le.preferredHeight = 48;
+                        ((RectTransform)b).sizeDelta = new Vector2(48, 48);
+                        var img = b.GetComponent<UnityEngine.UI.Image>(); img.type = UnityEngine.UI.Image.Type.Sliced; img.pixelsPerUnitMultiplier = 128f / 48f;
+                    }
+                    // Countdown: Nunito's digits are tabular already; one soft pulse per tick.
+                    var keep = Find(root.transform, "keep_text");
+                    var pulse = keep.GetComponent<ElfWorkshop.TickPulse>(); if (!pulse) pulse = keep.gameObject.AddComponent<ElfWorkshop.TickPulse>();
+                    var ps = new SerializedObject(pulse); ps.FindProperty("text").objectReferenceValue = keep.GetComponent<TMPro.TMP_Text>(); ps.ApplyModifiedPropertiesWithoutUndo();
+                }
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+                log.Add($"{path}: polished");
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+        return string.Join("\n", log);
+    }
+
+    // Small key cap on the left of a pill button: ink-outlined cream box with the key name (Esc / pad button).
+    // Added after the button's Label, so code that reads the first TMP_Text under a button still gets the label.
+    static void Keycap(Transform button, TMPro.TMP_FontAsset body, string key, string pad)
+    {
+        var old = button.Find("Keycap"); if (old) UnityEngine.Object.DestroyImmediate(old.gameObject);
+        var cap = (RectTransform)new GameObject("Keycap", typeof(RectTransform)).transform;
+        cap.SetParent(button, false); cap.SetAsLastSibling();
+        cap.anchorMin = cap.anchorMax = cap.pivot = new Vector2(0, 0.5f); cap.anchoredPosition = new Vector2(16, 0); cap.sizeDelta = new Vector2(72, 40);
+        var img = cap.gameObject.AddComponent<UnityEngine.UI.Image>();
+        img.sprite = Get("T_Kit_ToggleBox"); img.type = UnityEngine.UI.Image.Type.Sliced; img.pixelsPerUnitMultiplier = 2f; img.raycastTarget = false;
+        var kt = (RectTransform)new GameObject("Key", typeof(RectTransform)).transform; kt.SetParent(cap, false);
+        kt.anchorMin = Vector2.zero; kt.anchorMax = Vector2.one; kt.offsetMin = kt.offsetMax = Vector2.zero;
+        var t = kt.gameObject.AddComponent<TMPro.TextMeshProUGUI>();
+        t.font = body; t.fontSharedMaterial = body.material; t.fontSize = 20; t.color = Palette.ElfLeather; t.text = key;
+        t.alignment = TMPro.TextAlignmentOptions.Center; t.textWrappingMode = TMPro.TextWrappingModes.NoWrap; t.raycastTarget = false;
+        var g = cap.gameObject.AddComponent<ElfWorkshop.KeyGlyph>();
+        var so = new SerializedObject(g);
+        so.FindProperty("label").objectReferenceValue = t; so.FindProperty("keyboard").stringValue = key; so.FindProperty("gamepad").stringValue = pad;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        // Make room on narrow buttons (Back): the label shifts right past the cap.
+        var label = button.Find("Label") as RectTransform;
+        if (label) label.offsetMin = new Vector2(80, label.offsetMin.y);
+        var le = button.GetComponent<UnityEngine.UI.LayoutElement>();
+        if (le && le.preferredWidth > 0 && le.preferredWidth < 240) le.preferredWidth += 88;
+    }
+
     static void SettingsLayout(Transform root, TMPro.TMP_FontAsset display, TMPro.TMP_FontAsset body)
     {
         var panel = Find(root, "panel");
