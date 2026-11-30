@@ -699,7 +699,7 @@ namespace ElfWorkshop
             int parts = currentToy.Required;
             bool late = clocks && elapsed > Tuning.RoundPar(parts) + Tuning.RoundGrace;
             float pay = Tuning.Payout(clocks ? elapsed : 0f, parts, autoSent, unfixed);
-            string why = autoSent ? (BellOut ? "Closing bell" : "Out of time: sent as it was") : late ? "Late" : "";
+            string why = autoSent ? (tutSkip ? "Tutorial skipped" : BellOut ? "Closing bell" : "Out of time: sent as it was") : late ? "Late" : "";
             if (unfixed) why += (why.Length > 0 ? " + " : "") + "Emergency not fixed";
             scoreNotes = (pay < 1f ? $"   ·   {why} ×{pay:0.00}" : "") + (IsBigOrder ? $"   ·   BIG ORDER ×{BigPay}" : "")
                        + (springy > 0 ? $"   ·   Springy flaps pinned +{springy * 10}%" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
