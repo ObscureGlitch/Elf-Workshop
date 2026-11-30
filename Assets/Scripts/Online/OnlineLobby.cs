@@ -47,6 +47,7 @@ namespace ElfWorkshop
             if (!SteamLobby.Ready) return;
             steam = new SteamLobby();
             steam.HostLeft += BackToTitle;
+            NightFlow.InviteFriends = steam.Invite; // pause menu "Invite" opens the Steam overlay
         }
 
         // Host gone mid-lobby or mid-night: reload the scene, which resets the whole night to the title screen.
@@ -213,6 +214,12 @@ namespace ElfWorkshop
         string Prop(string key) =>
             session != null && session.Properties != null && session.Properties.TryGetValue(key, out var p) ? p.Value : null;
 
-        void OnDestroy() { _ = Leave(); steam?.Dispose(); }
+        void OnDestroy()
+        {
+            _ = Leave();
+            if (steam == null) return;
+            if (NightFlow.InviteFriends == (Action)steam.Invite) NightFlow.InviteFriends = null;
+            steam.Dispose();
+        }
     }
 }
