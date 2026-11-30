@@ -81,6 +81,16 @@ namespace ElfWorkshop
 
         public event Action Changed;
 
+        // The host's 5 s undo (co-op buy announcement): gives the price back. False if the item isn't owned.
+        public bool Refund(ShopItem item)
+        {
+            if (!Owns(item)) return false;
+            Coins = Math.Min(Coins + PriceOf(item), 99999);
+            owned[(int)item] = false;
+            Changed?.Invoke();
+            return true;
+        }
+
         // Call at the end of a night with Economy.Overflow(teamCoins, quota). Negative amounts are ignored.
         public void AddCoins(int amount)
         {
@@ -122,6 +132,8 @@ namespace ElfWorkshop
             Check(s.Coins == 0 && !s.Owns(ShopItem.BigRoll), "starts empty");
             Check(!s.Buy(ShopItem.BigRoll), "can't buy with no coins");
             s.AddCoins(-30); Check(s.Coins == 0, "negative coins ignored");
+            var r = new ShopState(); r.AddCoins(60);
+            Check(r.Buy(ShopItem.BigRoll) && r.Refund(ShopItem.BigRoll) && r.Coins == 60 && !r.Owns(ShopItem.BigRoll) && !r.Refund(ShopItem.BigRoll), "refund undoes a buy once");
             s.AddCoins(130);
             Check(s.CanBuy(ShopItem.BigRoll) && s.Buy(ShopItem.BigRoll) && s.Coins == 80, "buy Big Roll");
             Check(!s.Buy(ShopItem.BigRoll) && s.Coins == 80, "can't buy the same item twice");
