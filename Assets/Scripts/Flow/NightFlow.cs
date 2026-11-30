@@ -264,7 +264,7 @@ namespace ElfWorkshop
         {
             if (settings && settings.gameObject.activeSelf) { settings.Close(); return; }   // Esc = Back in menus
             if (Paused) { SetPaused(false); return; }
-            if (InRoundNow && !(events && events.PanelOpen) && !(shopUI && shopUI.activeSelf)) SetPaused(true);
+            if ((InRoundNow || inHubIdle) && !(events && events.PanelOpen) && !(shopUI && shopUI.activeSelf)) SetPaused(true);
         }
 
         void OpenSettings() { if (settings) settings.Show(); }
@@ -295,7 +295,7 @@ namespace ElfWorkshop
             if (currentToy) { Destroy(currentToy.gameObject); currentToy = null; }
             carryingGift = giftRemote = remoteSend = false; bag.Clear();
             heldHandle = -1; IsBigOrder = false; if (elf) elf.SpeedScale = 1f;
-            guided = tutSkip = false; tutStep = -1; if (hintText) hintText.transform.localScale = Vector3.one;
+            guided = tutSkip = false; tutStep = -1; inHubIdle = false; if (hintText) hintText.transform.localScale = Vector3.one;
             if (shopUI) shopUI.SetActive(false);
             if (cancelledUI) cancelledUI.SetActive(false);
             if (Online && leaveSession) StartCoroutine(Await(online.Leave()));
@@ -379,8 +379,9 @@ namespace ElfWorkshop
             while (true)
             {
                 yield return Title();
-                yield return Night();
-                yield return Finale();
+                hubMode = !Online && HubLoaded; // Spec-Hub: the house between nights (online: the jam flow for now, see NightFlow.Hub.cs)
+                if (!hubMode) { yield return Night(); yield return Finale(); continue; }
+                while (true) { yield return HubIdle(); yield return Night(); yield return Finale(); }
             }
         }
 
@@ -483,6 +484,7 @@ namespace ElfWorkshop
             goldenHat = coalElf = -1;
             myRounds.Clear();
             nightSeed = Online ? online.Seed : Random.Range(1, int.MaxValue);
+            SetHub(HubState.Night); NightStarted?.Invoke(nightSeed, night);
             if (Online) { players = 1; Random.InitState(online.Seed); } // same toy order on every device
             PickNightToys();
             nightLog.Clear();
@@ -757,6 +759,7 @@ namespace ElfWorkshop
             int team = TeamCoins();
             if (Online) quota = Economy.Quota(elves, night);
             int stars = Economy.Stars(team, quota);
+            SetHub(HubState.Results); AddOrnaments(stars);
             SessionLog.Log("night_end", $"night {night} team {team} quota {quota}", stars);
             int bestStars = Progression.BestStars(SaveGame.Current.bestStars, stars);
             SaveGame.Current.bestStars = bestStars; SaveGame.Save();
@@ -796,7 +799,7 @@ namespace ElfWorkshop
                 cancelledUI.SetActive(false);
             }
             else while (!(TakeConfirm() || Clicked())) yield return null;
-            if (shop.Coins > 0) { yield return null; yield return shopUI ? ShopScreen(stars > 0 ? Economy.Overflow(team, quota) : 0) : Shop(); }
+            if (shop.Coins > 0 && !hubMode) { yield return null; yield return shopUI ? ShopScreen(stars > 0 ? Economy.Overflow(team, quota) : 0) : Shop(); }
             if (Online) StartCoroutine(Await(online.Leave()));
             yield return null;
         }
@@ -849,6 +852,7 @@ namespace ElfWorkshop
             Physics.Raycast(elf.AimRay, out var hit, reach) && hit.collider.transform.IsChildOf(currentToy.transform);
 
         bool carryingGift;
+        bool hubMode;                                    // solo / hot-seat with Env_Hub loaded: nights start from the hub's bell
 
         // Co-op hand-off hooks (vault/Tech/Net-Coop-M1.md, Job 1 Big Order): GiftReady fires when the elf lifts the
         // wrapped gift; Netcode may then freeze the local copy and drive it with the host's pose until it's sent.
@@ -1043,7 +1047,7 @@ namespace ElfWorkshop
             int done = DoneRounds + pendingRounds;
             int stars = done >= 2 ? Economy.Stars(ProjectedCoins(pending, done), quota) : -1; // "On pace" after round 2
             quotaBar.Set(c, quota, $"Team: {c} of {quota} coins" + (stars >= 0 ? $"   ·   on pace for {stars}★" : ""));
-            if (c != lastQuotaCoins || stars != lastQuotaStars) { lastQuotaCoins = c; lastQuotaStars = stars; QuotaChanged?.Invoke(c, quota, stars); }
+            if (c != lastQuotaCoins || stars != lastQuotaStars) { lastQuotaCoins = c; lastQuotaStars = stars; QuotaChanged?.Invoke(c, quota, stars); TreeProgress?.Invoke(quota > 0 ? c * 100 / quota : 0); }
             if (c >= quota && !quotaMet) { quotaMet = true; StartCoroutine(Flash("<color=#F5C542><b>Quota met!</b></color>")); if (tv) tv.Flash("Quota met!"); }
         }
 
@@ -1101,7 +1105,7 @@ namespace ElfWorkshop
             bool next = false;
             var buttons = new List<UnityEngine.UI.Button>();
             T Get<T>(Transform root, string path) where T : Component { var t = root.Find(path); return t ? t.GetComponent<T>() : null; }
-            void Buy(int i) { if (shop.Buy(ShopState.Catalog[i].Item)) { Sfx.Play("sfx_pop"); SaveShop(); } }
+            void Buy(int i) { if (shop.Buy(ShopState.Catalog[i].Item)) { Sfx.Play("sfx_pop"); SaveShop(); Purchased?.Invoke(ShopState.Catalog[i].Item); } }
             var ui = shopUI.transform;
             for (int i = 0; i < ShopState.Catalog.Length; i++)
             {
