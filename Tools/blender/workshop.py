@@ -75,7 +75,8 @@ PAPER = bpy.data.materials.new("M_GiftPaper")      # Unity maps this name onto t
 
 
 # ============================================================================ shell
-HUB = os.environ.get("ELF_JAM_LOUNGE") != "1"   # 2026-11-30: the hub (Env_Hub, Level design) replaces the jam lounge; ELF_JAM_LOUNGE=1 rebuilds it
+HUB = os.environ.get("ELF_JAM_LOUNGE") != "1"
+KIT = os.environ.get("ELF_JAM_STATIONS") != "1"   # 2026-11-30: benches, hatches, belt frames, kitchen island/ovens come from the Modeler kit (Imports places them); ELF_JAM_STATIONS=1 = the jam boxes   # 2026-11-30: the hub (Env_Hub, Level design) replaces the jam lounge; ELF_JAM_LOUNGE=1 rebuilds it
 MERGE_FLOORS = os.environ.get("ELF_PLANK_MESH") != "1"   # v2: one slab per room with the 17 cm plank texture (ART_DIRECTION v2 §3); ELF_PLANK_MESH=1 for the jam planks   # WebGL fallback: one textured slab per room instead of ~250 planks
 
 
@@ -339,24 +340,24 @@ for i, bx in enumerate(BX):
     n = i + 1
     st = empty(f"Station_{n}", (0, 0, 0), root)   # at the origin: its children carry world positions
     g = G("Benches")
-    box("Bench Top", US(2.6, 0.08, 1.6), U(bx, 0.56, 0), TOP, r=0.03, parent=g)   # 1.6 deep: room for 0.5 m paper flaps
+    if not KIT: box("Bench Top", US(2.6, 0.08, 1.6), U(bx, 0.56, 0), TOP, r=0.03, parent=g)   # 1.6 deep: room for 0.5 m paper flaps
     for lx in (-1.15, 1.15):
         for lz in (-0.7, 0.7):
-            box("Bench Leg", US(0.12, 0.52, 0.12), U(bx + lx, 0.26, lz), mat(WOOD_MID, tex="Wood"), r=0.03, parent=g)
-    box("Bench Shelf", US(2.4, 0.05, 1.4), U(bx, 0.14, 0), mat(WOOD_MID, tex="Wood"), r=0.015, parent=g)
-    box("Runner", US(2.6, 0.012, 0.16), U(bx, 0.606, -0.72), mat(PCOL[i], tex="Felt"), r=0.004, parent=g)      # player colour strip
+            if not KIT: box("Bench Leg", US(0.12, 0.52, 0.12), U(bx + lx, 0.26, lz), mat(WOOD_MID, tex="Wood"), r=0.03, parent=g)
+    if not KIT: box("Bench Shelf", US(2.4, 0.05, 1.4), U(bx, 0.14, 0), mat(WOOD_MID, tex="Wood"), r=0.015, parent=g)
+    if not KIT: box("Runner", US(2.6, 0.012, 0.16), U(bx, 0.606, -0.72), mat(PCOL[i], tex="Felt"), r=0.004, parent=g)      # player colour strip
     box("Crate", US(0.6, 0.26, 0.5), U(bx + 0.6, 0.3, 0), mat(PCOL[i]), r=0.04, parent=g)
     col(f"Bench {n}", (bx, 0.3, 0), (2.7, 0.6, 1.7))   # top exactly at 0.6, a little bigger than the top
     # paper roll stand (right end) and tape stand
-    cyl("Roll Stand", 0.03, 0.5, U(bx + 1.05, 0.85, 0.35), IRON, verts=10, r=0, parent=g)
-    roll = cyl("Paper Roll", 0.09, 0.55, U(bx + 1.05, 0.85, 0.35), PAPER, rot=(0, 90, 0), verts=24, r=0.012, parent=g)
-    box("Tape Stand", US(0.22, 0.12, 0.14), U(bx + 1.05, 0.66, -0.35), mat(RED), r=0.03, parent=g)
-    cyl("Tape On Stand", 0.06, 0.05, U(bx + 1.05, 0.76, -0.35), mat("F3E9C8"), rot=(0, 90, 0), verts=20, r=0.01, parent=g)
+    if not KIT: cyl("Roll Stand", 0.03, 0.5, U(bx + 1.05, 0.85, 0.35), IRON, verts=10, r=0, parent=g)
+    if not KIT: roll = cyl("Paper Roll", 0.09, 0.55, U(bx + 1.05, 0.85, 0.35), PAPER, rot=(0, 90, 0), verts=24, r=0.012, parent=g)
+    if not KIT: box("Tape Stand", US(0.22, 0.12, 0.14), U(bx + 1.05, 0.66, -0.35), mat(RED), r=0.03, parent=g)
+    if not KIT: cyl("Tape On Stand", 0.06, 0.05, U(bx + 1.05, 0.76, -0.35), mat("F3E9C8"), rot=(0, 90, 0), verts=20, r=0.01, parent=g)
     # wall hatch + this station's incoming belt from the north wall down to the bench's back-left
     hx = bx - 0.8
-    box("Hatch", US(0.95, 0.75, 0.2), U(hx, 1.05, 4.85), mat("3A4256"), r=0.06, parent=g)
-    box("Hatch Flaps", US(0.7, 0.5, 0.05), U(hx, 1.05, 4.74), mat(WALLS), r=0.02, parent=g)
-    box("Hatch Number", US(0.36, 0.36, 0.04), U(hx, 1.65, 4.73), mat(PCOL[i]), r=0.08, parent=g)
+    if not KIT: box("Hatch", US(0.95, 0.75, 0.2), U(hx, 1.05, 4.85), mat("3A4256"), r=0.06, parent=g)
+    if not KIT: box("Hatch Flaps", US(0.7, 0.5, 0.05), U(hx, 1.05, 4.74), mat(WALLS), r=0.02, parent=g)
+    if not KIT: box("Hatch Number", US(0.36, 0.36, 0.04), U(hx, 1.65, 4.73), mat(PCOL[i]), r=0.08, parent=g)
     belt(f"S{n}_InBelt@180", st, hx, 4.7, 0.85)
     mark(f"S{n}_PartsDrop", (hx, 0.78, 1.0), 180, st)
     mark(f"S{n}_ToySpot", (bx, 0.6, 0.0), 0, st)
@@ -401,14 +402,14 @@ for i, lx in enumerate(LANE_X):
 # Santa is never seen; a red hat silhouette on a cream plaque says where the gifts go.
 hs = G("Hatches")
 for i, lx in enumerate(LANE_X):
-    box("Hatch Frame", US(1.1, 1.05, 0.3), U(lx, 0.95, 12.78), TRIM, r=0.06, parent=hs)
-    box("Hatch Glow", US(0.85, 0.75, 0.05), U(lx, 0.92, 12.9), mat(FLAME, glow=3.5), r=0.03, parent=hs)
+    if not KIT: box("Hatch Frame", US(1.1, 1.05, 0.3), U(lx, 0.95, 12.78), TRIM, r=0.06, parent=hs)
+    if not KIT: box("Hatch Glow", US(0.85, 0.75, 0.05), U(lx, 0.92, 12.9), mat(FLAME, glow=3.5), r=0.03, parent=hs)
     for k in range(4):
-        box("Hatch Flap", US(0.2, 0.68, 0.03), U(lx - 0.3 + k * 0.2, 0.96, 12.62), mat(WALLS), rot=(random.uniform(-3, 3), 0, 0), r=0.02, parent=hs)
-    box("Plaque", US(0.62, 0.34, 0.05), U(lx, 1.75, 12.83), mat(CREAM), r=0.06, parent=hs)
-    cyl("Plaque Hat", 0.1, 0.2, U(lx - 0.02, 1.79, 12.79), mat(RED), r2=0.02, rot=(0, 0, -15), verts=16, r=0.01, parent=hs)
-    box("Plaque Hat Brim", US(0.26, 0.05, 0.03), U(lx, 1.68, 12.79), mat(WHITE_FUR), r=0.02, parent=hs)
-    ball("Plaque Hat Pom", 0.035, U(lx + 0.07, 1.89, 12.79), mat(WHITE_FUR), parent=hs)
+        if not KIT: box("Hatch Flap", US(0.2, 0.68, 0.03), U(lx - 0.3 + k * 0.2, 0.96, 12.62), mat(WALLS), rot=(random.uniform(-3, 3), 0, 0), r=0.02, parent=hs)
+    if not KIT: box("Plaque", US(0.62, 0.34, 0.05), U(lx, 1.75, 12.83), mat(CREAM), r=0.06, parent=hs)
+    if not KIT: cyl("Plaque Hat", 0.1, 0.2, U(lx - 0.02, 1.79, 12.79), mat(RED), r2=0.02, rot=(0, 0, -15), verts=16, r=0.01, parent=hs)
+    if not KIT: box("Plaque Hat Brim", US(0.26, 0.05, 0.03), U(lx, 1.68, 12.79), mat(WHITE_FUR), r=0.02, parent=hs)
+    if not KIT: ball("Plaque Hat Pom", 0.035, U(lx + 0.07, 1.89, 12.79), mat(WHITE_FUR), parent=hs)
     box("Lane Number", US(0.22, 0.22, 0.04), U(lx, 2.2, 12.83), mat(PCOL[i]), r=0.05, parent=hs)
     col(f"Hatch {i + 1}", (lx, 1.4, 12.8), (1.1, 2.0, 0.3))
 for x_ in (2.4, 7.6):
@@ -1136,15 +1137,15 @@ KT = "Room Kitchen"
 lamp_light(-16.0, -9.0, 1.1)
 BRICK = mat("A8503A", tex="Stone")
 for oz in (-11.2, -8.4):   # two brick ovens against the west wall
-    box("Oven", US(1.0, 1.4, 1.5), U(-19.45, 0.7, oz), BRICK, r=0.05, segs=1, parent=G(KT))
-    box("Oven Door", US(0.04, 0.55, 0.8), U(-18.93, 0.6, oz), mat("2A1A14"), r=0, parent=G(KT))
-    box("Oven Glow", US(0.03, 0.3, 0.6), U(-18.91, 0.6, oz), mat(FIRE, glow=6.0), r=0, parent=G(KT))
-    box("Oven Top", US(1.05, 0.08, 1.55), U(-19.45, 1.44, oz), mat(STONE_DARK, tex="Stone"), r=0.02, segs=1, parent=G(KT))
-    cyl("Oven Pipe", 0.12, H - 1.48, U(-19.6, 1.48 + (H - 1.48) / 2, oz), mat(SHADOW), verts=10, r=0, parent=G(KT))
+    if not KIT: box("Oven", US(1.0, 1.4, 1.5), U(-19.45, 0.7, oz), BRICK, r=0.05, segs=1, parent=G(KT))
+    if not KIT: box("Oven Door", US(0.04, 0.55, 0.8), U(-18.93, 0.6, oz), mat("2A1A14"), r=0, parent=G(KT))
+    if not KIT: box("Oven Glow", US(0.03, 0.3, 0.6), U(-18.91, 0.6, oz), mat(FIRE, glow=6.0), r=0, parent=G(KT))
+    if not KIT: box("Oven Top", US(1.05, 0.08, 1.55), U(-19.45, 1.44, oz), mat(STONE_DARK, tex="Stone"), r=0.02, segs=1, parent=G(KT))
+    if not KIT: cyl("Oven Pipe", 0.12, H - 1.48, U(-19.6, 1.48 + (H - 1.48) / 2, oz), mat(SHADOW), verts=10, r=0, parent=G(KT))
     for k in range(4):   # cookie tray cooling on top
-        cyl("Cookie", 0.06, 0.018, U(-19.6 + (k % 2) * 0.25, 1.5, oz - 0.15 + (k // 2) * 0.3), mat(CARAMEL), verts=10, r=0, parent=G(KT))
+        if not KIT: cyl("Cookie", 0.06, 0.018, U(-19.6 + (k % 2) * 0.25, 1.5, oz - 0.15 + (k // 2) * 0.3), mat(CARAMEL), verts=10, r=0, parent=G(KT))
     col("Oven", (-19.45, 0.75, oz), (1.0, 1.5, 1.5))
-light(FIRE, 1.0, 4, (-18.4, 0.8, -9.8), flicker=True)
+if not KIT: light(FIRE, 1.0, 4, (-18.4, 0.8, -9.8), flicker=True)
 # counter along the south wall with cookie trays and gingerbread men
 box("Counter", US(4.6, 0.9, 0.65), U(-16.3, 0.45, -12.6), mat(WOOD_MID, tex="Wood"), r=0.02, segs=1, parent=G(KT))
 box("Counter Top", US(4.7, 0.05, 0.7), U(-16.3, 0.92, -12.6), mat(CREAM), r=0.01, segs=1, parent=G(KT))
@@ -1171,8 +1172,8 @@ for tx in (-18.0, -16.4, -14.8):
         else:
             cyl("Cookie", 0.05, 0.016, U(tx - 0.2 + (k % 3) * 0.2, 0.98, -12.65 + (k // 3) * 0.2), mat(random.choice([CARAMEL, "8A5A3A", "E8C79A"])), verts=10, r=0, parent=G(KT))
 # island: mixing bowl, rolling pin, gingerbread house
-box("Island", US(2.0, 0.85, 1.0), U(-16.0, 0.425, -8.8), mat(GREEN), r=0.03, segs=1, parent=G(KT))
-box("Island Top", US(2.1, 0.06, 1.1), U(-16.0, 0.88, -8.8), mat(WOOD_LIGHT, tex="Wood"), r=0.02, segs=1, parent=G(KT))
+if not KIT: box("Island", US(2.0, 0.85, 1.0), U(-16.0, 0.425, -8.8), mat(GREEN), r=0.03, segs=1, parent=G(KT))
+if not KIT: box("Island Top", US(2.1, 0.06, 1.1), U(-16.0, 0.88, -8.8), mat(WOOD_LIGHT, tex="Wood"), r=0.02, segs=1, parent=G(KT))
 col("Island", (-16.0, 0.45, -8.8), (2.1, 0.92, 1.1))
 cyl("Bowl", 0.2, 0.15, U(-16.65, 0.98, -8.6), mat(WALLS), r2=0.12, verts=12, r=0, parent=G(KT))
 cyl("Rolling Pin", 0.035, 0.4, U(-16.5, 0.94, -9.1), mat(WOOD_LIGHT), rot=(0, 90, 20), verts=8, r=0, parent=G(KT))
