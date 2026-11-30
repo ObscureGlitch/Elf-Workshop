@@ -10,7 +10,6 @@ namespace ElfWorkshop
     {
         [SerializeField] GiftJudge judge;
         [SerializeField] TMP_Text text;
-        [SerializeField] ParticleSystem confettiPrefab;   // Assets/Art/Prefabs/FX_Confetti
         [SerializeField] float countUpSeconds = 0.6f;
         [SerializeField] float popSeconds = 0.35f;
 
@@ -55,12 +54,11 @@ namespace ElfWorkshop
             rt.localRotation = Quaternion.identity;
             text.color = baseColor;
 
-            if (confettiPrefab && Juice.ScoreFx)
+            if (Juice.ScoreFx)
             {
-                var fx = Instantiate(confettiPrefab, judge.transform.position + Vector3.up * 0.5f, Quaternion.identity);
-                if (great) fx.emission.SetBurst(0, new ParticleSystem.Burst(0f, 120)); // twice the normal burst (prefab max 200)
-                fx.Play();
-                Destroy(fx.gameObject, 3f);
+                // Pooled from the shared library (Resources/FX), no Instantiate/Destroy per score.
+                var fx = FxPool.Play("FX_Confetti", judge.transform.position + Vector3.up * 0.5f);
+                if (fx && great) fx.Emit(FxQuality.Count(60)); // a great wrap doubles the burst
             }
 
             float total = Mathf.Max(countUpSeconds, popSeconds);

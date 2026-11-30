@@ -665,7 +665,7 @@ public static class SceneSetup
     // Chunky confetti burst for ScorePop: little cubes in palette colors that pop up, tumble and fall. Prefab only, no scene.
     public static string ConfettiPrefab()
     {
-        const string path = "Assets/Art/Prefabs/FX_Confetti.prefab";
+        const string path = "Assets/Art/Resources/FX/FX_Confetti.prefab";
         var preview = EditorSceneManager.NewPreviewScene();
         try
         {
