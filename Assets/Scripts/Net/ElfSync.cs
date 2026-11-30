@@ -22,6 +22,7 @@ namespace ElfWorkshop
         CharacterController localBody;
         ElfAvatars avatars;
         EventDirector director;
+        OnlineLobby lobby;
         float nextSend, emoteUntil;
         byte emote; // 1-4 while showing, 0 none
 
@@ -57,11 +58,13 @@ namespace ElfWorkshop
             var feet = localBody ? new Vector3(local.transform.position.x, localBody.bounds.min.y, local.transform.position.z) : local.transform.position;
             if (!director) director = FindAnyObjectByType<EventDirector>();
             byte flags = (byte)((director && (director.PanelOpen || director.FixProgress > 0f) ? RemoteElf.Fixing : 0) | (local.Carrying ? RemoteElf.Carrying : 0));
-            Send(nm, nm.LocalClientId, feet, local.transform.eulerAngles.y, flags, Time.unscaledTime < emoteUntil ? emote : (byte)0, nm.LocalClientId);
+            if (!lobby) lobby = FindAnyObjectByType<OnlineLobby>();
+            byte seat = (byte)Mathf.Clamp(lobby ? lobby.LocalIndex : 0, 0, 3); // lobby seat: same index as your station, stable for the night
+            Send(nm, nm.LocalClientId, feet, local.transform.eulerAngles.y, flags, Time.unscaledTime < emoteUntil ? emote : (byte)0, seat, nm.LocalClientId);
         }
 
         // Server: to everyone except the sender. Client: to the server, which forwards it.
-        void Send(NetworkManager nm, ulong id, Vector3 pos, float yaw, byte flags, byte emote, ulong except)
+        void Send(NetworkManager nm, ulong id, Vector3 pos, float yaw, byte flags, byte emote, byte seat, ulong except)
         {
             using var w = new FastBufferWriter(32, Allocator.Temp);
             w.WriteValueSafe(id);
@@ -69,6 +72,7 @@ namespace ElfWorkshop
             w.WriteValueSafe(yaw);
             w.WriteValueSafe(flags);
             w.WriteValueSafe(emote);
+            w.WriteValueSafe(seat);
             if (!nm.IsServer) { nm.CustomMessagingManager.SendNamedMessage(Msg, NetworkManager.ServerClientId, w, NetworkDelivery.UnreliableSequenced); return; }
             foreach (var c in nm.ConnectedClientsIds)
                 if (c != except && c != nm.LocalClientId) nm.CustomMessagingManager.SendNamedMessage(Msg, c, w, NetworkDelivery.UnreliableSequenced);
@@ -82,12 +86,17 @@ namespace ElfWorkshop
             r.ReadValueSafe(out float yaw);
             r.ReadValueSafe(out byte flags);
             r.ReadValueSafe(out byte emote);
-            if (nm.IsServer) { id = sender; Send(nm, id, pos, yaw, flags, emote, sender); } // trust the connection, not the payload
+            r.ReadValueSafe(out byte seat);
+            seat = (byte)Mathf.Min((int)seat, 3);
+            if (nm.IsServer) { id = sender; Send(nm, id, pos, yaw, flags, emote, seat, sender); } // trust the connection, not the payload
             if (id == nm.LocalClientId) return;
-            if (remotes.TryGetValue(id, out var elf) && elf) { elf.SetPose(pos, yaw, flags, emote); return; }
-            int player = (int)(id % 4);
-            var prefab = avatars && avatars.elves != null && avatars.elves.Length > player ? avatars.elves[player] : null;
-            remotes[id] = RemoteElf.Spawn(prefab, player, pos, yaw);
+            if (remotes.TryGetValue(id, out var elf) && elf)
+            {
+                if (elf.Seat == seat) { elf.SetPose(pos, yaw, flags, emote); return; }
+                Destroy(elf.gameObject); // seat changed (someone left the lobby): re-dress in the new colour
+            }
+            var prefab = avatars && avatars.elves != null && avatars.elves.Length > seat ? avatars.elves[seat] : null;
+            remotes[id] = RemoteElf.Spawn(prefab, seat, pos, yaw);
             remotes[id].SetPose(pos, yaw, flags, emote);
         }
 

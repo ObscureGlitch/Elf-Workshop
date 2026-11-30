@@ -11,7 +11,7 @@ namespace ElfWorkshop
     // Steam online (OnlineLobby forwards here when Steam is running): a friends-only Steam lobby carries the
     // night (state, seed, everyone's scores); friends join through the Steam overlay invite or "Join game" in
     // the friends list; the lobby owner is the NGO host over Steam's relay (SteamNetworkingSockets transport).
-    public class SteamLobby
+    public class SteamLobby : IDisposable
     {
         const string GameKey = "game", GameId = "elfworkshop"; // app 480 is shared by every developer: only join our lobbies
 
@@ -32,11 +32,15 @@ namespace ElfWorkshop
             return Ready;
         }
 
-        CSteamID lobby = CSteamID.Nil;
+        CSteamID lobby = CSteamID.Nil, owner = CSteamID.Nil;
         TaskCompletionSource<bool> pending;
         readonly CallResult<LobbyCreated_t> created;
         readonly CallResult<LobbyEnter_t> entered;
         readonly Callback<GameLobbyJoinRequested_t> joinRequested; // kept alive: Steam drops collected callbacks
+        readonly Callback<LobbyChatUpdate_t> memberChanged;
+
+        // The host left, crashed or the connection dropped: OnlineLobby sends everyone back to the title.
+        public event Action HostLeft;
 
         public string Error { get; private set; } = "";
         public bool InSession => lobby.IsValid();
@@ -50,6 +54,33 @@ namespace ElfWorkshop
             created = CallResult<LobbyCreated_t>.Create(OnCreated);
             entered = CallResult<LobbyEnter_t>.Create(OnEntered);
             joinRequested = Callback<GameLobbyJoinRequested_t>.Create(r => _ = Join(r.m_steamIDLobby));
+            memberChanged = Callback<LobbyChatUpdate_t>.Create(OnMemberChanged);
+            NetworkManager.Singleton.OnClientStopped += OnClientStopped;
+        }
+
+        // OnlineLobby is rebuilt with its scene, so drop our Steam callbacks with it (old ones would still fire).
+        public void Dispose()
+        {
+            created.Dispose(); entered.Dispose(); joinRequested.Dispose(); memberChanged.Dispose();
+            if (NetworkManager.Singleton) NetworkManager.Singleton.OnClientStopped -= OnClientStopped;
+        }
+
+        const uint Gone = (uint)(EChatMemberStateChange.k_EChatMemberStateChangeLeft | EChatMemberStateChange.k_EChatMemberStateChangeDisconnected
+                               | EChatMemberStateChange.k_EChatMemberStateChangeKicked | EChatMemberStateChange.k_EChatMemberStateChangeBanned);
+
+        void OnMemberChanged(LobbyChatUpdate_t u)
+        {
+            if (u.m_ulSteamIDLobby == lobby.m_SteamID && u.m_ulSteamIDUserChanged == owner.m_SteamID && (u.m_rgfChatMemberStateChange & Gone) != 0) HostLost();
+        }
+
+        // A client's NGO stops without us asking: the host quit, crashed or timed out (Steam's sockets time out in ~10 s).
+        void OnClientStopped(bool wasHost) { if (!wasHost) HostLost(); }
+
+        void HostLost()
+        {
+            if (!InSession || owner == SteamUser.GetSteamID()) return; // Leave() clears the lobby first, so our own shutdown never lands here
+            Leave();
+            HostLeft?.Invoke();
         }
 
         public void Tick() => SteamAPI.RunCallbacks();
@@ -83,6 +114,7 @@ namespace ElfWorkshop
         {
             if (ioFailure || r.m_eResult != EResult.k_EResultOK) { Fail("Couldn't host on Steam: " + r.m_eResult); return; }
             lobby = new CSteamID(r.m_ulSteamIDLobby);
+            owner = SteamUser.GetSteamID();
             SteamMatchmaking.SetLobbyData(lobby, GameKey, GameId);
             SteamMatchmaking.SetLobbyData(lobby, "state", "lobby");
             if (!NetworkManager.Singleton.StartHost()) { Fail("Couldn't start the Steam host."); return; }
@@ -96,9 +128,10 @@ namespace ElfWorkshop
             if (ioFailure || r.m_EChatRoomEnterResponse != (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess) { Fail("Couldn't join that Steam game."); return; }
             if (SteamMatchmaking.GetLobbyData(id, GameKey) != GameId) { SteamMatchmaking.LeaveLobby(id); Fail("That isn't an Elf Workshop game."); return; }
             lobby = id;
+            owner = SteamMatchmaking.GetLobbyOwner(lobby);
             var nm = NetworkManager.Singleton;
-            ((SteamNetworkingSocketsTransport)nm.NetworkConfig.NetworkTransport).ConnectToSteamID = SteamMatchmaking.GetLobbyOwner(lobby).m_SteamID;
-            if (!nm.StartClient()) { Fail("Couldn't connect to the host."); return; }
+            ((SteamNetworkingSocketsTransport)nm.NetworkConfig.NetworkTransport).ConnectToSteamID = owner.m_SteamID;
+            if (!nm.StartClient()) { Leave(); Fail("Couldn't connect to the host."); return; }
             Entered();
         }
 
@@ -131,7 +164,7 @@ namespace ElfWorkshop
         {
             if (!InSession) return;
             SteamMatchmaking.LeaveLobby(lobby);
-            lobby = CSteamID.Nil;
+            lobby = owner = CSteamID.Nil;
             SteamFriends.ClearRichPresence();
             if (NetworkManager.Singleton && NetworkManager.Singleton.IsListening) NetworkManager.Singleton.Shutdown();
         }

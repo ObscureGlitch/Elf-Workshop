@@ -16,6 +16,7 @@ namespace ElfWorkshop
         ElfGesture gestures;
         byte lastEmote;
         public float LastHeard { get; private set; }
+        public int Seat { get; private set; }
 
         public static RemoteElf Spawn(GameObject prefab, int player, Vector3 pos, float yaw)
         {
@@ -23,6 +24,7 @@ namespace ElfWorkshop
             go.name = $"RemoteElf_P{player + 1}";
             foreach (var c in go.GetComponentsInChildren<Collider>()) c.enabled = false; // don't block aim rays or shove the local elf
             var r = go.AddComponent<RemoteElf>();
+            r.Seat = player;
             r.MakeTag(player);
             r.gestures = go.AddComponent<ElfGesture>();
             go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
