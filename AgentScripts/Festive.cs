@@ -26,11 +26,11 @@ public static class Festive
             }
         RenderSettings.ambientMode = AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = Hex("#5A6A8E");
-        RenderSettings.ambientEquatorColor = Hex("#9A8272");
-        RenderSettings.ambientGroundColor = Hex("#7A5440");
+        RenderSettings.ambientEquatorColor = Hex("#A88A70");
+        RenderSettings.ambientGroundColor = Hex("#8A5E44");
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogStartDistance = 10f; RenderSettings.fogEndDistance = 60f;
+        RenderSettings.fogStartDistance = 18f; RenderSettings.fogEndDistance = 70f;   // the 12 m hub greyed out at 10 m
         RenderSettings.fogColor = Hex("#6E5A7A");
 
         var profile = Object.FindAnyObjectByType<Volume>().sharedProfile;
@@ -39,11 +39,12 @@ public static class Festive
         var bloom = Get<Bloom>(); bloom.active = true;
         bloom.threshold.Override(0.9f); bloom.intensity.Override(0.4f); bloom.scatter.Override(0.6f); bloom.tint.Override(Color.white);
         var color = Get<ColorAdjustments>(); color.active = true;
-        color.postExposure.Override(0.35f); color.saturation.Override(10f); color.contrast.Override(6f); color.colorFilter.Override(Color.white);
+        color.postExposure.Override(0.45f); color.saturation.Override(16f); color.contrast.Override(6f); color.colorFilter.Override(Color.white);
         if (profile.TryGet(out WhiteBalance wb)) { wb.temperature.Override(0f); wb.tint.Override(0f); wb.active = false; }
         var smh = Get<ShadowsMidtonesHighlights>(); smh.active = true;
         smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.12f, 0f));      // shadows toward blue
         smh.highlights.Override(new Vector4(1.06f, 1.0f, 0.92f, 0f));    // highlights slightly warm
+        smh.midtones.Override(new Vector4(1.03f, 1.0f, 0.95f, 0f));      // v2.1 warmth: midtones lean gold so floors and walls stay cozy
         var vig = Get<Vignette>(); vig.active = true; vig.intensity.Override(0.2f); vig.color.Override(Hex("#1A1F33"));
         var grain = Get<FilmGrain>(); grain.active = true; grain.type.Override(FilmGrainLookup.Thin1); grain.intensity.Override(0.12f);
         foreach (var c in profile.components) EditorUtility.SetDirty(c);   // the jam exposure bump never saved: dirty each component
@@ -235,6 +236,13 @@ public static class Festive
 
     // Morning board for the user: the SAME camera spots before and after every art pass.
     const string Board = "D:/Mini Gamejam/art-staging/morning-board";
+    public static string ShotArch()
+    {
+        Pose("D:/Mini Gamejam/art-staging/morning-board/arch_to_hub_after.png", new Vector3(0f, 1.0f, 3.0f), Quaternion.Euler(4f, 180f, 0f));
+        Pose("D:/Mini Gamejam/art-staging/morning-board/kitchen_door_after.png", new Vector3(-16.5f, 1.0f, -11.8f), Quaternion.Euler(4f, 90f, 0f));
+        return "arch shots";
+    }
+
     public static string BoardBefore() => BoardShots("before");
     public static string BoardAfter() => BoardShots("after");
 

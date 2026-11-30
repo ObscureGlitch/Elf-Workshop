@@ -40,7 +40,30 @@ namespace ElfWorkshop
         // Co-op hooks (vault/Tech/Net-Coop-M1.md, Job 2): flap id = index in Flaps (0..3, stable for the round).
         public IReadOnlyList<PaperFlap> Flaps => flaps;
         public event Action<int, bool> FlapToggled;   // (flapId, folding up?) on the click, before the 0.3 s fold
-        public event Action<int> FlapTaped;           // a cut strip holds this folded flap down ("FlapPinned")
+        public event Action<int> FlapTaped;           // a cut strip crossed this folded flap
+        public event Action<int> FlapPinned;          // a springy flap was taped while held: it stays down (helper bonus)
+
+        // Springy flaps (Spec-Coop-M1 Job 2). Netcode answers IsFlapHeld(flapId, cutTime) from the host's hold times
+        // (held at any moment within 0.5 s of the cut); Clock gives cutTime on its timeline (null = Time.timeAsDouble).
+        public Func<int, double, bool> IsFlapHeld;
+        public Func<double> Clock;
+        public int ClampsLeft { get; set; }           // Clamp (shop): E on a springy flap holds it for you
+        public int PinnedSpringy { get { int n = 0; foreach (var f in flaps) if (f && f.Springy && f.Pinned) n++; return n; } }
+        public bool UsedInteract { get; private set; } // this frame's E went to a clamp, not to picking the gift up
+        const float HeldTolerance = 0.5f, SpringPop = 2f;
+        int wastedStrips;
+
+        // NightFlow, after Begin: which flaps are springy this round (bit i = flap i).
+        public void MakeSpringy(int mask)
+        {
+            foreach (var f in flaps) if (f) f.Springy = (mask >> f.Id & 1) != 0;
+        }
+
+        // Before the gift is judged: springy flaps that were not pinned do not hold (they spring open).
+        public void ReleaseSpringy()
+        {
+            foreach (var f in flaps) if (f && f.Springy && !f.Pinned && f.Folded) f.SpringOpen(true);
+        }
 
         public bool TapeEquipped => taping;
         public bool PullingTape => drawing;
@@ -50,13 +73,13 @@ namespace ElfWorkshop
         public int Pieces { get { int n = strips.Count; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
         public int FlapsFolded { get { int n = 0; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
         public int FlapCount => flaps.Count;
-        public int TapeLeft => MaxStrips - strips.Count;
+        public int TapeLeft => MaxStrips - strips.Count - wastedStrips;
 
         // Lay the sheet under the finished (or half-built) toy: four flaps hinged at its footprint.
         public void Begin(Transform toyRoot)
         {
             End();
-            flaps.Clear(); strips.Clear();
+            flaps.Clear(); strips.Clear(); wastedStrips = 0;
             toy = toyRoot;
             var list = new List<Collider>();
             foreach (var c in toy.GetComponentsInChildren<Collider>()) if (c.GetComponent<IWrapPiece>() == null) list.Add(c);
@@ -96,7 +119,8 @@ namespace ElfWorkshop
         // Called every frame of the wrap phase. Returns the crosshair prompt (or null).
         public string Tick(Ray aim)
         {
-            if (ShowWeakSpots) TintWeak();
+            Tint();
+            UsedInteract = false;
             var mouse = Mouse.current; var kb = Keyboard.current;
             bool toggle = (kb != null && kb.tKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame && !drawing);
             if (toggle) SetTaping(!taping);
@@ -106,7 +130,12 @@ namespace ElfWorkshop
             if (!taping)
             {
                 var flap = LookedAtFlap(aim);
-                if (flap && down && !flap.Busy) { flap.Toggle(); FlapToggled?.Invoke(flap.Id, !flap.Folded); }
+                if (flap && down && !flap.Busy && !flap.Clamp) { flap.Toggle(); FlapToggled?.Invoke(flap.Id, !flap.Folded); }
+                bool clampable = flap && flap.Springy && flap.Folded && !flap.Pinned && !flap.Clamp && ClampsLeft > 0;
+                if (clampable && kb != null && kb.eKey.wasPressedThisFrame) { PutClamp(flap); UsedInteract = true; }
+                if (flap && flap.Springy && !flap.Pinned)
+                    return flap.Clamp ? "clamped: tape across it" : !flap.Folded ? "<b>[Click]</b> fold (springy: needs holding while taped)"
+                         : clampable ? "<b>[E]</b> clamp it down   ·   springy flap" : "springy: a teammate holds it (E) while you tape";
                 return flap ? (flap.Folded ? "<b>[Click]</b> unfold" : "<b>[Click]</b> fold this flap") : null;
             }
 
@@ -166,24 +195,65 @@ namespace ElfWorkshop
             Juice.TapeCut(strip.Points[strip.Points.Count - 1]);
             if (tools) tools.Fire();
             // Hold down every folded flap the strip crosses.
+            double cutTime = Clock != null ? Clock() : Time.timeAsDouble;
             foreach (var f in flaps)
             {
                 if (!f || !f.Folded) continue;
                 foreach (var p in strip.Points)
-                    if (f.IsNear(p, 0.04f)) { f.Reinforce(TapeBoost); FlapTaped?.Invoke(f.Id); break; }
+                    if (f.IsNear(p, 0.04f))
+                    {
+                        f.Reinforce(TapeBoost); FlapTaped?.Invoke(f.Id);
+                        if (f.Springy && !f.Pinned) StartCoroutine(SpringCheck(f, strip, cutTime));
+                        break;
+                    }
             }
         }
 
-        void TintWeak()
+        // Pinned if clamped, or held within 0.5 s of the cut; otherwise it pops 2 s after the cut and the strip is wasted.
+        System.Collections.IEnumerator SpringCheck(PaperFlap f, TapeStrip strip, double cutTime)
+        {
+            if (f.Clamp) { Pin(f); yield break; }
+            yield return new WaitForSeconds(HeldTolerance);
+            if (f && IsFlapHeld != null && IsFlapHeld(f.Id, cutTime)) { Pin(f); yield break; }
+            yield return new WaitForSeconds(SpringPop - HeldTolerance);
+            if (!f || f.Pinned) yield break;
+            f.SpringOpen();
+            if (strip && strips.Remove(strip)) { wastedStrips++; Destroy(strip.gameObject); }
+        }
+
+        void Pin(PaperFlap f)
+        {
+            if (f.Pinned) return;
+            f.Pinned = true;
+            if (f.Clamp) { Destroy(f.Clamp); f.Clamp = null; } // the clamp comes off once it is taped
+            Sfx.Play("sfx_pop", f.Centre, 0.6f);
+            FlapPinned?.Invoke(f.Id);
+        }
+
+        void PutClamp(PaperFlap f)
+        {
+            ClampsLeft--;
+            var c = GameObject.CreatePrimitive(PrimitiveType.Cube); // placeholder until a real clamp model
+            Destroy(c.GetComponent<Collider>());
+            c.name = "Clamp"; c.transform.SetParent(f.transform.parent, true);
+            c.transform.position = f.Centre; c.transform.localScale = Vector3.one * 0.05f;
+            f.Clamp = c;
+            Sfx.Play("sfx_pop", f.Centre, 0.8f);
+        }
+
+        // Weak flaps glow red (Stress Scanner); springy flaps are blue until pinned (stand-in for the spring decal).
+        void Tint()
         {
             tint ??= new MaterialPropertyBlock();
             foreach (var f in flaps)
             {
                 if (!f) continue;
                 var r = f.GetComponent<Renderer>();
-                bool weak = f.Folded && f.Glue < WeakGlue;
+                bool weak = ShowWeakSpots && f.Folded && f.Glue < WeakGlue;
+                bool springy = f.Springy && !f.Pinned;
+                if (!weak && !springy) { r.SetPropertyBlock(null); continue; } // the paper material's own colour
                 r.GetPropertyBlock(tint);
-                tint.SetColor(BaseColorId, weak ? new Color(1f, 0.55f, 0.55f) : Color.white);
+                tint.SetColor(BaseColorId, weak ? new Color(1f, 0.55f, 0.55f) : new Color(0.6f, 0.8f, 1f));
                 r.SetPropertyBlock(tint);
             }
         }

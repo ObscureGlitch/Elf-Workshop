@@ -141,7 +141,7 @@ public static class Imports
             }
 
             FixBounds(go, name);
-            if (name == "Env_Workshop") Room(go);
+            if (name == "Env_Workshop") { AddKit(go); Room(go); }   // AddBeltFrames: off until the kit has a stretchable frame (tiled 1 m modules read choppy)
             else
             {
                 foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.On;
@@ -225,6 +225,79 @@ public static class Imports
 
     // ---------- room: colliders where the elf can bump, warm lights, snow, no ceiling shadows ----------
 
+    // ---------- Modeler stations + kitchen kit (Tools/modeler; ART_DIRECTION v2). workshop.py stops emitting its own boxes
+    // (KIT flag), the Station_N markers, colliders and belt surfaces stay. Kit pieces are authored in the map's layout.
+    static GameObject KitModel(string n)
+    {
+        string path = $"Assets/Art/Models/Modeler/{n}.fbx";
+        var imp = AssetImporter.GetAtPath(path) as ModelImporter;
+        if (!imp) return null;
+        if (!imp.bakeAxisConversion)
+        {
+            imp.bakeAxisConversion = true; imp.importAnimation = false; imp.animationType = ModelImporterAnimationType.None;
+            imp.SaveAndReimport();
+            imp.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);
+            imp.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+    }
+
+    static GameObject KitPut(Transform parent, string n, Vector3 pos, float yaw = 0f, Vector3? scale = null)
+    {
+        var src = KitModel(n);
+        if (!src) return null;
+        var go = (GameObject)Object.Instantiate(src, parent);
+        go.name = n;
+        go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0) * src.transform.rotation);   // keep the FBX root's import rotation
+        if (scale.HasValue) go.transform.localScale = Vector3.Scale(src.transform.localScale, scale.Value);
+        foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+        return go;
+    }
+
+    static void AddKit(GameObject root)
+    {
+        var kit = new GameObject("Kit").transform; kit.SetParent(root.transform, false);
+        float[] bx = { -7.5f, -2.5f, 2.5f, 7.5f }, lx = { 1.5f, 3.3f, 6.7f, 8.5f };
+        for (int i = 0; i < 4; i++)
+        {
+            KitPut(kit, $"Station_Bench_P{i + 1}", new Vector3(bx[i], 0f, 0f));
+            KitPut(kit, $"Hatch_In_P{i + 1}", new Vector3(bx[i] - 0.8f, 0f, 4.85f));
+            KitPut(kit, "Hatch_ToSanta", new Vector3(lx[i], 0f, 12.78f));
+        }
+        KitPut(kit, "Kitchen_Island", new Vector3(-16.0f, 0f, -8.8f));
+        foreach (float oz in new[] { -11.2f, -8.4f }) KitPut(kit, "Kitchen_Oven", new Vector3(-19.45f, 0f, oz), 90f);   // fronts (+Z) face into the kitchen (+X)
+    }
+
+    // Belt frames tiled under every belt surface (sized from the surface mesh), legs on the floor-standing station belts.
+    static void AddBeltFrames(GameObject root)
+    {
+        var frames = new GameObject("Kit Belt Frames").transform; frames.SetParent(root.transform, false);
+        foreach (var t in root.GetComponentsInChildren<Transform>(true))
+        {
+            bool decor = t.name.StartsWith("DecorBelt") && t.name != "DecorBelts";
+            if (!(t.name == "InBelt" || t.name == "OutBelt" || decor)) continue;
+            var r = t.GetComponent<Renderer>(); if (!r) continue;
+            var b = r.bounds;
+            bool alongZ = b.size.z >= b.size.x;
+            float len = alongZ ? b.size.z : b.size.x, wid = alongZ ? b.size.x : b.size.z;
+            int n = Mathf.Max(1, Mathf.RoundToInt(len));
+            float y0 = b.max.y - 0.75f - 0.012f, yaw = alongZ ? 0f : 90f;   // frame top just under the scrolling surface
+            for (int k = 0; k < n; k++)
+            {
+                float a = -len / 2 + (k + 0.5f) * len / n;
+                var p = b.center + (alongZ ? new Vector3(0, 0, a) : new Vector3(a, 0, 0)); p.y = y0;
+                KitPut(frames, "Belt_Frame_1m", p, yaw, new Vector3(wid / 0.7f, 1f, len / n * 1.06f));   // 6% overlap: no gaps between the rail tiles
+            }
+            if (!decor)
+                for (float a = -len / 2 + 0.3f; a <= len / 2 - 0.29f; a += Mathf.Max(0.6f, (len - 0.6f) / Mathf.Max(1, Mathf.Round(len / 2.5f))))
+                {
+                    var p = b.center + (alongZ ? new Vector3(0, 0, a) : new Vector3(a, 0, 0)); p.y = y0;
+                    KitPut(frames, "Belt_Leg", p, yaw);
+                }
+        }
+        foreach (var r in frames.GetComponentsInChildren<Renderer>(true)) { r.gameObject.isStatic = true; r.shadowCastingMode = ShadowCastingMode.Off; }
+    }
+
     static void Room(GameObject root)
     {
         // The roof, walls and floors must not throw the key light's shadow over the whole map.
@@ -235,7 +308,9 @@ public static class Imports
             // WebGL: only the big furniture casts the key light's shadow; decor, lights and gifts don't (halves the shadow pass).
             bool big = n.Contains("Bench") || n.Contains("Tree") || n.Contains("Sofa") || n.Contains("Fireplace") || n.Contains("Boiler") || n.Contains("TV") || n.Contains("Repair");
             r.shadowCastingMode = !shell && big ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            r.gameObject.isStatic = true;
+            bool hero = false;   // hero lanterns swing (VFX DecorWobble): never batching-static
+            for (var t = r.transform; t; t = t.parent) if (t.name.StartsWith("Lantern ")) { hero = true; break; }
+            r.gameObject.isStatic = !hero;
         }
 
         // Blender helpers (Tools/blender/workshop.py): COL_* boxes -> colliders, LIGHT_* empties -> lights, MARK_*@yaw -> anchors.
@@ -264,9 +339,9 @@ public static class Imports
                 var l = t.gameObject.AddComponent<Light>();
                 l.type = LightType.Point;
                 l.color = ColorUtility.TryParseHtmlString("#" + p[1], out var c) ? c : Color.white;
-                // v2: practicals carry the warmth against a cool moon key, so they're ~2.6x the jam values (tuned on the morning board)
-                l.intensity = 2.6f * float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
-                l.range = 1.3f * float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture);
+                // v2: practicals carry the warmth against a cool moon key, so they're ~4x the jam values, with 1.7x reach (warm pools dominate where players work) (tuned on the morning board)
+                l.intensity = 4.0f * float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
+                l.range = 1.7f * float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture);
                 bool flick = System.Array.IndexOf(p, "F") > 3, shadow = System.Array.IndexOf(p, "S") > 3;   // LIGHT_<hex>_<i>_<r>[_F][_S]
                 l.shadows = shadow ? LightShadows.Soft : LightShadows.None;   // v2: only the fireplaces cast shadows (<= 4 in view)
                 if (flick) t.gameObject.AddComponent<ElfWorkshop.FlickerLight>();
@@ -411,7 +486,9 @@ public static class Imports
         TMPro.TextMeshProUGUI T(string n, Transform parent, string text, float size, Vector2 box, Vector2 pos, Color c)
         {
             var t = R(n, parent, box, pos).gameObject.AddComponent<TMPro.TextMeshProUGUI>();
-            t.text = text; t.fontSize = size; t.color = c; t.fontStyle = TMPro.FontStyles.Bold;
+            t.font = TMPro.TMP_Settings.defaultFontAsset;   // Fredoka (UI.md); its own material, so re-exports keep the UI font
+            t.fontSharedMaterial = t.font ? t.font.material : t.fontSharedMaterial;
+            t.text = text; t.fontSize = size; t.color = c; t.fontStyle = TMPro.FontStyles.Normal;   // Fredoka is already bold
             t.alignment = TMPro.TextAlignmentOptions.Center; t.raycastTarget = false;
             t.outlineWidth = 0.25f; t.outlineColor = new Color32(0x16, 0x20, 0x2E, 255);
             return t;

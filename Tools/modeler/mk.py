@@ -100,7 +100,7 @@ def _finish(o, dims, hero=False, ratio=style.BEVEL_RATIO, bevel=True):
     return o
 
 
-def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, taper=0.0, round_top=False):
+def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, taper=0.0, round_top=False, glow=0.0):
     """A bevelled box, origin at its bottom centre. taper: top shrink fraction (0.03 ~ a 2-5 degree lean on tall things).
     round_top: domes the top face slightly (one of the "toy features")."""
     w, d, h = size
@@ -116,10 +116,10 @@ def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, tape
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = _obj(name, me); o.location = at
     _finish(o, size, hero)
-    return paint(o, color, family)
+    return paint(o, color, family, glow)
 
 
-def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=None, axis="Z", hero=False, taper=0.0):
+def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=None, axis="Z", hero=False, taper=0.0, bevel=True):
     """A bevelled cylinder (sides from the detail rule: ~1 side per 2.5 cm of circumference, 8-32)."""
     sides = sides or max(8, min(32, int(2 * math.pi * radius / 0.025)))
     bm = bmesh.new()
@@ -131,7 +131,7 @@ def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=
         bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(-math.pi / 2, 3, "X"))
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = _obj(name, me); o.location = at
-    _finish(o, (2 * radius, 2 * radius, height), hero)
+    _finish(o, (2 * radius, 2 * radius, height), hero, bevel=bevel)   # bevel=False only for thin rods (a rule bevel would just add triangles)
     return paint(o, color, family)
 
 
@@ -172,11 +172,78 @@ def ball(name, radius, color="Walls", family="Felt", at=(0, 0, 0), squash=(1, 1,
     return paint(o, color, family)
 
 
+def extrude(name, outline, depth, color="Walls", family="Paint", at=(0, 0, 0), hero=False, bevel=True, glow=0.0):
+    """Extrude a closed 2D outline [(x, z), ...] (counter-clockwise, seen from the front) back along +Y by depth.
+    The front face sits at y = 0 and faces -Y... rotate or place as needed. Bevelled by rule like box()."""
+    bm = bmesh.new()
+    front = [bm.verts.new((x, 0.0, z)) for x, z in outline]
+    face = bm.faces.new(front)
+    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
+    bmesh.ops.translate(bm, verts=[e for e in ext["geom"] if isinstance(e, bmesh.types.BMVert)], vec=(0, depth, 0))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = _obj(name, me); o.location = at
+    xs = [x for x, _ in outline]; zs = [z for _, z in outline]
+    _finish(o, (max(xs) - min(xs), depth, max(zs) - min(zs)), hero, bevel=bevel)
+    return paint(o, color, family, glow)
+
+
+def arch_outline(w, h, segs=10):
+    """A door/oven-mouth outline: straight sides up to h - w/2, then a half-circle top. Width w, total height h."""
+    r = w / 2; hs = h - r
+    pts = [(-r, 0.0), (r, 0.0), (r, hs)]
+    pts += [(r * math.cos(math.pi * i / segs), hs + r * math.sin(math.pi * i / segs)) for i in range(1, segs)]
+    pts += [(-r, hs)]
+    return pts
+
+
+def ribbon(name, path_xz, width, thickness, color="ElfPrimary", family="Felt", at=(0, 0, 0)):
+    """A soft strip (a tea towel, a cloth, a strap) following a path in the XZ plane, width along Y, given thickness."""
+    bm = bmesh.new()
+    rows = []
+    for x, z in path_xz:
+        rows.append([bm.verts.new((x, -width / 2, z)), bm.verts.new((x, width / 2, z))])
+    for a, b in zip(rows, rows[1:]):
+        bm.faces.new((a[0], b[0], b[1], a[1]))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = _obj(name, me); o.location = at
+    so = o.modifiers.new("MK_Thick", "SOLIDIFY"); so.thickness = thickness; so.offset = 1.0
+    _finish(o, (width, width, thickness * 4), bevel=False)
+    return paint(o, color, family)
+
+
+def tube(name, pts, radius, color="Walls", family="Paint", at=(0, 0, 0), res=8, cyclic=False):
+    """A round tube along a smooth path [(x, y, z), ...] (handles, pipes, springs), capped, ~res sides per quarter."""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"; cu.bevel_depth = radius; cu.bevel_resolution = max(1, res // 4); cu.use_fill_caps = True
+    sp = cu.splines.new("NURBS"); sp.points.add(len(pts) - 1)
+    for p, c in zip(sp.points, pts):
+        p.co = (*c, 1.0)
+    sp.use_endpoint_u = not cyclic; sp.use_cyclic_u = cyclic; sp.order_u = min(4, len(pts)); sp.resolution_u = 6
+    co = bpy.data.objects.new(name + "_curve", cu)
+    bpy.context.scene.collection.objects.link(co)
+    me = bpy.data.meshes.new_from_object(co.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(co); bpy.data.curves.remove(cu)
+    o = _obj(name, me); o.location = at
+    _finish(o, (radius * 2,) * 3, bevel=False)
+    return paint(o, color, family)
+
+
+def empty(name, at=(0, 0, 0)):
+    """A named empty: LIGHT_<hex>_<intensity>_<range> becomes a real light in Unity (Imports.cs), others are anchors."""
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.location = at
+    e.empty_display_size = 0.1
+    return e
+
+
 def group(name, children, at=(0, 0, 0)):
     """An empty parent (a named pivot), e.g. a lid hinge or an arm at the shoulder."""
     e = bpy.data.objects.new(name, None)
     bpy.context.scene.collection.objects.link(e)
     e.location = at
+    bpy.context.view_layer.update()
     for c in children:
         mw = c.matrix_world.copy(); c.parent = e; c.matrix_world = mw
     return e
@@ -202,10 +269,11 @@ def bounds(objs):
     return lo, hi
 
 
-def export(root_name, objs, fbx_path, cls=None):
+def export(root_name, objs, fbx_path, cls=None, recenter=True):
     """Parent everything under one identity root at the bottom centre, check the rules, write the FBX
     (same axis/scale convention as Tools/blender/kit.py: -Z forward, Y up, FBX_SCALE_ALL, no baked space transform).
     Returns the check report line; raises if the model breaks a hard rule."""
+    bpy.context.view_layer.update()   # world matrices must be current before re-parenting (stale = snaps to origin)
     root = bpy.data.objects.new(root_name, None)
     bpy.context.scene.collection.objects.link(root)
     for o in objs:
@@ -213,9 +281,10 @@ def export(root_name, objs, fbx_path, cls=None):
             mw = o.matrix_world.copy(); o.parent = root; o.matrix_world = mw
     allo = [root] + list(root.children_recursive)
     lo, hi = bounds(allo)
-    shift = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
-    for o in root.children:
-        o.location -= shift
+    if recenter:   # off for pieces authored at a fixed origin (a station bench, a wall hatch, a belt segment)
+        shift = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+        for o in root.children:
+            o.location -= shift
     bpy.context.view_layer.update()
     cls = cls or style.asset_class(root_name)
     n = tris(allo)
@@ -236,3 +305,40 @@ def export(root_name, objs, fbx_path, cls=None):
                              use_custom_props=False, bake_space_transform=False, object_types={"EMPTY", "MESH"},
                              add_leaf_bones=False, path_mode="STRIP")
     return note
+
+
+def review_render(path, elf_ref=True, size=(1920, 820), back=6.0, front=1):
+    """Orthographic review shot of everything in the scene on a warm ground, optionally beside the 1.30 m elf base
+    (ART_DIRECTION v2 §11: every asset is screenshotted beside the elf before import)."""
+    sc = bpy.context.scene
+    if elf_ref and not bpy.data.objects.get("KIT_ElfBase"):
+        kit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kit", "StyleKit.blend")
+        with bpy.data.libraries.load(kit, link=False) as (src, dst):
+            dst.collections = [c for c in src.collections if c == "ElfBase"]
+        for c in dst.collections:
+            sc.collection.children.link(c)
+        lo, hi = bounds([o for o in sc.objects if o.type == "MESH" and not o.users_collection[0].name.startswith("ElfBase")])
+        ref = bpy.data.objects["KIT_ElfBase"]
+        ref.location = (lo.x - 0.6, 0, 0)
+        bpy.context.view_layer.update()
+    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
+    sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
+    sc.render.resolution_x, sc.render.resolution_y = size
+    sc.view_settings.view_transform = "Standard"
+    world = bpy.data.worlds.new("W"); sc.world = world; world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.94, 0.89, 0.78, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.9
+    fl = bpy.data.meshes.new("Floor"); fl.from_pydata([(-30, -30, 0), (30, -30, 0), (30, 30, 0), (-30, 30, 0)], [], [(0, 1, 2, 3)])
+    fo = bpy.data.objects.new("ReviewFloor", fl); sc.collection.objects.link(fo)
+    fm = bpy.data.materials.new("ReviewFloor"); fm.diffuse_color = (0.47, 0.30, 0.20, 1); fo.data.materials.append(fm)
+    sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN")); sc.collection.objects.link(sun)
+    sun.data.energy = 3.0; sun.rotation_euler = (math.radians(50), math.radians(10), math.radians(35))
+    cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam")); sc.collection.objects.link(cam); sc.camera = cam
+    every = [o for o in sc.objects if o.type == "MESH" and o is not fo]
+    lo, hi = bounds(every)
+    c = (lo + hi) / 2
+    cam.data.type = "ORTHO"; cam.data.ortho_scale = max(hi.x - lo.x, (hi.z - lo.z) * size[0] / size[1]) * 1.1
+    cam.location = (c.x + back * 0.35, (hi.y + back) if front > 0 else (lo.y - back), c.z + back * 0.3)   # front=+1: faces Blender +Y (= Unity +Z)
+    cam.rotation_euler = (Vector((c.x, c.y, c.z)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)

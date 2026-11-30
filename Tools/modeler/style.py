@@ -23,12 +23,16 @@ BUDGETS = {
     "furniture": (1500, 5000),   # furniture and stations
     "landmark":  (6000, 35000),  # giant tree, shop, belt machine
     "elf":       (8000, 12000),
+    "modular":   (100, 1500),    # tiled kit pieces (a 1 m belt segment, a leg, an end cap)
 }
 # Name prefix -> class, so the checker can tell what an FBX is meant to be.
 CLASS_BY_PREFIX = [("Elf_", "elf"), ("Toy_", "toy"), ("Hide_", "furniture"), ("Shop_", "toy"),
-                   ("Conveyor", "furniture"), ("ChristmasTree", "landmark"), ("HubTree", "landmark"), ("Santa", "landmark"), ("KIT_Elf", "elf"), ("Kitchen_", "furniture"), ("Lantern", "decor")]
+                   ("Conveyor", "furniture"), ("ChristmasTree", "landmark"), ("HubTree", "landmark"), ("Santa", "landmark"), ("KIT_Elf", "elf"), ("Kitchen_", "furniture"), ("Lantern", "decor"), ("Belt_", "modular"),
+                   ("Station_", "furniture"), ("Hatch_", "furniture"),
+                   ("Coop_Console", "toy"), ("Coop_Clamp", "toy"), ("Coop_Handcart", "furniture")]   # co-op brief budgets
 # Wall-hung or ceiling-hung pieces keep their mount point as the origin, not the bottom centre.
-ORIGIN_EXEMPT = ("Clock", "Bunting", "Lantern_Hanging", "Lantern_Wall")
+ORIGIN_EXEMPT = ("Clock", "Bunting", "Lantern_Hanging", "Lantern_Wall", "Belt_", "Hatch_", "Station_",
+                 "Coop_Handcart")   # the handcart pivots at its axle (brief)
 
 # ---- Detail density: at 2 m, at most one secondary feature per 30 cm; background props get half.
 DETAIL_SPACING = 0.30
@@ -44,10 +48,11 @@ FAMILIES = {
     "Felt":    {"roughness": 0.95, "metallic": 0.0},
     "Wood":    {"roughness": 0.70, "metallic": 0.0},
     "Paint":   {"roughness": 0.70, "metallic": 0.0},
+    "Stone":   {"roughness": 0.85, "metallic": 0.0},
     "Lacquer": {"roughness": 0.45, "metallic": 0.0},
     "Metal":   {"roughness": 0.35, "metallic": 0.8},
 }
-FAMILY_NAMES = {"Felt": "MT_Felt_{}", "Wood": "MT_Wood_{}", "Paint": "M_{}", "Lacquer": "M_{}_Gloss", "Metal": "M_{}"}
+FAMILY_NAMES = {"Felt": "MT_Felt_{}", "Wood": "MT_Wood_{}", "Stone": "MT_Stone_{}", "Paint": "M_{}", "Lacquer": "M_{}_Gloss", "Metal": "M_{}"}
 
 def palette():
     """Ordered [(name, (r, g, b))] from Assets/Scripts/Palette.cs; arrays become Name0..NameN."""

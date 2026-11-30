@@ -36,10 +36,12 @@ namespace ElfWorkshop
             public float crosshairSize = 1f;
             public float screenShake = 1f;
             public bool holdToToggle, subtitles, colourblind;
+            public int guide = 1;              // guide arrow: 0 always on, 1 auto-fade, 2 off (Spec-Onboarding 4)
         }
 
         public static readonly string[] DisplayModes = { "Borderless window", "Windowed", "Fullscreen" };
         public static readonly string[] QualityNames = { "Low", "Medium", "High" };
+        public static readonly string[] GuideModes = { "Always on", "Auto-fade", "Off" };
         public static readonly int[] FrameCaps = { 0, 30, 60, 120, 144, 240 };
 
         public static Data Current { get; private set; } = Load();
