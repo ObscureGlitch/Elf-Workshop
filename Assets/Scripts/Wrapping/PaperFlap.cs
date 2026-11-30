@@ -18,6 +18,8 @@ namespace ElfWorkshop
         public float Glue { get; private set; }
         public bool Folded => folded;
         public bool Busy => anim != null;
+        public int Id { get; private set; }            // 0..3, its index in WrapStation.Flaps (co-op flap id)
+        public Vector3 Centre => transform.TransformPoint(wrapped[wrapped.Length / 2]); // marker point for FlapProxy
 
         Mesh mesh;
         MeshCollider col;
@@ -29,6 +31,7 @@ namespace ElfWorkshop
         // width: along the hinge. length: away from the hinge. height: toy height (side part of the fold).
         public void Build(Transform toy, Vector3 hinge, Vector3 outward, float width, float length, float height, int layer, Material material)
         {
+            Id = layer;
             transform.SetParent(toy, false);
             transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity); // vertices are kept in world space via InverseTransformPoint
             transform.position = Vector3.zero; transform.rotation = Quaternion.identity;

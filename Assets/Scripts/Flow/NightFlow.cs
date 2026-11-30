@@ -63,6 +63,8 @@ namespace ElfWorkshop
         GameObject titleMenu;           // Game art's UI_TitleMenu: logo, control icons, Solo / Host / Join
         GameObject shopUI;              // Game art's UI_Shop (inactive under the HUD)
         GameObject cancelledUI;         // Game art's UI_Cancelled
+        [SerializeField] PauseMenu pausePrefab;          // UI_Pause (Particle & UI skins it)
+        [SerializeField] SettingsScreen settingsPrefab;  // UI_Settings
         [SerializeField] GameObject partBeam;            // Game art's FX_PartBeam: a light column over each scattered part
         const float SnapRadius = 0.3f;
 
@@ -75,7 +77,6 @@ namespace ElfWorkshop
         [SerializeField] OnlineLobby online;              // host / join by code; null = local only
         [SerializeField] float waitForOthersSeconds = 120f;
 
-        const string BestKey = "ElfWorkshop.BestNight", BestStarsKey = "ElfWorkshop.BestStars";
         static readonly string[] ElfNames = { "Gold Elf", "Red Elf", "Cream Elf", "Blue Elf" };
 
         bool Online => online && online.InSession;
@@ -98,9 +99,10 @@ namespace ElfWorkshop
         bool scavenging;
         readonly List<Transform> stripParts = new List<Transform>(); // inventory strip slot order
         Sprite[] stripIcons;
-        ShopState shop;                                    // Shop.cs: upgrades bought with coins over the quota (PlayerPrefs)
+        IWallet shop;                                      // Shop.cs: upgrades bought with coins over the quota (SaveGame)
+        // Netcode swaps in its host-owned mirror for online nights (Net-Coop-M1 "Team wallet"); null = the local save.
+        public IWallet Wallet { get => shop; set => shop = value ?? ShopState.Deserialize(SaveGame.Current.shop); }
         int hotGlueLeft;
-        const string ShopKey = "ElfWorkshop.Shop";                                   // this round's parts are scattered round the map
         int turnRound;
 
         // Coins for one gift: toy value x score (the score already carries the final-round x2).
@@ -137,6 +139,7 @@ namespace ElfWorkshop
                 if (kb.digit4Key.wasPressedThisFrame) SetPlayers(4);
             }
             if (Online && online.Started && Time.frameCount % 30 == 0) ShowScores(); // live totals from every device, twice a second
+            if (kb.escapeKey.wasPressedThisFrame && !typingCode && !DemoMenuOpen && Time.frameCount != DemoMenuClosedFrame) OnEscape();
         }
 
         static bool TypingInField()
@@ -159,7 +162,7 @@ namespace ElfWorkshop
         }
 
         AudioSource festiveMusic, emergencyMusic;
-        const float MusicVolume = 0.35f;
+        static float MusicVolume => 0.35f * GameSettings.Current.music;
 
         // During an emergency the festive loop fades out and the emergency loop fades in (about half a second), then back.
         void LateUpdate()
@@ -197,7 +200,7 @@ namespace ElfWorkshop
         public void DemoBeltJam() { if (events && InRound) events.DemoTrigger(EventDirector.Kind.BeltJam); }
         public void DemoPileUp() { if (events && InRound) events.DemoTrigger(EventDirector.Kind.PileUp); }
         public void DemoFix() { if (events) events.ForceFix(); }
-        public void DemoCoins() { shop.AddCoins(100); PlayerPrefs.SetString(ShopKey, shop.Serialize()); PlayerPrefs.Save(); DemoNote("+100 shop coins"); }
+        public void DemoCoins() { shop.AddCoins(100); SaveShop(); DemoNote("+100 shop coins"); }
         public void DemoFillQuota() { demoBonusCoins += Mathf.Max(0, quota * 3 / 2 - TeamCoins()); UpdateQuotaBar(); }
         public void DemoFailQuota() { demoBonusCoins -= TeamCoins(); demoFinale = true; demoEnd = true; }
         public void DemoGiveParts()
@@ -228,6 +231,86 @@ namespace ElfWorkshop
 
         void DemoNote(string text) => StartCoroutine(Flash(text));
 
+        // ---- pause + settings (UI.md screens 4 and 5) ----------------------------------------------------
+        public static System.Action InviteFriends;      // Netcode sets this (Steam overlay invite); the button shows for the host
+        public bool Paused { get; private set; }
+        public int DemoMenuClosedFrame { get; set; } = -1;
+        PauseMenu pause;
+        SettingsScreen settings;
+
+        void BuildMenus()
+        {
+            var canvas = hintText.canvas.transform;
+            if (pausePrefab)
+            {
+                pause = Instantiate(pausePrefab, canvas); pause.gameObject.SetActive(false);
+                pause.Resume += () => SetPaused(false);
+                pause.OpenSettings += () => { pause.Hide(); OpenSettings(); };
+                pause.Invite += () => InviteFriends?.Invoke();
+                pause.Leave += LeaveNight;
+                pause.Quit += Application.Quit;
+            }
+            if (settingsPrefab)
+            {
+                settings = Instantiate(settingsPrefab, canvas); settings.gameObject.SetActive(false);
+                settings.Closed += () => { if (Paused && pause) pause.Show(Online, CanInvite); };
+            }
+        }
+
+        bool CanInvite => Online && online.IsHost && InviteFriends != null;
+        bool InRoundNow => currentToy && !(overviewCamera && overviewCamera.enabled);
+
+        void OnEscape()
+        {
+            if (settings && settings.gameObject.activeSelf) { settings.Close(); return; }   // Esc = Back in menus
+            if (Paused) { SetPaused(false); return; }
+            if (InRoundNow && !(events && events.PanelOpen) && !(shopUI && shopUI.activeSelf)) SetPaused(true);
+        }
+
+        void OpenSettings() { if (settings) settings.Show(); }
+
+        public void SetPaused(bool on)
+        {
+            Paused = on;
+            Time.timeScale = on && !Online ? 0f : 1f;   // solo stops time; online keeps going for the others
+            elf.CanMove = !on;
+            if (on) { ElfController.SetPointerLocked(false); if (pause) pause.Show(Online, CanInvite); }
+            else { if (pause) pause.Hide(); if (settings && settings.gameObject.activeSelf) settings.Close(); }
+            SessionLog.Log(on ? "pause" : "resume", Online ? "online" : "solo");
+        }
+
+        // Back to the title without reloading the scene (a reload trips URP keyword-space errors in the Editor).
+        void LeaveNight() => ReturnToTitle();
+
+        // Back to the title in place (no scene reload: that trips URP keyword-space errors in the Editor).
+        // Netcode's host-left path calls this with leaveSession = false (the session is already gone).
+        public void ReturnToTitle(bool leaveSession = true)
+        {
+            SetPaused(false);
+            StopAllCoroutines();                         // the night, the turn and any belt ride
+            if (events) events.EndRound();
+            UpdateEmergencyFx(); HidePartArrow();
+            if (wrapStation) wrapStation.End();
+            if (carrier) carrier.Drop();
+            if (currentToy) { Destroy(currentToy.gameObject); currentToy = null; }
+            carryingGift = giftRemote = remoteSend = false; bag.Clear();
+            if (shopUI) shopUI.SetActive(false);
+            if (cancelledUI) cancelledUI.SetActive(false);
+            if (Online && leaveSession) StartCoroutine(Await(online.Leave()));
+            SessionLog.Log("leave_night", $"night {night}");
+            StartCoroutine(Loop());                     // Title clears the HUD, podium and stars
+        }
+
+        // Only the local/host wallet is saved; an online client's mirror is the host's to keep.
+        void SaveShop() { if (shop is ShopState) { SaveGame.Current.shop = shop.Serialize(); SaveGame.Save(); } }
+
+        // Settings that live in this prefab: crosshair size, music level (the emergency crossfade reads MusicVolume).
+        void OnSettingsChanged()
+        {
+            if (crosshairRing) crosshairRing.transform.parent.localScale = Vector3.one * GameSettings.Current.crosshairSize;
+            if (festiveMusic && !(events && events.Blocking && emergencyMusic)) festiveMusic.volume = MusicVolume;
+        }
+
         bool TakeConfirm() { bool c = confirmPressed; confirmPressed = false; return c; }
         static bool Clicked() => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
@@ -249,6 +332,7 @@ namespace ElfWorkshop
 
         void OnDisable()
         {
+            GameSettings.Changed -= OnSettingsChanged;
             judge.Judged -= OnJudged;
             if (Keyboard.current != null) Keyboard.current.onTextInput -= OnText;
         }
@@ -264,7 +348,10 @@ namespace ElfWorkshop
         void Start()
         {
             rounds.NightEnded += (best, worst) => { goldenHat = best; coalElf = worst; };
-            shop = ShopState.Deserialize(PlayerPrefs.GetString(ShopKey, ""));
+            shop = ShopState.Deserialize(SaveGame.Current.shop);
+            GameSettings.ApplyAll();
+            GameSettings.Changed += OnSettingsChanged; OnSettingsChanged();
+            BuildMenus();
             var santa = GameObject.Find("Santa"); if (santa) santa.SetActive(false); // players never see Santa
             StartCoroutine(Prewarm()); // WebGL hitches are first-use costs: pay them on the title screen
             gameObject.AddComponent<DemoMenu>().Init(this, elf); // hidden judge-demo menu (F1)
@@ -317,6 +404,7 @@ namespace ElfWorkshop
                 foreach (var label in titleMenu.GetComponentsInChildren<TMP_Text>(true)) { if (label.text == "spray") label.text = "fold"; else if (label.text == "start") label.text = "jump"; } // left click folds, Space jumps
                 var solo = Btn("Btn_Solo"); if (solo) { solo.onClick.AddListener(() => soloClicked = true); menuButtons.Add(solo); }
                 var host = Btn("Btn_Host"); if (host) { host.onClick.AddListener(() => { if (!busy && online) StartCoroutine(Await(online.Host())); }); menuButtons.Add(host); }
+                var cog = Btn("btn_settings"); if (cog) { cog.onClick.AddListener(OpenSettings); menuButtons.Add(cog); }
                 var join = Btn("Btn_Join");
                 if (join)
                 {
@@ -393,7 +481,7 @@ namespace ElfWorkshop
             nightLog.Clear();
             demoBonusCoins = 0; demoEnd = demoHandIn = demoJumpFinal = demoFinale = false; // demo menu never leaks into a new night
             ResetStats();
-            hotGlueLeft = shop.HotGlueFixesPerNight;
+            hotGlueLeft = shop.HotGlueFixesPerNight();
             quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
             SessionLog.Log("night_start", $"night {night} players {(Online ? online.PlayerCount : players)} online {Online}", quota);
             rounds.StartNight(players);
@@ -438,8 +526,8 @@ namespace ElfWorkshop
             demoEnd = demoHandIn = false;
             emergencyFailed = false;
             curPlayer = Mathf.Clamp(player, 0, 3);
-            wrapStation.SheetScale = shop.SheetScale; wrapStation.MaxTape = shop.MaxTapeLength;
-            wrapStation.MaxStrips = shop.TapeStripCap; wrapStation.ShowWeakSpots = shop.ShowWeakSpots;
+            wrapStation.SheetScale = shop.SheetScale(); wrapStation.MaxTape = shop.MaxTapeLength();
+            wrapStation.MaxStrips = shop.TapeStripCap(); wrapStation.ShowWeakSpots = shop.ShowWeakSpots();
             if (round == 1 && player == 0) elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y); // only at night start: stay where you were between rounds
             SpawnToy(prefab);
             UpdateQuotaBar();
@@ -466,6 +554,7 @@ namespace ElfWorkshop
             if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
             for (; left > 0f && !currentToy.Complete; left -= demoFreeze ? 0f : Time.deltaTime)
             {
+                if (Paused) { yield return null; continue; }
                 SetTimer(left);
                 if (scavenging)
                 {
@@ -523,6 +612,7 @@ namespace ElfWorkshop
             TakeConfirm();
             for (; left > 0f; left -= demoFreeze ? 0f : Time.deltaTime)
             {
+                if (Paused) { yield return null; continue; }
                 SetTimer(left);
                 bool was = events && events.Blocking;
                 if (events) events.Tick(elf.AimRay);
@@ -546,7 +636,9 @@ namespace ElfWorkshop
                         : $"WRAP   ·   <b>click</b> flaps ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> tape   ·   <b>E</b> carry to belt   ·   <b>Enter</b> quick send"));
                 // Hand-in: pick the gift up (E), carry it to your outgoing belt, drop it on (E). Enter = quick hand-in.
                 bool e = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
-                if (carryingGift)
+                if (remoteSend) { remoteSend = false; break; }
+                if (giftRemote) { }                    // the host carries it now; local E does nothing
+                else if (carryingGift)
                 {
                     CarryGift();
                     ShowPrompt(OverOutBelt() ? "<b>[E]</b> put it on the belt" : "<b>[E]</b> put it down");
@@ -561,7 +653,7 @@ namespace ElfWorkshop
                 if (TakeConfirm()) { if (blocked) StartCoroutine(Flash("Fix the emergency first!")); else break; }
                 yield return null;
             }
-            carryingGift = false;
+            carryingGift = giftRemote = remoteSend = false;
             elf.NoSprint = false;
             wrapStation.End();
             ShowPrompt(null);
@@ -630,9 +722,9 @@ namespace ElfWorkshop
             }
 
             int mine = Online ? totals[Mathf.Max(0, online.LocalIndex)] : Max(totals);
-            int oldBest = PlayerPrefs.GetInt(BestKey, 0);
+            int oldBest = SaveGame.Current.bestNight;
             bool newBest = mine > oldBest;
-            if (newBest) { PlayerPrefs.SetInt(BestKey, mine); PlayerPrefs.Save(); }
+            if (newBest) SaveGame.Current.bestNight = mine;
             string bestLine = newBest ? $"Best night: {mine}   ·   <color=#{Hex(Palette.Accent)}>NEW BEST!</color>" : $"Best night: {oldBest}";
 
             // Team coins against the night's quota (vault/Design/Economy.md). Missing it cancels Christmas: replay the night.
@@ -640,8 +732,8 @@ namespace ElfWorkshop
             if (Online) quota = Economy.Quota(elves, night);
             int stars = Economy.Stars(team, quota);
             SessionLog.Log("night_end", $"night {night} team {team} quota {quota}", stars);
-            int bestStars = Progression.BestStars(PlayerPrefs.GetInt(BestStarsKey, 0), stars);
-            PlayerPrefs.SetInt(BestStarsKey, bestStars); PlayerPrefs.Save();
+            int bestStars = Progression.BestStars(SaveGame.Current.bestStars, stars);
+            SaveGame.Current.bestStars = bestStars; SaveGame.Save();
             int toNext = Economy.ToNextStar(team, quota);
             string coinLine = $"\n<size=70%>Team coins <b>{team}</b> / {quota}" + (toNext > 0 && stars > 0 ? $"   ·   {toNext} coins from the next star!" : "") + "</size>";
             if (starsView) starsView.Show(stars, bestStars);
@@ -655,7 +747,7 @@ namespace ElfWorkshop
             {
                 night++;
                 shop.AddCoins(Economy.Overflow(team, quota));
-                PlayerPrefs.SetString(ShopKey, shop.Serialize()); PlayerPrefs.Save();
+                SaveShop();
             }
 
             bannerText.text = (elves == 1
@@ -729,6 +821,22 @@ namespace ElfWorkshop
             Physics.Raycast(elf.AimRay, out var hit, reach) && hit.collider.transform.IsChildOf(currentToy.transform);
 
         bool carryingGift;
+
+        // Co-op hand-off hooks (vault/Tech/Net-Coop-M1.md, Job 1 Big Order): GiftReady fires when the elf lifts the
+        // wrapped gift; Netcode may then freeze the local copy and drive it with the host's pose until it's sent.
+        public event System.Action<Transform> GiftReady;
+        bool giftRemote, remoteSend;
+        public void FreezeGiftForNetwork()
+        {
+            if (!currentToy) return;
+            giftRemote = true; carryingGift = false;
+            currentToy.GetComponent<Rigidbody>().isKinematic = true;
+        }
+        public void ApplyGiftPose(Vector3 pos, Quaternion rot)
+        {
+            if (giftRemote && currentToy) currentToy.GetComponent<Rigidbody>().Move(pos, rot);
+        }
+        public void SendGiftNow() { if (giftRemote) remoteSend = true; } // host accepted SendPress: hand it in like Enter
         int shownSecond = -1;
         Color timerColor = Color.clear;
         void SetTimer(float left)
@@ -810,7 +918,7 @@ namespace ElfWorkshop
             bool next = false;
             var buttons = new List<UnityEngine.UI.Button>();
             T Get<T>(Transform root, string path) where T : Component { var t = root.Find(path); return t ? t.GetComponent<T>() : null; }
-            void Buy(int i) { if (shop.Buy(ShopState.Catalog[i].Item)) { Sfx.Play("sfx_pop"); PlayerPrefs.SetString(ShopKey, shop.Serialize()); PlayerPrefs.Save(); } }
+            void Buy(int i) { if (shop.Buy(ShopState.Catalog[i].Item)) { Sfx.Play("sfx_pop"); SaveShop(); } }
             var ui = shopUI.transform;
             for (int i = 0; i < ShopState.Catalog.Length; i++)
             {
@@ -864,7 +972,7 @@ namespace ElfWorkshop
                 var kb = Keyboard.current;
                 for (int i = 0; i < ShopState.Catalog.Length && kb != null; i++)
                     if (kb[UnityEngine.InputSystem.Key.Digit1 + i].wasPressedThisFrame && shop.Buy(ShopState.Catalog[i].Item))
-                    { Sfx.Play("sfx_pop"); PlayerPrefs.SetString(ShopKey, shop.Serialize()); PlayerPrefs.Save(); }
+                    { Sfx.Play("sfx_pop"); SaveShop(); }
                 if (TakeConfirm() || Clicked()) break;
                 yield return null;
             }
@@ -1131,6 +1239,7 @@ namespace ElfWorkshop
             var me = elf.GetComponent<CharacterController>(); // the carried gift must not shove the elf
             foreach (var c in currentToy.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(me, c, true);
             Sfx.Play("sfx_pop");
+            GiftReady?.Invoke(currentToy.transform);
         }
 
         // Carried gift floats low in front of the elf (kinematic; its flaps and tape come along).
@@ -1239,7 +1348,7 @@ namespace ElfWorkshop
             if (!podium || elfPrefabs == null || elfPrefabs.Length == 0) return;
             for (int i = 0; i < count; i++)
             {
-                var pos = podium.position + podium.right * ((i - (count - 1) * 0.5f) * 0.9f);
+                var pos = podium.position + podium.right * ((i - (count - 1) * 0.5f) * 1.05f); // room for the new elves' bigger hats
                 if (i == golden) pos += Vector3.up * 0.35f;
                 var rot = podium.rotation * (i == coal && coal != golden ? Quaternion.Euler(0f, 0f, 25f) : Quaternion.identity);
                 var elf = Instantiate(elfPrefabs[i % elfPrefabs.Length], pos, rot);

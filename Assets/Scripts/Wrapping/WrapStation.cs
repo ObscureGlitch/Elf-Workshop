@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -36,11 +37,16 @@ namespace ElfWorkshop
         Vector3 startPoint, startNormal;
         readonly List<Vector3> pts = new List<Vector3>(), nrm = new List<Vector3>();
 
+        // Co-op hooks (vault/Tech/Net-Coop-M1.md, Job 2): flap id = index in Flaps (0..3, stable for the round).
+        public IReadOnlyList<PaperFlap> Flaps => flaps;
+        public event Action<int, bool> FlapToggled;   // (flapId, folding up?) on the click, before the 0.3 s fold
+        public event Action<int> FlapTaped;           // a cut strip holds this folded flap down ("FlapPinned")
+
         public bool TapeEquipped => taping;
         public bool PullingTape => drawing;
 
         // Demo menu: fold every flap and tape it down.
-        public void DemoWrapAll() { foreach (var f in flaps) if (f) { if (!f.Folded) f.Toggle(); f.Reinforce(1f); } }
+        public void DemoWrapAll() { foreach (var f in flaps) if (f) { if (!f.Folded) { f.Toggle(); FlapToggled?.Invoke(f.Id, true); } f.Reinforce(1f); } }
         public int Pieces { get { int n = strips.Count; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
         public int FlapsFolded { get { int n = 0; foreach (var f in flaps) if (f && f.Folded) n++; return n; } }
         public int FlapCount => flaps.Count;
@@ -100,7 +106,7 @@ namespace ElfWorkshop
             if (!taping)
             {
                 var flap = LookedAtFlap(aim);
-                if (flap && down) flap.Toggle();
+                if (flap && down && !flap.Busy) { flap.Toggle(); FlapToggled?.Invoke(flap.Id, !flap.Folded); }
                 return flap ? (flap.Folded ? "<b>[Click]</b> unfold" : "<b>[Click]</b> fold this flap") : null;
             }
 
@@ -164,7 +170,7 @@ namespace ElfWorkshop
             {
                 if (!f || !f.Folded) continue;
                 foreach (var p in strip.Points)
-                    if (f.IsNear(p, 0.04f)) { f.Reinforce(TapeBoost); break; }
+                    if (f.IsNear(p, 0.04f)) { f.Reinforce(TapeBoost); FlapTaped?.Invoke(f.Id); break; }
             }
         }
 
