@@ -35,6 +35,7 @@ namespace ElfWorkshop
         readonly List<Group> groups = new List<Group>();
         readonly List<Transform> elves = new List<Transform>();
         float checkClock, findClock;
+        bool rescan;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -46,12 +47,18 @@ namespace ElfWorkshop
 
         static void Spawn(Scene scene, LoadSceneMode mode)
         {
-            if (mode == LoadSceneMode.Single || !FindAnyObjectByType<DecorWobble>())
-                new GameObject("Decor Wobble").AddComponent<DecorWobble>();
+            var live = FindAnyObjectByType<DecorWobble>();
+            if (mode == LoadSceneMode.Additive && live) { live.rescan = true; return; }   // e.g. Env_Hub arriving after us
+            new GameObject("Decor Wobble").AddComponent<DecorWobble>();
         }
 
-        void Start()
+        void Start() => Scan();
+
+        // (Re)collects the hanging groups; runs again a frame after any additive scene load.
+        void Scan()
         {
+            foreach (var g in groups) if (g.swinging) { g.angle = 0f; Pose(g); }   // leave everything at rest first
+            groups.Clear();
             var pieces = new List<Renderer>();
             foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
                 if (Hanging.IsMatch(r.name)) pieces.Add(r);
@@ -79,6 +86,7 @@ namespace ElfWorkshop
         void Update()
         {
             float dt = Time.deltaTime;
+            if (rescan) { rescan = false; Scan(); findClock = 0f; }
             if ((findClock -= dt) <= 0f) { findClock = FindElvesEvery; FindElves(); }
             if ((checkClock -= dt) <= 0f) { checkClock = CheckEvery; CheckElves(); }
             float w = 2f * Mathf.PI * Hz;
