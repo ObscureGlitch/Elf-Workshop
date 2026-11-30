@@ -86,7 +86,7 @@ public static class Imports
         m.renderQueue = (int)RenderQueue.Transparent;
         m.SetOverrideTag("RenderType", "Transparent");
         m.SetColor("_BaseColor", new Color(0.96f, 0.91f, 0.76f, 0.82f));
-        m.SetFloat("_Smoothness", 0.85f);
+        m.SetFloat("_Smoothness", 0.35f);   // glossy enough to read as tape, low enough that its highlight never trips bloom (the "tape glows" bug)
         m.SetFloat("_Metallic", 0f);
         UrpValidate(m);
         EditorUtility.SetDirty(m);
