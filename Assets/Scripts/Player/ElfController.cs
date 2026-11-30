@@ -3,8 +3,8 @@ using UnityEngine.InputSystem;
 
 namespace ElfWorkshop
 {
-    // First-person elf: WASD move, mouse look, Space jump. Click locks the pointer; Esc frees it
-    // (the browser also frees it on Esc in WebGL).
+    // First-person elf: WASD move, mouse look, Space jump. Click locks the pointer; Esc opens pause (NightFlow)
+    // which frees it.
     // shortcut: reads keyboard + mouse directly; split screen will give each elf its own device.
     [RequireComponent(typeof(CharacterController))]
     public class ElfController : MonoBehaviour
@@ -31,22 +31,26 @@ namespace ElfWorkshop
 
         void Awake() => body = GetComponent<CharacterController>();
 
+        void OnEnable() { GameSettings.Changed += ApplySettings; ApplySettings(); }
+        void OnDisable() => GameSettings.Changed -= ApplySettings;
+        void ApplySettings() { if (eye) eye.fieldOfView = GameSettings.Current.fov; }
+
         void Update()
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (CanMove && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) // not while a mini-game has the mouse
                 SetPointerLocked(true);
-            if (kb != null && kb.escapeKey.wasPressedThisFrame) SetPointerLocked(false);
 
             // Look: mouse when the pointer is locked. If the browser refuses the lock (itch iframes can),
             // hold middle mouse to drag-look; arrow keys always work (right click is attach / tape).
             Vector2 look = Vector2.zero;
             if (CanMove && mouse != null && (PointerLocked || mouse.middleButton.isPressed))
-                look = mouse.delta.ReadValue() * lookSensitivity;
+                look = mouse.delta.ReadValue() * (lookSensitivity * GameSettings.Current.mouseSensitivity);
             if (CanMove && kb != null)
                 look += new Vector2((kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0),
                                     (kb.upArrowKey.isPressed ? 1 : 0) - (kb.downArrowKey.isPressed ? 1 : 0)) * (arrowLookSpeed * Time.deltaTime);
+            if (GameSettings.Current.invertY) look.y = -look.y;
             if (look != Vector2.zero)
             {
                 transform.Rotate(0f, look.x, 0f);

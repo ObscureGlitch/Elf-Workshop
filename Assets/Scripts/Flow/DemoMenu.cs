@@ -27,6 +27,7 @@ namespace ElfWorkshop
             if (open) { wasLocked = ElfController.PointerLocked; ElfController.SetPointerLocked(false); }
             else if (wasLocked) ElfController.SetPointerLocked(true);
             flow.DemoMenuOpen = open; // NightFlow keeps the elf still while the menu has the mouse
+            if (!open) flow.DemoMenuClosedFrame = Time.frameCount; // that Esc closed this menu, it doesn't also pause
         }
 
         void Build()
