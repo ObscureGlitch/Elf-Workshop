@@ -236,6 +236,13 @@ public static class Festive
 
     // Morning board for the user: the SAME camera spots before and after every art pass.
     const string Board = "D:/Mini Gamejam/art-staging/morning-board";
+    public static string ShotArch()
+    {
+        Pose("D:/Mini Gamejam/art-staging/morning-board/arch_to_hub_after.png", new Vector3(0f, 1.0f, 3.0f), Quaternion.Euler(4f, 180f, 0f));
+        Pose("D:/Mini Gamejam/art-staging/morning-board/kitchen_door_after.png", new Vector3(-16.5f, 1.0f, -11.8f), Quaternion.Euler(4f, 90f, 0f));
+        return "arch shots";
+    }
+
     public static string BoardBefore() => BoardShots("before");
     public static string BoardAfter() => BoardShots("after");
 

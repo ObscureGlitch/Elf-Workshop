@@ -235,7 +235,9 @@ public static class Imports
             // WebGL: only the big furniture casts the key light's shadow; decor, lights and gifts don't (halves the shadow pass).
             bool big = n.Contains("Bench") || n.Contains("Tree") || n.Contains("Sofa") || n.Contains("Fireplace") || n.Contains("Boiler") || n.Contains("TV") || n.Contains("Repair");
             r.shadowCastingMode = !shell && big ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            r.gameObject.isStatic = true;
+            bool hero = false;   // hero lanterns swing (VFX DecorWobble): never batching-static
+            for (var t = r.transform; t; t = t.parent) if (t.name.StartsWith("Lantern ")) { hero = true; break; }
+            r.gameObject.isStatic = !hero;
         }
 
         // Blender helpers (Tools/blender/workshop.py): COL_* boxes -> colliders, LIGHT_* empties -> lights, MARK_*@yaw -> anchors.
