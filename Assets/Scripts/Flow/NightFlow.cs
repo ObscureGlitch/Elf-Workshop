@@ -294,7 +294,7 @@ namespace ElfWorkshop
             if (carrier) carrier.Drop();
             if (currentToy) { Destroy(currentToy.gameObject); currentToy = null; }
             carryingGift = giftRemote = remoteSend = false; bag.Clear();
-            heldHandle = -1; IsBigOrder = false; if (elf) elf.SpeedScale = 1f;
+            heldHandle = -1; IsBigOrder = false; if (elf) elf.SpeedScale = 1f; DropCart();
             guided = tutSkip = false; tutStep = -1; inHubIdle = false; if (hintText) hintText.transform.localScale = Vector3.one;
             if (shopUI) shopUI.SetActive(false);
             if (cancelledUI) cancelledUI.SetActive(false);
@@ -682,6 +682,7 @@ namespace ElfWorkshop
             }
             carryingGift = giftRemote = remoteSend = false;
             if (heldHandle >= 0) { HandleHeld?.Invoke(heldHandle, false); heldHandle = -1; } // round over: let go (no stage change)
+            DropCart();
             elf.SpeedScale = 1f;
             elf.NoSprint = false;
             wrapStation.ReleaseSpringy(); // unpinned springy flaps don't hold (before the judge looks)
@@ -1428,7 +1429,7 @@ namespace ElfWorkshop
         void PickUpGift()
         {
             carryingGift = true;
-            if (IsBigOrder) elf.SpeedScale = HandcartSpeed; // the Handcart: one elf pushes it, slowly
+            if (IsBigOrder) { elf.SpeedScale = HandcartSpeed; SpawnCart(); } // the Handcart: one elf pushes it, slowly
             SetStage(Stage.Send);
             wrapStation.End();
             var me = elf.GetComponent<CharacterController>(); // the carried gift must not shove the elf
@@ -1438,11 +1439,34 @@ namespace ElfWorkshop
         }
 
         // Carried gift floats low in front of the elf (kinematic; its flaps and tape come along).
+        // Game art's Coop/Handcart under the solo Big Order (Spec-Coop-M1 4). Its colliders are stripped: it must not shove
+        // the elf or count as part of the gift. shortcut: CartDeck is the deck height read off the model's bounds; use a "Deck"
+        // child if Game art adds one.
+        [SerializeField] GameObject handcartPrefab;
+        GameObject cart; float cartLift;
+        const float CartDeck = 0.55f;
+        void SpawnCart()
+        {
+            if (!handcartPrefab || cart) return;
+            cart = Instantiate(handcartPrefab);
+            cart.name = "Handcart";
+            foreach (var c in cart.GetComponentsInChildren<Collider>()) Destroy(c);
+            cartLift = RootAboveBottom();
+        }
+        void DropCart() { if (cart) Destroy(cart); cart = null; }
+
         void CarryGift()
         {
             var eye = elf.Eye.transform;
             var flat = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
             var target = eye.position + flat * 0.85f - Vector3.up * 0.55f;
+            if (cart) // the gift rides on the cart's deck, the cart rolls on the floor in front of the elf
+            {
+                float floor = elf.transform.position.y;
+                cart.transform.SetPositionAndRotation(new Vector3(target.x, floor, target.z) + flat * 0.25f, Quaternion.LookRotation(flat));
+                target.y = floor + CartDeck + cartLift;
+                target += flat * 0.25f;
+            }
             var body = currentToy.GetComponent<Rigidbody>();
             body.MovePosition(Vector3.Lerp(body.position, target, Mathf.Clamp01(Time.deltaTime * 12f)));
         }
@@ -1460,7 +1484,7 @@ namespace ElfWorkshop
         void PutGiftDown()
         {
             carryingGift = false;
-            elf.SpeedScale = 1f;
+            elf.SpeedScale = 1f; DropCart();
             SetStage(Stage.Wrap); // the wrapping is editable again until it's picked up
             var body = currentToy.GetComponent<Rigidbody>();
             var p = body.position;
