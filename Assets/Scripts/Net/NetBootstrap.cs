@@ -33,6 +33,7 @@ namespace ElfWorkshop
             go.AddComponent<ElfSync>();
             go.AddComponent<EmergencySync>();
             go.AddComponent<WalletSync>();
+            go.AddComponent<CoopSync>();
             go.SetActive(true);
         }
     }

@@ -6,7 +6,7 @@ namespace ElfWorkshop
     public class RemoteElf : MonoBehaviour
     {
         const float Smooth = 12f; // per second; poses arrive at ~15 Hz, this hides the steps
-        public const byte Fixing = 1, Carrying = 2; // pose flags
+        public const byte Fixing = 1, Carrying = 2, Use = 4; // pose flags (Use: holding E, for the co-op jobs)
 
         Vector3 targetPos;
         float targetYaw, smoothYaw, walkPhase;
@@ -17,6 +17,8 @@ namespace ElfWorkshop
         byte lastEmote;
         public float LastHeard { get; private set; }
         public int Seat { get; private set; }
+        public Vector3 Feet => targetPos;            // latest reported position, not the smoothed one
+        public bool UseHeld { get; private set; }
 
         public static RemoteElf Spawn(GameObject prefab, int player, Vector3 pos, float yaw)
         {
@@ -59,6 +61,7 @@ namespace ElfWorkshop
         {
             if (tag && flags != lastFlags) tag.text = label + ((flags & Fixing) != 0 ? "\n<size=36>fixing!</size>" : "");
             if (gestures) gestures.Carrying = (flags & Carrying) != 0;
+            UseHeld = (flags & Use) != 0;
             if (emote != lastEmote && emote != 0 && gestures) gestures.Play(emote); // a new gesture started over there
             lastEmote = emote;
             lastFlags = flags;
