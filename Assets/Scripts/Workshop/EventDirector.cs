@@ -20,8 +20,8 @@ namespace ElfWorkshop
         [SerializeField] Transform pileDrop;           // spare gifts tumble out here, onto the hand-in
         [SerializeField] SirenLight siren;
         [SerializeField] GameObject[] spareGifts;      // Gift_Spare_* prefabs
-        [SerializeField] GearsPanel gears;
-        [SerializeField] RewirePanel rewire;
+        GearsPanel gears;
+        RewirePanel rewire;
         [SerializeField] float jamHoldSeconds = 3f;    // fallback if no mini-game panel is wired
         [SerializeField] float boxHoldSeconds = 0.4f;
         [SerializeField] int pileBoxes = 6;
@@ -53,11 +53,13 @@ namespace ElfWorkshop
         {
             if (Active == Kind.None || Expired) return;
             TimeLeft -= Time.deltaTime; // keeps running while a fix mini-game is open
-            if (TimeLeft <= 0f) { TimeLeft = 0f; Expired = true; ClosePanels(); }
+            if (TimeLeft <= 0f) { TimeLeft = 0f; Expired = true; ClosePanels(); SessionLog.Log("emergency_failed", Active.ToString()); }
         }
 
         void Awake()
         {
+            var h = FindAnyObjectByType<HudRefs>(FindObjectsInactive.Include); // the mini-game panels live in the UI_HUD prefab
+            if (h) { gears = h.gears; rewire = h.rewire; }
             if (gears) gears.Solved += Solved;
             if (rewire) rewire.Solved += Solved;
         }
@@ -86,6 +88,7 @@ namespace ElfWorkshop
         // Called when the wrap phase ends (handed in or timed out): clear everything up.
         public void EndRound()
         {
+            if (Active != Kind.None && !Expired) SessionLog.Log("emergency_unresolved", Active.ToString(), TimeLeft);
             Expired = false;
             if (schedule != null) StopCoroutine(schedule);
             schedule = null;
@@ -109,7 +112,7 @@ namespace ElfWorkshop
 
         void SetActive(Kind k)
         {
-            if (k != Kind.None && Active == Kind.None) { TimeLeft = FixSeconds; Expired = false; } // a fresh emergency: the clock starts
+            if (k != Kind.None && Active == Kind.None) { TimeLeft = FixSeconds; Expired = false; SessionLog.Log("emergency_start", k.ToString(), FixSeconds); } // a fresh emergency: the clock starts
             Active = k;
             FixProgress = 0f;
             if (siren) siren.SetOn(k != Kind.None);
@@ -124,6 +127,7 @@ namespace ElfWorkshop
         void Solved()
         {
             if (Active != Kind.BeltJam) return;
+            SessionLog.Log("emergency_fixed", "BeltJam", FixSeconds - TimeLeft);
             if (fixStation) FxPool.Play("FX_StarShine", fixStation.position + Vector3.up * 1f);
             PanelOpen = false;
             Sfx.Play("sfx_pop");
@@ -160,6 +164,7 @@ namespace ElfWorkshop
         public void ForceFix()
         {
             if (Active == Kind.None) return;
+            SessionLog.Log("emergency_fixed", Active + " (hot glue/demo)", FixSeconds - TimeLeft);
             if (fixStation) FxPool.Play("FX_StarShine", fixStation.position + Vector3.up * 1f);
             ClosePanels();
             foreach (var b in boxes) if (b) Destroy(b);
@@ -224,7 +229,7 @@ namespace ElfWorkshop
                 {
                     Sfx.Play("sfx_pop", box.transform.position);
                     boxes.Remove(box); Destroy(box); FixProgress = 0f;
-                    if (boxes.Count == 0) { FxPool.Play("FX_StarShine", box.transform.position + Vector3.up * 0.3f); SetActive(Kind.None); Changed?.Invoke(round, Kind.None); } // netcode hook
+                    if (boxes.Count == 0) { SessionLog.Log("emergency_fixed", "PileUp", FixSeconds - TimeLeft); FxPool.Play("FX_StarShine", box.transform.position + Vector3.up * 0.3f); SetActive(Kind.None); Changed?.Invoke(round, Kind.None); } // netcode hook
                 }
             }
         }

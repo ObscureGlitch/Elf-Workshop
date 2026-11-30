@@ -55,7 +55,7 @@ namespace ElfWorkshop
             // about -X swings it forward.
             Quaternion pose = gesture switch
             {
-                1 => Quaternion.AngleAxis(sideSign * (150f + 20f * Mathf.Sin(t * 14f)), Vector3.forward),                 // wave overhead
+                1 => Quaternion.AngleAxis(sideSign * (110f + 20f * Mathf.Sin(t * 14f)), Vector3.forward),                 // wave beside the head (110°: higher hides the mitten behind the chibi head)
                 2 => Quaternion.AngleAxis(-90f, Vector3.right),                                                              // point ahead
                 3 => Quaternion.AngleAxis(-70f + 8f * Mathf.Sin(t * 12f), Vector3.right),                                   // thumbs-up pump
                 4 => Quaternion.AngleAxis(-sideSign * 35f, Vector3.forward) * Quaternion.AngleAxis(-150f, Vector3.right),   // hand to face

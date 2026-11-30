@@ -14,26 +14,49 @@ namespace ElfWorkshop
     // totals, and the finale waits until all players are done.
     // When the night starts the host also opens a Relay network on the session (Net/) so elves see each other
     // and share emergencies; the lobby itself never depends on it.
+    // THE SWITCH: when Steam is running (and no -ugs flag), everything below forwards to SteamLobby instead
+    // (Steam lobby + overlay invites + Steam relay). shortcut: the UGS path stays until Steam is proven.
     public class OnlineLobby : MonoBehaviour
     {
         const string StateKey = "state", SeedKey = "seed", ScoresKey = "scores", NameKey = "name";
         const float PollSeconds = 3f; // the session refresh is rate limited; 2 s already tripped it
 
         ISession session;
+        SteamLobby steam;
         float nextPoll;
+        string error = "";
 
-        public bool InSession => session != null;
-        public bool IsHost => session != null && session.IsHost;
-        public string Code => session?.Code ?? "";
-        public bool Started => Prop(StateKey) == "playing";
-        public int Seed => int.TryParse(Prop(SeedKey), out var s) ? s : 0;
-        public int PlayerCount => session?.PlayerCount ?? 0;
-        public string Error { get; private set; } = "";
+        public bool InSession => steam != null ? steam.InSession : session != null;
+        public bool IsHost => steam != null ? steam.IsHost : session != null && session.IsHost;
+        public string Code => steam != null ? "Steam (I = invite friends)" : session?.Code ?? "";
+        public bool Started => steam != null ? steam.Started : Prop(StateKey) == "playing";
+        public int Seed => steam != null ? steam.Seed : int.TryParse(Prop(SeedKey), out var s) ? s : 0;
+        public int PlayerCount => steam != null ? steam.PlayerCount : session?.PlayerCount ?? 0;
+        public string Error { get => steam != null && steam.Error.Length > 0 ? steam.Error : error; private set => error = value; }
 
         // One entry per player in join order; LocalIndex is this device's entry.
         public struct Standing { public string id; public int[] rounds; public bool done; }
         public List<Standing> Standings { get; } = new List<Standing>();
         public int LocalIndex { get; private set; } = -1;
+
+        static string carriedMessage; // survives the reload below, shown on the fresh title
+
+        void Awake()
+        {
+            if (carriedMessage != null) { error = carriedMessage; carriedMessage = null; }
+            if (!SteamLobby.Ready) return;
+            steam = new SteamLobby();
+            steam.HostLeft += BackToTitle;
+        }
+
+        // Host gone mid-lobby or mid-night: reload the scene, which resets the whole night to the title screen.
+        // shortcut: reloads the active scene; once Game Dev's additive split lands, reload its root/bootstrap scene instead.
+        void BackToTitle()
+        {
+            carriedMessage = "The host left the game, so the night ended. Host your own, or wait for an invite.";
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+        }
+        void Start() => steam?.JoinFromCommandLine();
 
         async Task<bool> SignIn()
         {
@@ -53,6 +76,7 @@ namespace ElfWorkshop
         public async Task<bool> Host()
         {
             Error = "";
+            if (steam != null) { bool ok = await steam.Host(); Refresh(); return ok; }
             if (!await SignIn()) return false;
             try
             {
@@ -69,6 +93,7 @@ namespace ElfWorkshop
         public async Task<bool> Join(string code)
         {
             Error = "";
+            if (steam != null) { Error = "On Steam, join through a friend's invite (or Join game in your friends list)."; return false; }
             if (!await SignIn()) return false;
             try
             {
@@ -83,6 +108,7 @@ namespace ElfWorkshop
         public async Task StartNight()
         {
             if (!IsHost) return;
+            if (steam != null) { steam.StartNight(); return; }
             var host = session.AsHost();
             host.IsLocked = true;
             host.SetProperty(SeedKey, new SessionProperty(UnityEngine.Random.Range(1, int.MaxValue).ToString(), VisibilityPropertyOptions.Member));
@@ -116,8 +142,9 @@ namespace ElfWorkshop
         // After each round: post this device's scores so far, e.g. "540,501" (+"|done" at the end).
         public async Task PostScores(IReadOnlyList<int> rounds, bool done)
         {
-            if (session == null) return;
             var value = string.Join(",", rounds) + (done ? "|done" : "");
+            if (steam != null) { steam.PostScores(value); return; }
+            if (session == null) return;
             session.CurrentPlayer.SetProperty(ScoresKey, new PlayerProperty(value, VisibilityPropertyOptions.Member));
             try { await session.SaveCurrentPlayerDataAsync(); }
             catch (Exception e) { Error = "Score didn't send: " + e.GetBaseException().Message; }
@@ -125,12 +152,19 @@ namespace ElfWorkshop
 
         public async Task Leave()
         {
+            steam?.Leave();
             var s = session; session = null; Standings.Clear(); LocalIndex = -1;
             if (s != null) try { await s.LeaveAsync(); } catch { /* already gone */ }
         }
 
         void Update()
         {
+            if (steam != null)
+            {
+                steam.Tick();
+                if (steam.InSession) { LocalIndex = steam.ReadStandings(Standings); if (!steam.Started && UnityEngine.InputSystem.Keyboard.current?.iKey.wasPressedThisFrame == true) steam.Invite(); }
+                return;
+            }
             if (session == null || Time.unscaledTime < nextPoll) return;
             nextPoll = Time.unscaledTime + PollSeconds;
             _ = Poll();
@@ -149,6 +183,7 @@ namespace ElfWorkshop
 
         void Refresh()
         {
+            if (steam != null) { if (steam.InSession) LocalIndex = steam.ReadStandings(Standings); return; }
             if (session == null) return;
             Standings.Clear();
             LocalIndex = -1;
@@ -178,6 +213,6 @@ namespace ElfWorkshop
         string Prop(string key) =>
             session != null && session.Properties != null && session.Properties.TryGetValue(key, out var p) ? p.Value : null;
 
-        void OnDestroy() { _ = Leave(); }
+        void OnDestroy() { _ = Leave(); steam?.Dispose(); }
     }
 }

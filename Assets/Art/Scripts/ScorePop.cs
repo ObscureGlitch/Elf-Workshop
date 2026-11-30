@@ -26,7 +26,11 @@ namespace ElfWorkshop
             baseScale = text.rectTransform.localScale;
         }
 
-        void OnEnable() => judge.Judged += OnJudged;
+        void OnEnable()
+        {
+            if (!judge) judge = FindAnyObjectByType<GiftJudge>(FindObjectsInactive.Include); // lives in the Gameplay prefab
+            judge.Judged += OnJudged;
+        }
         void OnDisable() => judge.Judged -= OnJudged;
 
         // Drumroll: the text wobbles while the gift is being shaken.
