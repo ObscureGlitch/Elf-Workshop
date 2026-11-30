@@ -120,6 +120,7 @@ namespace ElfWorkshop
 
         void Update()
         {
+            SessionLog.Tick(); // playtest fps sample every ~5 s (dev builds only)
             var kb = Keyboard.current;
             if (kb == null) return;
             if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) Confirm();
@@ -394,6 +395,7 @@ namespace ElfWorkshop
             ResetStats();
             hotGlueLeft = shop.HotGlueFixesPerNight;
             quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
+            SessionLog.Log("night_start", $"night {night} players {(Online ? online.PlayerCount : players)} online {Online}", quota);
             rounds.StartNight(players);
             bool nightOver = false;
             void EndFlag(int a, int b) => nightOver = true;
@@ -459,6 +461,7 @@ namespace ElfWorkshop
             // and bring it to the one glowing ghost slot on the bench; it snaps in by itself.
             // One round timer (Building.md): 75 s + 5 s per part covers hunt, build, wrap and hand-in.
             float left = scavenging ? (night == 1 && round == 1 ? 110f : 75f) + 5f * currentToy.Required : buildSeconds; // first round: time to learn the map
+            SessionLog.Log("round_start", $"round {round} elf {player} {prefab.name}", left);
             float buildStart = Time.time;
             if (events) events.BeginRound(round, nightSeed); // emergencies 40-55 s into the round
             for (; left > 0f && !currentToy.Complete; left -= demoFreeze ? 0f : Time.deltaTime)
@@ -505,6 +508,7 @@ namespace ElfWorkshop
             }
             if (carrier) carrier.Drop();
             statBuild[curPlayer] += Time.time - buildStart;
+            SessionLog.Log("build_end", $"round {turnRound} parts {currentToy.Placed}/{currentToy.Required}", Time.time - buildStart);
             if (currentToy.Complete) yield return new WaitForSeconds(0.45f); // let the last part glide in: the sheet is sized from the toy
             Physics.SyncTransforms();
             bag.Clear();
@@ -567,6 +571,7 @@ namespace ElfWorkshop
             UpdateEmergencyFx(); HidePartArrow();
             timerText.text = hintText.text = ""; shownSecond = -1;
             timerText.transform.localScale = Vector3.one; if (timerColor != Color.clear) timerText.color = timerColor;
+            if (timedOut) SessionLog.Log(emergencyFailed ? "round_failed_emergency" : "round_failed_time", $"round {turnRound}");
             if (timedOut)
             {
                 lastScore = 0; scoreNotes = "";
@@ -589,6 +594,7 @@ namespace ElfWorkshop
             judge.Judge(currentToy.Shortfall, (unfixed ? EventDirector.UnfixedMultiplier : 1f) * (doubled ? 2f : 1f));
             var ride = StartCoroutine(RideOutBelt());
             int earned = Coins(turnRound - 1, lastScore);
+            SessionLog.Log("payout", $"round {turnRound} score {lastScore}", earned);
             detailText.text += $"\n<size=170%><color=#F5C542><b>+{earned} coins</b></color></size>"; // what you just earned
             if (tv) tv.Flash($"Santa says: {lastScore}!");
             if (quotaBar && !Online) quotaBar.Set(TeamCoins() + Coins(turnRound - 1, lastScore), quota, $"Team: {TeamCoins() + Coins(turnRound - 1, lastScore)} of {quota} coins");
@@ -633,6 +639,7 @@ namespace ElfWorkshop
             int team = TeamCoins();
             if (Online) quota = Economy.Quota(elves, night);
             int stars = Economy.Stars(team, quota);
+            SessionLog.Log("night_end", $"night {night} team {team} quota {quota}", stars);
             int bestStars = Progression.BestStars(PlayerPrefs.GetInt(BestStarsKey, 0), stars);
             PlayerPrefs.SetInt(BestStarsKey, bestStars); PlayerPrefs.Save();
             int toNext = Economy.ToNextStar(team, quota);
