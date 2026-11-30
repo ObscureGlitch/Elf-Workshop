@@ -99,7 +99,9 @@ namespace ElfWorkshop
         bool scavenging;
         readonly List<Transform> stripParts = new List<Transform>(); // inventory strip slot order
         Sprite[] stripIcons;
-        ShopState shop;                                    // Shop.cs: upgrades bought with coins over the quota (SaveGame)
+        IWallet shop;                                      // Shop.cs: upgrades bought with coins over the quota (SaveGame)
+        // Netcode swaps in its host-owned mirror for online nights (Net-Coop-M1 "Team wallet"); null = the local save.
+        public IWallet Wallet { get => shop; set => shop = value ?? ShopState.Deserialize(SaveGame.Current.shop); }
         int hotGlueLeft;
         int turnRound;
 
@@ -295,7 +297,8 @@ namespace ElfWorkshop
             StartCoroutine(Loop());                     // Title clears the HUD, podium and stars
         }
 
-        void SaveShop() { SaveGame.Current.shop = shop.Serialize(); SaveGame.Save(); }
+        // Only the local/host wallet is saved; an online client's mirror is the host's to keep.
+        void SaveShop() { if (shop is ShopState) { SaveGame.Current.shop = shop.Serialize(); SaveGame.Save(); } }
 
         // Settings that live in this prefab: crosshair size, music level (the emergency crossfade reads MusicVolume).
         void OnSettingsChanged()
@@ -474,7 +477,7 @@ namespace ElfWorkshop
             nightLog.Clear();
             demoBonusCoins = 0; demoEnd = demoHandIn = demoJumpFinal = demoFinale = false; // demo menu never leaks into a new night
             ResetStats();
-            hotGlueLeft = shop.HotGlueFixesPerNight;
+            hotGlueLeft = shop.HotGlueFixesPerNight();
             quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
             SessionLog.Log("night_start", $"night {night} players {(Online ? online.PlayerCount : players)} online {Online}", quota);
             rounds.StartNight(players);
@@ -519,8 +522,8 @@ namespace ElfWorkshop
             demoEnd = demoHandIn = false;
             emergencyFailed = false;
             curPlayer = Mathf.Clamp(player, 0, 3);
-            wrapStation.SheetScale = shop.SheetScale; wrapStation.MaxTape = shop.MaxTapeLength;
-            wrapStation.MaxStrips = shop.TapeStripCap; wrapStation.ShowWeakSpots = shop.ShowWeakSpots;
+            wrapStation.SheetScale = shop.SheetScale(); wrapStation.MaxTape = shop.MaxTapeLength();
+            wrapStation.MaxStrips = shop.TapeStripCap(); wrapStation.ShowWeakSpots = shop.ShowWeakSpots();
             if (round == 1 && player == 0) elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y); // only at night start: stay where you were between rounds
             SpawnToy(prefab);
             UpdateQuotaBar();
@@ -629,7 +632,9 @@ namespace ElfWorkshop
                         : $"WRAP   ·   <b>click</b> flaps ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> tape   ·   <b>E</b> carry to belt   ·   <b>Enter</b> quick send"));
                 // Hand-in: pick the gift up (E), carry it to your outgoing belt, drop it on (E). Enter = quick hand-in.
                 bool e = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
-                if (carryingGift)
+                if (remoteSend) { remoteSend = false; break; }
+                if (giftRemote) { }                    // the host carries it now; local E does nothing
+                else if (carryingGift)
                 {
                     CarryGift();
                     ShowPrompt(OverOutBelt() ? "<b>[E]</b> put it on the belt" : "<b>[E]</b> put it down");
@@ -644,7 +649,7 @@ namespace ElfWorkshop
                 if (TakeConfirm()) { if (blocked) StartCoroutine(Flash("Fix the emergency first!")); else break; }
                 yield return null;
             }
-            carryingGift = false;
+            carryingGift = giftRemote = remoteSend = false;
             elf.NoSprint = false;
             wrapStation.End();
             ShowPrompt(null);
@@ -812,6 +817,22 @@ namespace ElfWorkshop
             Physics.Raycast(elf.AimRay, out var hit, reach) && hit.collider.transform.IsChildOf(currentToy.transform);
 
         bool carryingGift;
+
+        // Co-op hand-off hooks (vault/Tech/Net-Coop-M1.md, Job 1 Big Order): GiftReady fires when the elf lifts the
+        // wrapped gift; Netcode may then freeze the local copy and drive it with the host's pose until it's sent.
+        public event System.Action<Transform> GiftReady;
+        bool giftRemote, remoteSend;
+        public void FreezeGiftForNetwork()
+        {
+            if (!currentToy) return;
+            giftRemote = true; carryingGift = false;
+            currentToy.GetComponent<Rigidbody>().isKinematic = true;
+        }
+        public void ApplyGiftPose(Vector3 pos, Quaternion rot)
+        {
+            if (giftRemote && currentToy) currentToy.GetComponent<Rigidbody>().Move(pos, rot);
+        }
+        public void SendGiftNow() { if (giftRemote) remoteSend = true; } // host accepted SendPress: hand it in like Enter
         int shownSecond = -1;
         Color timerColor = Color.clear;
         void SetTimer(float left)
@@ -1214,6 +1235,7 @@ namespace ElfWorkshop
             var me = elf.GetComponent<CharacterController>(); // the carried gift must not shove the elf
             foreach (var c in currentToy.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(me, c, true);
             Sfx.Play("sfx_pop");
+            GiftReady?.Invoke(currentToy.transform);
         }
 
         // Carried gift floats low in front of the elf (kinematic; its flaps and tape come along).

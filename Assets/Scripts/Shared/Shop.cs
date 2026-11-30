@@ -21,7 +21,31 @@ namespace ElfWorkshop
     // The team's shop: one wallet and four one-time upgrades, shared by every elf in the night.
     // Pure logic: no UI, no saving, no UnityEngine. Game Dev saves Serialize() in PlayerPrefs and the host
     // can sync the same string as one session property. Spendable coins = Economy.Overflow after a night.
-    public sealed class ShopState
+    // The team wallet as gameplay sees it. ShopState is the local/host copy; Netcode's mirror implements the same
+    // interface (vault/Tech/Net-Coop-M1.md "Team wallet"): Buy on a client sends a request and returns false until
+    // the host's answer arrives and Changed fires.
+    public interface IWallet
+    {
+        int Coins { get; }
+        bool Owns(ShopItem item);
+        bool CanBuy(ShopItem item);
+        bool Buy(ShopItem item);
+        void AddCoins(int amount);
+        string Serialize();
+        event Action Changed;
+    }
+
+    // Item effects, read by gameplay where it already holds the number. Work on any wallet (local or mirror).
+    public static class WalletEffects
+    {
+        public static float SheetScale(this IWallet w) => w.Owns(ShopItem.BigRoll) ? 1.25f : 1f;          // flat-sheet size
+        public static float MaxTapeLength(this IWallet w) => w.Owns(ShopItem.TapeGun) ? 0.9f : 0.6f;      // metres per strip
+        public static int TapeStripCap(this IWallet w) => w.Owns(ShopItem.TapeGun) ? 20 : 12;             // strips per round
+        public static int HotGlueFixesPerNight(this IWallet w) => w.Owns(ShopItem.HotGlue) ? 3 : 0;       // instant fixes
+        public static bool ShowWeakSpots(this IWallet w) => w.Owns(ShopItem.StressScanner);                // red spots before the shake
+    }
+
+    public sealed class ShopState : IWallet
     {
         public static readonly ShopItemInfo[] Catalog =
         {
@@ -47,21 +71,21 @@ namespace ElfWorkshop
             if (!CanBuy(item)) return false;
             Coins -= PriceOf(item);
             owned[(int)item] = true;
+            Changed?.Invoke();
             return true;
         }
+
+        public event Action Changed;
 
         // Call at the end of a night with Economy.Overflow(teamCoins, quota). Negative amounts are ignored.
         public void AddCoins(int amount)
         {
-            if (amount > 0) Coins = (int)Math.Min((long)Coins + amount, 99999);
+            if (amount <= 0) return;
+            Coins = (int)Math.Min((long)Coins + amount, 99999);
+            Changed?.Invoke();
         }
 
-        // Effects. Game Dev reads these at the places that already hold the number.
-        public float SheetScale => Owns(ShopItem.BigRoll) ? 1.25f : 1f;            // flat-sheet size
-        public float MaxTapeLength => Owns(ShopItem.TapeGun) ? 0.9f : 0.6f;        // metres per strip
-        public int TapeStripCap => Owns(ShopItem.TapeGun) ? 20 : 12;               // strips per round
-        public int HotGlueFixesPerNight => Owns(ShopItem.HotGlue) ? 3 : 0;         // instant fixes
-        public bool ShowWeakSpots => Owns(ShopItem.StressScanner);                  // red spots before the shake
+        // Effects: see WalletEffects (extension methods on IWallet).
 
         // "v1|120|0101": version, coins, one 0/1 per catalog item.
         public string Serialize()
@@ -98,9 +122,9 @@ namespace ElfWorkshop
             Check(s.CanBuy(ShopItem.BigRoll) && s.Buy(ShopItem.BigRoll) && s.Coins == 80, "buy Big Roll");
             Check(!s.Buy(ShopItem.BigRoll) && s.Coins == 80, "can't buy the same item twice");
             Check(s.Buy(ShopItem.HotGlue) && s.Coins == 0, "buy Hot Glue with exact coins");
-            Check(s.SheetScale == 1.25f && s.HotGlueFixesPerNight == 3 && s.MaxTapeLength == 0.6f && !s.ShowWeakSpots, "effects");
+            Check(s.SheetScale() == 1.25f && s.HotGlueFixesPerNight() == 3 && s.MaxTapeLength() == 0.6f && !s.ShowWeakSpots(), "effects");
             s.AddCoins(70); s.Buy(ShopItem.StressScanner); s.AddCoins(50); s.Buy(ShopItem.TapeGun);
-            Check(s.ShowWeakSpots && s.TapeStripCap == 20 && s.MaxTapeLength == 0.9f, "all effects on");
+            Check(s.ShowWeakSpots() && s.TapeStripCap() == 20 && s.MaxTapeLength() == 0.9f, "all effects on");
 
             string text = s.Serialize();
             var back = Deserialize(text);
