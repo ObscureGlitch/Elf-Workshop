@@ -42,6 +42,7 @@ public static class LevelHub
         TreePlaceholder(G(root, "Tree"));
         Lounge(G(root, "Lounge"));
         Props(G(root, "Props"));
+        Clusters(G(root, "Clusters"));
         Anchors(G(root, "Anchors"));
         TestRig();
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -267,11 +268,74 @@ public static class LevelHub
         Anchor(g, "HUB_Light_Star", Tree + Vector3.up * 12.4f, 0);
         Anchor(g, "HUB_Light_Fire", new Vector3(XE - 1.4f, 0.9f, -24.5f), 0);
         Anchor(g, "HUB_Light_Counter", Counter + Vector3.up * 2.3f, 0);
+        // every light is motivated: a lamp prop goes at each anchor, and each one lights its cluster
+        Anchor(g, "HUB_Light_Fireside", new Vector3(8.2f, 1.4f, -24.5f), 0);     // table lamp on the fireside table
+        Anchor(g, "HUB_Light_Board", new Vector3(0, 6.4f, ZN - 0.5f), 180);       // picture lamp over the night board
+        Anchor(g, "HUB_Light_DressUp", new Vector3(9.2f, 2.2f, -33.0f), 0);       // wall lamp by the mirror
+        Anchor(g, "HUB_Light_Lounge_W", new Vector3(-6.5f, 4.6f, -24f), 0);       // hung from the west gallery edge, pools on the west sofas
+        Anchor(g, "HUB_Light_Lounge_E", new Vector3(6.5f, 4.6f, -27f), 0);
         Anchor(g, "HUB_Porch", new Vector3(0, 0, ZS - 1.5f), 180);
         // 4 new near-ring part spots (Spec-Hub §3), 0.4 m up like the jam's MAT_ spots; ring tag = a child named RING_near
-        var mats = new (string, Vector3)[] { ("MAT_19", new Vector3(1.8f, 0.4f, -20f)), ("MAT_20", new Vector3(9.4f, 0.4f, -27.4f)),
+        var mats = new (string, Vector3)[] { ("MAT_19", new Vector3(1.8f, 0.4f, -20f)), ("MAT_20", new Vector3(8.9f, 0.4f, -28.7f)),
                                              ("MAT_21", new Vector3(-9.4f, 0.4f, -20f)), ("MAT_22", new Vector3(4.8f, 0.4f, -33.4f)) };
         foreach (var (n, p) in mats) { var t = Anchor(g, n, p, 0); G(t, "RING_near"); }
+    }
+
+    // ------------------------------------------------------------------ clusters: furniture groups that tell a story, pulled off the walls
+    // (Art-Study: no props pushed to the walls, no copy-paste at even spacing; odd counts, varied sizes and angles)
+    static void Clusters(Transform g)
+    {
+        var wood = M("BO_Structure", Palette.ElfLeather);
+        var soft = M("BO_Sofa", Palette.ToyBrown);
+        var crate = M("BO_Stair", Palette.ToyBrown);
+        var gift = M("BO_Gift", Palette.ToyYellow);
+        // FIRESIDE: two armchairs angled at the hearth around a little cocoa table (the lamp lights the chairs)
+        var fire = new Vector3(XE - 1.4f, 0, -24.5f);
+        foreach (var p in new[] { new Vector3(8.7f, 0, -22.1f), new Vector3(8.5f, 0, -26.9f) })
+        {
+            var c = G(g, "Fireside Armchair"); c.SetPositionAndRotation(p, Quaternion.LookRotation(Flat(fire - p)));
+            Solid(c, new Vector3(0, 0.35f, 0), new Vector3(1.0f, 0.7f, 0.9f));
+            LBox(c, "Seat", soft, new Vector3(0, 0.2f, 0.05f), new Vector3(1.0f, 0.4f, 0.8f));
+            LBox(c, "Back", soft, new Vector3(0, 0.55f, -0.35f), new Vector3(1.0f, 0.7f, 0.2f), Quaternion.Euler(-8, 0, 0));
+        }
+        var t = G(g, "Cocoa Table"); t.position = new Vector3(8.2f, 0, -24.5f); Solid(t, new Vector3(0, 0.25f, 0), new Vector3(0.6f, 0.5f, 0.6f));
+        LCyl(t, "Table", wood, new Vector3(0, 0.25f, 0), 0.3f, 0.5f);
+        // SHOP STOCK: an odd stack of crates and a sack beside the counter (what the shop sells comes from somewhere)
+        var shop = G(g, "Shop Stock"); shop.SetPositionAndRotation(Counter, Quaternion.LookRotation(Flat(Tree - Counter)));
+        var stock = new (Vector3 p, Vector3 s, float yaw)[] { (new Vector3(-2.5f, 0.3f, -0.5f), new Vector3(0.6f, 0.6f, 0.6f), 10),
+            (new Vector3(-2.6f, 0.82f, -0.45f), new Vector3(0.45f, 0.44f, 0.45f), -14), (new Vector3(-3.15f, 0.22f, 0.05f), new Vector3(0.5f, 0.44f, 0.4f), 25) };
+        foreach (var (p, sz, yaw) in stock) { LBox(shop, "Crate", crate, p, sz, Quaternion.Euler(0, yaw, 0)); }
+        Solid(shop, new Vector3(-2.7f, 0.5f, -0.25f), new Vector3(1.4f, 1.0f, 1.1f));
+        // DRESS-UP CORNER: wardrobe + mirror + a hat stand and a stool, angled off the wall
+        var hat = G(g, "Hat Stand"); hat.position = new Vector3(9.4f, 0, -31.4f); Solid(hat, new Vector3(0, 0.8f, 0), new Vector3(0.4f, 1.6f, 0.4f));
+        LCyl(hat, "Pole", wood, new Vector3(0, 0.8f, 0), 0.04f, 1.6f);
+        for (int i = 0; i < 3; i++) LCyl(hat, "Hat Peg", M("BO_Interact", Palette.Props), new Vector3(Mathf.Cos(i * 2.1f) * 0.18f, 1.45f + i * 0.05f, Mathf.Sin(i * 2.1f) * 0.18f), 0.09f, 0.12f);
+        var stool = G(g, "Stool"); stool.SetPositionAndRotation(new Vector3(8.3f, 0, -33.0f), Quaternion.Euler(0, 20, 0)); Solid(stool, new Vector3(0, 0.17f, 0), new Vector3(0.5f, 0.35f, 0.5f));
+        LCyl(stool, "Stool", soft, new Vector3(0, 0.17f, 0), 0.25f, 0.35f);
+        // READY: a waiting bench by the bell, slightly turned toward the tree (sit, ring, wait for the others)
+        var bench = G(g, "Waiting Bench"); bench.SetPositionAndRotation(new Vector3(-4.6f, 0, ZN - 1.1f), Quaternion.Euler(0, 165, 0));
+        Solid(bench, new Vector3(0, 0.2f, 0), new Vector3(1.8f, 0.4f, 0.5f));
+        LBox(bench, "Bench", wood, new Vector3(0, 0.2f, 0), new Vector3(1.8f, 0.4f, 0.5f));
+        // TREE BASE: five presents piled on the west side of the pot (odd count, three sizes)
+        var gifts = new (Vector3 p, float s, float yaw)[] { (new Vector3(-1.9f, 0, -24.6f), 0.7f, 12), (new Vector3(-2.0f, 0, -25.6f), 0.5f, -20),
+            (new Vector3(-2.6f, 0, -24.9f), 0.4f, 35), (new Vector3(-1.95f, 0.7f, -24.6f), 0.4f, -5), (new Vector3(-1.5f, 0, -26.2f), 0.35f, 50) };
+        foreach (var (p, sz, yaw) in gifts)
+        {
+            var go = Prim(PrimitiveType.Cube, g, "Present", gift, true);
+            go.transform.SetPositionAndRotation(p + Vector3.up * sz / 2, Quaternion.Euler(0, yaw, 0)); go.transform.localScale = Vector3.one * sz;
+        }
+        // scale checks for review shots: 1.3 m elf posts (EditorOnly, stripped from builds)
+        var refs = new GameObject("TEST_ScaleRefs") { tag = "EditorOnly" }.transform; refs.SetParent(g, false);
+        foreach (var p in new[] { new Vector3(-4.9f, 0, -26.0f), new Vector3(7.6f, 0, -24.5f), new Vector3(-1.2f, GAL, -32.5f), new Vector3(-1.6f, 0, -15.4f) })
+        {
+            var e = Prim(PrimitiveType.Capsule, refs, "Elf 1.3 m", M("BO_ElfRef", Palette.ElfPrimary), false);
+            e.transform.position = p + Vector3.up * 0.65f; e.transform.localScale = new Vector3(0.56f, 0.65f, 0.56f); e.isStatic = false;
+        }
+    }
+
+    static void Solid(Transform t, Vector3 center, Vector3 size)
+    {
+        var c = t.gameObject.AddComponent<BoxCollider>(); c.center = center; c.size = size; t.gameObject.isStatic = true;
     }
 
     static Transform Anchor(Transform g, string n, Vector3 p, float yaw)
@@ -287,6 +351,9 @@ public static class LevelHub
         RenderSettings.ambientEquatorColor = new Color(0.80f, 0.68f, 0.55f);
         RenderSettings.ambientGroundColor = new Color(0.38f, 0.27f, 0.21f);
         RenderSettings.skybox = null;
+        // depth in the 15 m atrium (Art-Study: warm lilac exp2 haze); Game art owns the final value
+        RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogColor = new Color(0x6E / 255f, 0x5A / 255f, 0x7A / 255f); RenderSettings.fogDensity = 0.012f;
     }
 
     static void TestRig()
@@ -321,7 +388,7 @@ public static class LevelHub
             ("arch -> shop counter",        new[] { V(0,-14.3f), V(-7.2f,-17f), V(-7.6f,-22.5f), At("HUB_Shop_Interact") }),
             ("arch -> ready bell",          new[] { V(0,-14.3f), At("HUB_Bell_Interact") }),
             ("arch -> MAT_19",              new[] { V(0,-14.3f), At("MAT_19") }),
-            ("arch -> MAT_20",              new[] { V(0,-14.3f), V(7f,-17.5f), V(8f,-22f), V(8.3f,-26.5f), At("MAT_20") }),
+            ("arch -> MAT_20",              new[] { V(0,-14.3f), V(6.8f,-17.8f), V(7.4f,-21f), V(7.3f,-26f), V(7.8f,-28.6f), At("MAT_20") }),
             ("arch -> MAT_21",              new[] { V(0,-14.3f), V(-7.2f,-17f), At("MAT_21") }),
             ("arch -> MAT_22",              new[] { V(0,-14.3f), V(7.6f,-18f), V(8f,-26f), V(7f,-31.5f), At("MAT_22") }),
             ("arch -> W stair -> gallery -> slide top", new[] { V(0,-14.3f), V(-2.4f,-15.6f), V(-10.98f,-14.0f), V(-10.98f,-23.6f, GAL), V(-10f,-29f, GAL), V(-6f,-33f, GAL), V(6f,-33f, GAL), V(10f,-29f, GAL), V(9f,-22f, GAL), V(9f,-16.4f, GAL) }),
@@ -379,6 +446,7 @@ public static class LevelHub
             ("stair_w",        new Vector3(-6.5f, 1f, -13.9f),   new Vector3(-12, 235, 0)),
             ("gallery_s",      new Vector3(0, GAL + 1f, -32f), new Vector3(14, 0, 0)),
             ("gallery_w",      new Vector3(-10f, GAL + 1f, -33.8f), new Vector3(2, 40, 0)),
+            ("dressup",        new Vector3(2.5f, 1f, -29.5f),    new Vector3(-2, 118, 0)),
             ("slide_top",      new Vector3(9f, GAL + 1f, -18.5f), new Vector3(14, 320, 0)),
         };
         Directory.CreateDirectory("Screenshots");
