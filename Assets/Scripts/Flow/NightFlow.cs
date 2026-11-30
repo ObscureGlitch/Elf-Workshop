@@ -108,7 +108,7 @@ namespace ElfWorkshop
 
         int TeamCoins()
         {
-            int c = demoBonusCoins;
+            int c = demoBonusCoins + teamworkCoins;
             if (Online) { foreach (var s in online.Standings) for (int r = 0; r < s.rounds.Length; r++) c += Coins(r, s.rounds[r]); }
             else for (int r = 0; r < nightLog.Count; r++) foreach (var v in nightLog[r]) c += Coins(r, v);
             return c;
@@ -292,6 +292,7 @@ namespace ElfWorkshop
             if (carrier) carrier.Drop();
             if (currentToy) { Destroy(currentToy.gameObject); currentToy = null; }
             carryingGift = giftRemote = remoteSend = false; bag.Clear();
+            heldHandle = -1; IsBigOrder = false; if (elf) elf.SpeedScale = 1f;
             if (shopUI) shopUI.SetActive(false);
             if (cancelledUI) cancelledUI.SetActive(false);
             if (Online && leaveSession) StartCoroutine(Await(online.Leave()));
@@ -480,6 +481,7 @@ namespace ElfWorkshop
             demoBonusCoins = 0; demoEnd = demoHandIn = demoJumpFinal = demoFinale = false; // demo menu never leaks into a new night
             ResetStats();
             bellRang = quotaMet = false;
+            teamworkCoins = 0;
             hotGlueLeft = shop.HotGlueFixesPerNight();
             quota = Economy.Quota(Online ? Mathf.Max(1, online.PlayerCount) : players, night);
             SessionLog.Log("night_start", $"night {night} players {(Online ? online.PlayerCount : players)} online {Online}", quota);
@@ -528,6 +530,8 @@ namespace ElfWorkshop
             curPlayer = Mathf.Clamp(player, 0, 3);
             wrapStation.SheetScale = shop.SheetScale(); wrapStation.MaxTape = shop.MaxTapeLength();
             wrapStation.MaxStrips = shop.TapeStripCap(); wrapStation.ShowWeakSpots = shop.ShowWeakSpots();
+            wrapStation.ClampsLeft = shop.ClampsPerRound();
+            IsBigOrder = BigOrderToday(round);
             if (round == 1 && player == 0) elf.Teleport(elfSpawn.position, elfSpawn.eulerAngles.y); // only at night start: stay where you were between rounds
             SpawnToy(prefab);
             UpdateQuotaBar();
@@ -542,6 +546,14 @@ namespace ElfWorkshop
             bannerText.text = scavenging ? "<b>Find the parts!</b>" : $"New order: <b>{Nice(prefab.name)}</b>!"; // the TV shows the wanted toy
             if ((round == 3 || round == 5) && ProjectedCoins(0, DoneRounds) < quota * 0.9f) // Spec-Rounds-M1 6
             { bannerText.text += "\n<color=#F5A623><b>Quota in danger!</b></color>"; if (tv) tv.Flash("Quota in danger!"); SessionLog.Log("quota_danger", $"round {round}", TeamCoins()); }
+            if (IsBigOrder)
+            {
+                bannerText.text = $"<color=#F5C542><b>BIG ORDER!</b></color> A giant <b>{Nice(prefab.name)}</b>, worth ×{BigPay}\n<size=70%>"
+                    + (UseHandcart ? "Too heavy to lift: put it on your <b>Handcart</b> (E)" : "Too heavy for one elf: grab a handle each and carry it together") + "</size>";
+                if (tv) tv.Flash($"BIG ORDER: ×{BigPay} coins!");
+                SessionLog.Log("big_order", $"round {round} {prefab.name}", UseHandcart ? 1 : 2);
+                BigOrderAnnounced?.Invoke(round);
+            }
             yield return new WaitForSeconds(1.5f);
             bannerText.text = "";
 
@@ -610,7 +622,7 @@ namespace ElfWorkshop
 
             // Wrap (vault/Design/Wrapping.md): fold the four flaps of the sheet over the toy, tape them down.
             // Look at the gift + E (or Enter) hands it in.
-            if (!autoSent) { wrapStation.Begin(currentToy.transform); SetStage(Stage.Wrap); }
+            if (!autoSent) { wrapStation.Begin(currentToy.transform); wrapStation.MakeSpringy(SpringyMask(round)); SetStage(Stage.Wrap); }
             TakeConfirm();
             while (!autoSent)
             {
@@ -625,8 +637,8 @@ namespace ElfWorkshop
                 if (demoHandIn && !(events && events.Blocking)) { demoHandIn = false; break; }
                 bool panel = events && events.PanelOpen;   // a mini-game has the mouse: freeze the elf and the tools
                 elf.CanMove = !panel && !DemoMenuOpen;
-                string prompt = panel || carryingGift ? null : wrapStation.Tick(elf.AimRay);
-                elf.NoSprint = wrapStation.PullingTape;
+                string prompt = panel || carryingGift || heldHandle >= 0 || giftRemote ? null : wrapStation.Tick(elf.AimRay);
+                elf.NoSprint = wrapStation.PullingTape || (carryingGift && IsBigOrder);
                 ShowPrompt(prompt);
                 bool blocked = events && events.Blocking;
                 hintText.text = CaptureHint + (blocked
@@ -637,7 +649,7 @@ namespace ElfWorkshop
                 // Hand-in: pick the gift up (E), carry it to your outgoing belt, drop it on (E). Enter = quick hand-in.
                 bool e = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
                 if (remoteSend) { remoteSend = false; break; }
-                if (giftRemote) { }                    // the host carries it now; local E does nothing
+                if (IsBigOrder && !UseHandcart) BigOrderHandles(e, panel); // two carriers: Netcode lifts and moves it
                 else if (carryingGift)
                 {
                     CarryGift();
@@ -649,12 +661,15 @@ namespace ElfWorkshop
                     else if (e && OverOutBelt()) break;
                     else if (e) PutGiftDown();
                 }
-                else if (e && LookingAtGift() && !wrapStation.TapeEquipped) PickUpGift();
-                if (TakeConfirm()) { if (blocked) StartCoroutine(Flash("Fix the emergency first!")); else break; }
+                else if (e && !wrapStation.UsedInteract && LookingAtGift() && !wrapStation.TapeEquipped) PickUpGift();
+                if (TakeConfirm()) { if (blocked) StartCoroutine(Flash("Fix the emergency first!")); else if (IsBigOrder) StartCoroutine(Flash("Big Order: carry it to the belt!")); else break; }
                 yield return null;
             }
             carryingGift = giftRemote = remoteSend = false;
+            if (heldHandle >= 0) { HandleHeld?.Invoke(heldHandle, false); heldHandle = -1; } // round over: let go (no stage change)
+            elf.SpeedScale = 1f;
             elf.NoSprint = false;
+            wrapStation.ReleaseSpringy(); // unpinned springy flaps don't hold (before the judge looks)
             wrapStation.End();
             ShowPrompt(null);
             bool unfixed = unfixedEmergency || (events && events.Blocking); // sent mid-emergency (cap / bell) counts too
@@ -666,15 +681,18 @@ namespace ElfWorkshop
             // Scored the moment it's handed in (no shake, no wait); it rides off through the hatch while the score shows.
             // Soft fails (Spec-Rounds-M1 5): the payout multiplier rides on the score, so coins scale the same way.
             bool doubled = finalRoundDouble && round == rounds.RoundsPerNight;
+            int springy = Mathf.Min(3, wrapStation.PinnedSpringy);
+            float bonus = (IsBigOrder ? BigPay : 1f) * (1f + 0.1f * springy); // Spec-Coop-M1: Big Order x2.5, +10% per pinned springy flap
             int parts = currentToy.Required;
             bool late = clocks && elapsed > Tuning.RoundPar(parts) + Tuning.RoundGrace;
             float pay = Tuning.Payout(clocks ? elapsed : 0f, parts, autoSent, unfixed);
             string why = autoSent ? (BellOut ? "Closing bell" : "Out of time: sent as it was") : late ? "Late" : "";
             if (unfixed) why += (why.Length > 0 ? " + " : "") + "Emergency not fixed";
-            scoreNotes = (pay < 1f ? $"   ·   {why} ×{pay:0.00}" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
+            scoreNotes = (pay < 1f ? $"   ·   {why} ×{pay:0.00}" : "") + (IsBigOrder ? $"   ·   BIG ORDER ×{BigPay}" : "")
+                       + (springy > 0 ? $"   ·   Springy flaps pinned +{springy * 10}%" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
             if (autoSent) Sfx.Play("sfx_bonk");
             lastScore = 0;
-            judge.Judge(currentToy.Shortfall, pay * (doubled ? 2f : 1f));
+            judge.Judge(currentToy.Shortfall, pay * bonus * (doubled ? 2f : 1f));
             var ride = StartCoroutine(RideOutBelt());
             int earned = Coins(turnRound - 1, lastScore);
             SessionLog.Log("payout", $"round {turnRound} score {lastScore} x{pay:0.00} {why}", earned);
@@ -782,7 +800,7 @@ namespace ElfWorkshop
         void SpawnToy(Wrappable prefab)
         {
             var toy = Instantiate(prefab, toySpot.position, toySpot.rotation);
-            toy.transform.localScale = Vector3.one * toyScale;
+            toy.transform.localScale = Vector3.one * toyScale * (IsBigOrder ? BigScale : 1f);
             Physics.SyncTransforms();
             float bottom = float.MaxValue; // sit the finished toy on the bench by its lowest part
             foreach (var c in toy.GetComponentsInChildren<Collider>()) bottom = Mathf.Min(bottom, c.bounds.min.y);
@@ -818,7 +836,68 @@ namespace ElfWorkshop
         // Co-op hand-off hooks (vault/Tech/Net-Coop-M1.md, Job 1 Big Order): GiftReady fires when the elf lifts the
         // wrapped gift; Netcode may then freeze the local copy and drive it with the host's pose until it's sent.
         public event System.Action<Transform> GiftReady;
-        public bool IsBigOrder { get; private set; }   // the current gift is a two-carrier Big Order (set by the Big Order round; none yet)
+        public bool IsBigOrder { get; private set; }
+
+        // ---- Co-op jobs (vault/Design/Spec-Coop-M1.md): gameplay + events here, networking in Netcode ----------
+        public event System.Action<int> BigOrderAnnounced;          // (round)
+        public event System.Action<int, bool> HandleHeld;           // (handle 0 = left / 1 = right, held) by this elf
+        public event System.Action SendPressed;                     // E over the belt while the network carries it
+        public event System.Action<int, int> TeamworkBonus;         // (elf, coins)
+        const float BigScale = 1.6f, BigPay = 2.5f, HandcartSpeed = 0.6f;
+        int heldHandle = -1, teamworkCoins;
+        bool UseHandcart => shop.HasHandcart() && !(Online && online.PlayerCount >= 2); // a team carries; solo pushes the cart
+
+        // Once a night from night 2, round 3: needs a second elf online, or the Handcart.
+        bool BigOrderToday(int round) => night >= 2 && round == 3 && ((Online && online.PlayerCount >= 2) || shop.HasHandcart());
+
+        // Teamwork bonuses (helper, carrier, fixer) go into the team's night coins, so they count toward the quota.
+        public void AddTeamworkBonus(int elf, int coins)
+        {
+            if (coins <= 0) return;
+            teamworkCoins += coins;
+            SessionLog.Log("teamwork_bonus", $"elf {elf}", coins);
+            TeamworkBonus?.Invoke(elf, coins);
+            UpdateQuotaBar();
+        }
+
+        // Netcode set the carried Big Order down: it's a local gift again (still in the Send stage).
+        public void UnfreezeGift() => giftRemote = false;
+
+        // From round 3, 1-2 seeded springy flaps (same on every device).
+        int SpringyMask(int round)
+        {
+            if (round < 3) return 0;
+            var rng = new System.Random(nightSeed * 13 + round * 7);
+            int mask = 1 << rng.Next(4);
+            if (rng.Next(2) == 1) mask |= 1 << rng.Next(4);
+            return mask;
+        }
+
+        // Big Order without a Handcart: E grabs the handle on your side (E again lets go, so does walking off).
+        // Once Netcode lifts it (FreezeGiftForNetwork), E over the belt is the one send press.
+        void BigOrderHandles(bool e, bool panel)
+        {
+            if (heldHandle >= 0 && !giftRemote && Vector3.Distance(elf.transform.position, currentToy.transform.position) > 2.5f) SetHandle(-1);
+            bool looking = !panel && LookingAtGift() && !wrapStation.TapeEquipped && !wrapStation.UsedInteract;
+            if (giftRemote) ShowPrompt(OverOutBelt() ? "<b>[E]</b> send it" : heldHandle >= 0 ? "carrying together   ·   <b>[E]</b> let go" : null);
+            else if (heldHandle >= 0) ShowPrompt("holding a handle: wait for a teammate   ·   <b>[E]</b> let go");
+            else if (looking) ShowPrompt("<b>[E]</b> grab a handle   ·   needs two elves");
+            if (!e) return;
+            if (giftRemote && OverOutBelt()) { SendPressed?.Invoke(); return; }
+            if (heldHandle >= 0) { SetHandle(-1); return; }
+            if (!looking) return;
+            SetHandle(currentToy.transform.InverseTransformPoint(elf.transform.position).x < 0f ? 0 : 1);
+        }
+
+        void SetHandle(int h)
+        {
+            if (heldHandle == h) return;
+            if (heldHandle >= 0) HandleHeld?.Invoke(heldHandle, false);
+            heldHandle = h;
+            if (h < 0) { if (!giftRemote && currentToy && CurrentStage == Stage.Send) SetStage(Stage.Wrap); return; }
+            HandleHeld?.Invoke(h, true);
+            if (CurrentStage != Stage.Send) { SetStage(Stage.Send); wrapStation.End(); GiftReady?.Invoke(currentToy.transform); }
+        }   // the current gift is a two-carrier Big Order (set by the Big Order round; none yet)
         bool giftRemote, remoteSend;
 
         // ---- Stage clocks, soft fails, closing bell (vault/Design/Spec-Rounds-M1.md) ----------------------------
@@ -1320,6 +1399,7 @@ namespace ElfWorkshop
         void PickUpGift()
         {
             carryingGift = true;
+            if (IsBigOrder) elf.SpeedScale = HandcartSpeed; // the Handcart: one elf pushes it, slowly
             SetStage(Stage.Send);
             wrapStation.End();
             var me = elf.GetComponent<CharacterController>(); // the carried gift must not shove the elf
@@ -1349,6 +1429,7 @@ namespace ElfWorkshop
         void PutGiftDown()
         {
             carryingGift = false;
+            elf.SpeedScale = 1f;
             SetStage(Stage.Wrap); // the wrapping is editable again until it's picked up
             var body = currentToy.GetComponent<Rigidbody>();
             var p = body.position;
@@ -1432,6 +1513,8 @@ namespace ElfWorkshop
         void FillPodium(int count, int golden, int coal)
         {
             ClearPodium();
+            var hub = GameObject.Find("HUB_Podium"); // Level design's anchor in Env_Hub, in front of the tree (loaded additively)
+            if (hub) podium = hub.transform;
             if (!podium || elfPrefabs == null || elfPrefabs.Length == 0) return;
             for (int i = 0; i < count; i++)
             {
