@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
-using UnityEngine.InputSystem;
 using UnityEngine;
 
 namespace ElfWorkshop
@@ -67,7 +66,7 @@ namespace ElfWorkshop
             var feet = localBody ? new Vector3(local.transform.position.x, localBody.bounds.min.y, local.transform.position.z) : local.transform.position;
             if (!director) director = FindAnyObjectByType<EventDirector>();
             byte flags = (byte)((director && (director.PanelOpen || director.FixProgress > 0f) ? RemoteElf.Fixing : 0) | (local.Carrying ? RemoteElf.Carrying : 0)
-                              | (local.CanMove && Keyboard.current != null && Keyboard.current.eKey.isPressed ? RemoteElf.Use : 0));
+                              | (local.CanMove && Controls.Interact.IsPressed() ? RemoteElf.Use : 0));
             if (!lobby) lobby = FindAnyObjectByType<OnlineLobby>();
             byte seat = (byte)Mathf.Clamp(lobby ? lobby.LocalIndex : 0, 0, 3); // lobby seat: same index as your station, stable for the night
             Send(nm, nm.LocalClientId, feet, local.transform.eulerAngles.y, flags, Time.unscaledTime < emoteUntil ? emote : (byte)0, seat, nm.LocalClientId);
@@ -114,10 +113,9 @@ namespace ElfWorkshop
         // Rides in the pose message as a short-lived byte, so it needs no message of its own.
         void ReadEmote()
         {
-            var kb = Keyboard.current;
-            if (kb == null || !local || !local.CanMove) return; // only while playing: title, finale and shop use 1-4 too
-            byte k = kb.digit1Key.wasPressedThisFrame ? (byte)1 : kb.digit2Key.wasPressedThisFrame ? (byte)2
-                   : kb.digit3Key.wasPressedThisFrame ? (byte)3 : kb.digit4Key.wasPressedThisFrame ? (byte)4 : (byte)0;
+            if (!local || !local.CanMove) return; // only while playing: title, finale and shop use 1-4 too
+            byte k = 0;
+            for (int i = 0; i < Controls.Gesture.Length; i++) if (Controls.Gesture[i].WasPressedThisFrame()) k = (byte)(i + 1); // rebindable (Controls.cs)
             if (k == 0) return;
             emote = k;
             emoteUntil = Time.unscaledTime + ElfGesture.Duration;
