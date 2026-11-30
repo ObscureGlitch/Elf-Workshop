@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace ElfWorkshop
@@ -91,6 +92,7 @@ namespace ElfWorkshop
                     Slider("Mouse sensitivity", 0.2f, 3f, () => d.mouseSensitivity, v => d.mouseSensitivity = v, "0.00");
                     Slider("Controller sensitivity", 0.2f, 3f, () => d.padSensitivity, v => d.padSensitivity = v, "0.00");
                     Toggle("Invert Y", () => d.invertY, v => d.invertY = v);
+                    foreach (var (label, action, index) in Controls.Rows) KeyRow(label, action, index);
                     break;
                 case 3:
                     Toggle("Reduce motion", () => d.reduceMotion, v => d.reduceMotion = v);
@@ -114,7 +116,7 @@ namespace ElfWorkshop
             {
                 case 0: d.displayMode = n.displayMode; d.width = n.width; d.height = n.height; d.quality = n.quality; d.frameCap = n.frameCap; d.vsync = n.vsync; d.fov = n.fov; d.brightness = n.brightness; GameSettings.ApplyDisplay(); break;
                 case 1: d.master = n.master; d.music = n.music; d.sfx = n.sfx; d.voice = n.voice; d.muteWhenUnfocused = n.muteWhenUnfocused; break;
-                case 2: d.mouseSensitivity = n.mouseSensitivity; d.padSensitivity = n.padSensitivity; d.invertY = n.invertY; break;
+                case 2: d.mouseSensitivity = n.mouseSensitivity; d.padSensitivity = n.padSensitivity; d.invertY = n.invertY; Controls.ResetAll(); break;
                 case 3: d.reduceMotion = n.reduceMotion; d.effectsQuality = n.effectsQuality; d.textScale = n.textScale; d.crosshairSize = n.crosshairSize; d.screenShake = n.screenShake; d.holdToToggle = n.holdToToggle; d.subtitles = n.subtitles; d.colourblind = n.colourblind; d.guide = n.guide; break;
             }
             GameSettings.ApplyLive(); GameSettings.Save(); Build(tab);
@@ -164,6 +166,21 @@ namespace ElfWorkshop
             Child<Button>(row, "btn_prev")?.onClick.AddListener(() => Step(-1));
             Child<Button>(row, "btn_next")?.onClick.AddListener(() => Step(1));
             Show();
+        }
+
+        // Rebind row (UI.md Controls): either arrow button starts "Press a key..."; Esc cancels; a taken key is swapped.
+        string swapRow, swapNote;
+        void KeyRow(string label, InputAction a, int index)
+        {
+            var row = Row(rowChoice, label); var value = Child<TMP_Text>(row, "Value");
+            if (value) value.text = Controls.Key(a, index) + (label == swapRow ? $"   <size=70%>{swapNote}</size>" : "");
+            void Listen()
+            {
+                if (value) value.text = "Press a key...";
+                Controls.Rebind(a, index, swapped => { swapRow = label; swapNote = swapped != null ? $"Swapped with {swapped}" : ""; if (this) Build(tab); });
+            }
+            Child<Button>(row, "btn_prev")?.onClick.AddListener(Listen);
+            Child<Button>(row, "btn_next")?.onClick.AddListener(Listen);
         }
 
         GameObject Row(GameObject template, string label)

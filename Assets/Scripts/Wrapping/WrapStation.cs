@@ -125,21 +125,21 @@ namespace ElfWorkshop
             Tint();
             UsedInteract = false;
             var mouse = Mouse.current; var kb = Keyboard.current;
-            bool toggle = (kb != null && kb.tKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame && !drawing);
+            bool toggle = Controls.Tape.WasPressedThisFrame() || (mouse != null && mouse.rightButton.wasPressedThisFrame && !drawing);
             if (toggle) SetTaping(!taping);
-            bool down = mouse != null && mouse.leftButton.wasPressedThisFrame && ElfController.PointerLocked;
-            bool held = mouse != null && mouse.leftButton.isPressed;
+            bool down = Controls.Fold.WasPressedThisFrame() && ElfController.PointerLocked;
+            bool held = Controls.Fold.IsPressed();
 
             if (!taping)
             {
                 var flap = LookedAtFlap(aim);
                 if (flap && down && !flap.Busy && !flap.Clamp) { flap.Toggle(); FlapToggled?.Invoke(flap.Id, !flap.Folded); }
                 bool clampable = flap && flap.Springy && flap.Folded && !flap.Pinned && !flap.Clamp && ClampsLeft > 0;
-                if (clampable && kb != null && kb.eKey.wasPressedThisFrame) { PutClamp(flap); UsedInteract = true; }
+                if (clampable && Controls.Interact.WasPressedThisFrame()) { PutClamp(flap); UsedInteract = true; }
                 if (flap && flap.Springy && !flap.Pinned)
-                    return flap.Clamp ? "clamped: tape across it" : !flap.Folded ? "<b>[Click]</b> fold (springy: needs holding while taped)"
-                         : clampable ? "<b>[E]</b> clamp it down   ·   springy flap" : "springy: a teammate holds it (E) while you tape";
-                return flap ? (flap.Folded ? "<b>[Click]</b> unfold" : "<b>[Click]</b> fold this flap") : null;
+                    return flap.Clamp ? "clamped: tape across it" : !flap.Folded ? $"<b>[{Controls.Key(Controls.Fold)}]</b> fold (springy: needs holding while taped)"
+                         : clampable ? $"<b>[{Controls.Key(Controls.Interact)}]</b> clamp it down   ·   springy flap" : "springy: a teammate holds it (E) while you tape";
+                return flap ? (flap.Folded ? $"<b>[{Controls.Key(Controls.Fold)}]</b> unfold" : $"<b>[{Controls.Key(Controls.Fold)}]</b> fold this flap") : null;
             }
 
             // Tape roller.
@@ -162,7 +162,7 @@ namespace ElfWorkshop
                     Stretch(h.point);
                     if (tools) tools.Fire();
                 }
-                return "<b>[Hold click]</b> pull tape across";
+                return $"<b>[Hold {Controls.Key(Controls.Fold)}]</b> pull tape across";
             }
             return null;
         }

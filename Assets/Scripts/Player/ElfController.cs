@@ -61,15 +61,14 @@ namespace ElfWorkshop
 
             Vector2 input = Vector2.zero;
             if (CanMove && kb != null)
-                input = new Vector2((kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0),
-                                    (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0));
-            bool sprint = !NoSprint && kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+                input = Controls.Move.ReadValue<Vector2>();
+            bool sprint = !NoSprint && Controls.Sprint.IsPressed();
             var move = (transform.right * input.x + transform.forward * input.y) * (moveSpeed * SpeedScale * (sprint ? sprintMultiplier : 1f));
 
             if (body.isGrounded)
             {
                 fallSpeed = -1f;
-                if (CanMove && kb != null && kb.spaceKey.wasPressedThisFrame) fallSpeed = jumpSpeed;
+                if (CanMove && Controls.Jump.WasPressedThisFrame()) fallSpeed = jumpSpeed;
             }
             fallSpeed += gravity * Time.deltaTime;
             body.Move((move + Vector3.up * fallSpeed) * Time.deltaTime);

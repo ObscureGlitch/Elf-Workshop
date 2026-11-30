@@ -46,9 +46,9 @@ namespace ElfWorkshop
                 if (Paused) { yield return null; continue; }
                 elf.CanMove = !DemoMenuOpen;
                 bool atBell = AtAnchor(bell), atShop = shopUI && AtAnchor(counter);
-                ShowPrompt(atBell ? $"<b>[E]</b> ring the bell: start night {night}" : atShop ? "<b>[E]</b> open the shop" : null);
+                ShowPrompt(atBell ? $"<b>[{Controls.Key(Controls.Interact)}]</b> ring the bell: start night {night}" : atShop ? $"<b>[{Controls.Key(Controls.Interact)}]</b> open the shop" : null);
                 hintText.text = CaptureHint + $"Night {night}   ·   ring the <b>bell</b> under the night board to start   ·   the <b>shop</b> counter is by the tree";
-                bool e = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+                bool e = Controls.Interact.WasPressedThisFrame();
                 if (e && atShop)
                 {
                     inHubIdle = false; elf.CanMove = false; ShowPrompt(null);

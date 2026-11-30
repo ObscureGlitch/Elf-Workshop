@@ -26,12 +26,12 @@ namespace ElfWorkshop
             "All parts found! Back to your bench.", "Build it at your bench!", "Now wrap it!", "Tape holds it tight.",
             "Send it to Santa!", "Carry it to your belt.", "+{0} coins! That's how we hit the quota.",
         };
-        static readonly string[] TutHint =
+        static string[] TutHint => new[]
         {
-            "Look around with the mouse. <b>WASD</b> to move.", "Follow the arrow and beams", "<b>E</b> to pick up",
-            "Your bench is the one with the ghost", "<b>E</b> at your bench to place the next part", "<b>Click</b> each flap to fold it",
-            "Press <b>T</b>, hold <b>click</b> and drag across a flap, release to cut", "<b>E</b> to pick up your gift",
-            "<b>E</b> to drop it on your belt", "",
+            "Look around with the mouse. <b>WASD</b> to move.", "Follow the arrow and beams", $"<b>{Controls.Key(Controls.Interact)}</b> to pick up",
+            "Your bench is the one with the ghost", $"<b>{Controls.Key(Controls.Interact)}</b> at your bench to place the next part", $"<b>{Controls.Key(Controls.Fold)}</b> each flap to fold it",
+            $"Press <b>{Controls.Key(Controls.Tape)}</b>, hold <b>{Controls.Key(Controls.Fold)}</b> and drag across a flap, release to cut", $"<b>{Controls.Key(Controls.Interact)}</b> to pick up your gift",
+            $"<b>{Controls.Key(Controls.Interact)}</b> to drop it on your belt", "",
         };
 
         bool GuidedRound(int round) => night == 1 && round == 1 && !SaveGame.Current.tutorialDone;
@@ -85,7 +85,7 @@ namespace ElfWorkshop
             if (tutStep == 2 && tv && Time.frameCount % 30 == 0) tv.Flash(Head(2)); // re-count after each pickup
 
             float idle = Time.time - tutStepStart;
-            string hint = TutHint[tutStep] + (tutStep == 0 && tutRunHint ? "   ·   hold <b>Shift</b> to run" : "");
+            string hint = TutHint[tutStep] + (tutStep == 0 && tutRunHint ? $"   ·   hold <b>{Controls.Key(Controls.Sprint)}</b> to run" : "");
             if (idle > 30f) hint += "\n<b>Need a hand? Follow the arrow</b>";
             if (events && events.Blocking) return; // an emergency's line wins (none in the guided round, but just in case)
             hintText.text = CaptureHint + $"<b>{Head(tutStep)}</b>\n" + hint;

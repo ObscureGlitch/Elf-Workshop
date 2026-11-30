@@ -123,7 +123,7 @@ namespace ElfWorkshop
             SessionLog.Tick(); // playtest fps sample every ~5 s (dev builds only)
             var kb = Keyboard.current;
             if (kb == null) return;
-            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) Confirm();
+            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || Controls.HandIn.WasPressedThisFrame()) Confirm();
             if (typingCode)
             {
                 if (kb.backspaceKey.wasPressedThisFrame && code.Length > 0) code = code.Substring(0, code.Length - 1);
@@ -137,7 +137,7 @@ namespace ElfWorkshop
                 if (kb.digit4Key.wasPressedThisFrame) SetPlayers(4);
             }
             if (Online && online.Started && Time.frameCount % 30 == 0) ShowScores(); // live totals from every device, twice a second
-            if (kb.escapeKey.wasPressedThisFrame && !typingCode && !DemoMenuOpen && Time.frameCount != DemoMenuClosedFrame) OnEscape();
+            if (Controls.Pause.WasPressedThisFrame() && !typingCode && !DemoMenuOpen && Time.frameCount != DemoMenuClosedFrame) OnEscape();
         }
 
         static bool TypingInField()
@@ -462,8 +462,8 @@ namespace ElfWorkshop
                 else
                 {
                     bannerText.text = "<size=160%><b>ELF WORKSHOP</b></size>\nFind the parts, build the toy, wrap it, send it to Santa!\n\n"
-                                    + "<size=80%><b>WASD</b> move  <b>Shift</b> run  <b>Mouse</b> look  <b>E</b> pick up / place\n"
-                                    + "<b>Click</b> fold paper  <b>T</b> tape  <b>Esc</b> free the mouse</size>\n\n"
+                                    + $"<size=80%><b>WASD</b> move  <b>{Controls.Key(Controls.Sprint)}</b> run  <b>Mouse</b> look  <b>{Controls.Key(Controls.Interact)}</b> pick up / place\n"
+                                    + $"<b>{Controls.Key(Controls.Fold)}</b> fold paper  <b>{Controls.Key(Controls.Tape)}</b> tape  <b>Esc</b> free the mouse</size>\n\n"
                                     + $"Elves here: <b>{players}</b> (keys 1-4, take turns)   <b>Click</b> to start\n"
                                     + (online ? "Online: <b>H</b> host a game   ·   <b>J</b> join with a code" : "") + (busy ? "\nConnecting..." : "") + error;
                     if (!busy && online && kb != null && kb.hKey.wasPressedThisFrame) StartCoroutine(Await(online.Host()));
@@ -603,7 +603,7 @@ namespace ElfWorkshop
                 var held = carrier && carrier.Held ? carrier.Held.transform : null;
                 hintText.text = CaptureHint + (held
                     ? $"BUILD   ·   bring the <b>{held.name}</b> to the glowing spot on the bench"
-                    : $"BUILD   ·   next: <b>{currentToy.NextPartName}</b>   ·   grab it off the belt with <b>E</b>");
+                    : $"BUILD   ·   next: <b>{currentToy.NextPartName}</b>   ·   grab it off the belt with <b>{Controls.Key(Controls.Interact)}</b>");
                 if (held)
                 {
                     ShowPrompt(null);
@@ -620,7 +620,7 @@ namespace ElfWorkshop
                 {
                     var part = LookedAtPart();
                     bool next = part && currentToy.IsNext(part);
-                    ShowPrompt(part ? (next ? $"<b>[E]</b> pick up {part.name}" : $"{part.name}: not yet") : null);
+                    ShowPrompt(part ? (next ? $"<b>[{Controls.Key(Controls.Interact)}]</b> pick up {part.name}" : $"{part.name}: not yet") : null);
                     if (next && InteractPressed() && part.TryGetComponent<Rigidbody>(out var rb)) carrier.Grab(rb);
                 }
                 yield return null;
@@ -659,19 +659,19 @@ namespace ElfWorkshop
                 hintText.text = CaptureHint + (blocked
                     ? $"<color=#{PropsHex}><b>{events.Prompt}</b></color>" + (events.FixProgress > 0f ? $"   {Mathf.RoundToInt(events.FixProgress * 100)}%" : "") + glue
                     : (wrapStation.TapeEquipped
-                        ? $"TAPE   ·   hold <b>click</b> and drag across the gift   ·   <b>T</b> / right click: back to folding   ·   tape left: {wrapStation.TapeLeft}"
-                        : $"WRAP   ·   <b>click</b> flaps ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>T</b> tape   ·   <b>E</b> carry to belt   ·   <b>Enter</b> quick send"));
+                        ? $"TAPE   ·   hold <b>{Controls.Key(Controls.Fold)}</b> and drag across the gift   ·   <b>{Controls.Key(Controls.Tape)}</b> / right click: back to folding   ·   tape left: {wrapStation.TapeLeft}"
+                        : $"WRAP   ·   <b>{Controls.Key(Controls.Fold)}</b> flaps ({wrapStation.FlapsFolded}/{wrapStation.FlapCount})   ·   <b>{Controls.Key(Controls.Tape)}</b> tape   ·   <b>{Controls.Key(Controls.Interact)}</b> carry to belt   ·   <b>{Controls.Key(Controls.HandIn)}</b> quick send"));
                 // Hand-in: pick the gift up (E), carry it to your outgoing belt, drop it on (E). Enter = quick hand-in.
-                bool e = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+                bool e = Controls.Interact.WasPressedThisFrame();
                 if (remoteSend) { remoteSend = false; break; }
                 if (IsBigOrder && !UseHandcart) BigOrderHandles(e, panel); // two carriers: Netcode lifts and moves it
                 else if (carryingGift)
                 {
                     CarryGift();
-                    ShowPrompt(OverOutBelt() ? "<b>[E]</b> put it on the belt" : "<b>[E]</b> put it down");
+                    ShowPrompt(OverOutBelt() ? $"<b>[{Controls.Key(Controls.Interact)}]</b> put it on the belt" : $"<b>[{Controls.Key(Controls.Interact)}]</b> put it down");
                     hintText.text = CaptureHint + (blocked
                         ? $"<color=#{PropsHex}><b>{events.Prompt}</b></color>"
-                        : "Carry the gift to <b>your outgoing belt</b> (belt room) and press <b>E</b> on it");
+                        : $"Carry the gift to <b>your outgoing belt</b> (belt room) and press <b>{Controls.Key(Controls.Interact)}</b> on it");
                     if (e && OverOutBelt() && blocked) StartCoroutine(Flash("Fix the emergency first!"));
                     else if (e && OverOutBelt()) break;
                     else if (e) PutGiftDown();
@@ -901,9 +901,9 @@ namespace ElfWorkshop
         {
             if (heldHandle >= 0 && !giftRemote && Vector3.Distance(elf.transform.position, currentToy.transform.position) > 2.5f) SetHandle(-1);
             bool looking = !panel && LookingAtGift() && !wrapStation.TapeEquipped && !wrapStation.UsedInteract;
-            if (giftRemote) ShowPrompt(OverOutBelt() ? "<b>[E]</b> send it" : heldHandle >= 0 ? "carrying together   ·   <b>[E]</b> let go" : null);
-            else if (heldHandle >= 0) ShowPrompt("holding a handle: wait for a teammate   ·   <b>[E]</b> let go");
-            else if (looking) ShowPrompt("<b>[E]</b> grab a handle   ·   needs two elves");
+            if (giftRemote) ShowPrompt(OverOutBelt() ? $"<b>[{Controls.Key(Controls.Interact)}]</b> send it" : heldHandle >= 0 ? $"carrying together   ·   <b>[{Controls.Key(Controls.Interact)}]</b> let go" : null);
+            else if (heldHandle >= 0) ShowPrompt($"holding a handle: wait for a teammate   ·   <b>[{Controls.Key(Controls.Interact)}]</b> let go");
+            else if (looking) ShowPrompt($"<b>[{Controls.Key(Controls.Interact)}]</b> grab a handle   ·   needs two elves");
             if (!e) return;
             if (giftRemote && OverOutBelt()) { SendPressed?.Invoke(); return; }
             if (heldHandle >= 0) { SetHandle(-1); return; }
@@ -1094,8 +1094,8 @@ namespace ElfWorkshop
         string HotGlue()
         {
             if (!events || !events.Blocking || hotGlueLeft <= 0) return "";
-            if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame) { events.ForceFix(); hotGlueLeft--; return ""; }
-            return $"   ·   <b>G</b> Hot Glue ({hotGlueLeft})";
+            if (Controls.HotGlue.WasPressedThisFrame()) { events.ForceFix(); hotGlueLeft--; return ""; }
+            return $"   ·   <b>{Controls.Key(Controls.HotGlue)}</b> Hot Glue ({hotGlueLeft})";
         }
 
         // Between nights: spend coins over the quota. Keys 1-4 buy, click / Enter goes on.
@@ -1360,7 +1360,7 @@ namespace ElfWorkshop
             if (part)
             {
                 bool full = bag.Count >= bagSlots;
-                ShowPrompt(full ? "Bag full: build at your bench first" : $"<b>[E]</b> pick up {part.name}");
+                ShowPrompt(full ? "Bag full: build at your bench first" : $"<b>[{Controls.Key(Controls.Interact)}]</b> pick up {part.name}");
                 if (!full && InteractPressed())
                 {
                     bag.Add(part); Juice.PickedUp(part); part.gameObject.SetActive(false); Sfx.Play("sfx_pop", part.position, 0.7f);
@@ -1369,7 +1369,7 @@ namespace ElfWorkshop
             }
             else if (best)
             {
-                ShowPrompt($"<color=#7CFC8A><b>[E]</b> place {best.name}</color>");
+                ShowPrompt($"<color=#7CFC8A><b>[{Controls.Key(Controls.Interact)}]</b> place {best.name}</color>");
                 if (InteractPressed() || Clicked())
                 {
                     bag.Remove(best);
@@ -1388,8 +1388,8 @@ namespace ElfWorkshop
             if (!inventory) { sb = new StringBuilder("BAG  "); for (int i = 0; i < bagSlots; i++) sb.Append(i < bag.Count && bag[i] ? $"[{bag[i].name}]  " : "[  ]  "); }
             int found = currentToy.Placed + bag.Count;
             hintText.text = CaptureHint + (found < currentToy.Required
-                ? $"Follow the arrow and beams: {found}/{currentToy.Required} parts   ·   <b>E</b> pick up   ·   <b>Shift</b> run\n"
-                : "All parts found! Back to your bench   ·   look at the ghost + <b>E</b>\n") + (inventory ? "" : sb.ToString()); // the strip shows the bag
+                ? $"Follow the arrow and beams: {found}/{currentToy.Required} parts   ·   <b>{Controls.Key(Controls.Interact)}</b> pick up   ·   <b>{Controls.Key(Controls.Sprint)}</b> run\n"
+                : $"All parts found! Back to your bench   ·   look at the ghost + <b>{Controls.Key(Controls.Interact)}</b>\n") + (inventory ? "" : sb.ToString()); // the strip shows the bag
         }
 
         // Big map (Game art's Env_Workshop): Station_N roots with Spawn, ToySpot, PartsDrop, InBelt, OutBelt, FixPanel.
@@ -1531,7 +1531,7 @@ namespace ElfWorkshop
         }
 
         static bool InteractPressed() =>
-            (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) ||
+            Controls.Interact.WasPressedThisFrame() ||
             (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame);
 
         void ShowPrompt(string label)

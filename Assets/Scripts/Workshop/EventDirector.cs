@@ -143,8 +143,8 @@ namespace ElfWorkshop
             if (siren) siren.SetOn(k != Kind.None);
             Prompt = k switch
             {
-                Kind.BeltJam => "BELT JAM!  Run to the Fix panel (repair corner) + <b>E</b>",
-                Kind.PileUp => "GIFT PILE-UP!  Look at each box and hold <b>E</b> to bin it",
+                Kind.BeltJam => $"BELT JAM!  Run to the Fix panel (repair corner) + <b>{Controls.Key(Controls.Interact)}</b>",
+                Kind.PileUp => $"GIFT PILE-UP!  Look at each box and hold <b>{Controls.Key(Controls.Interact)}</b> to bin it",
                 _ => "",
             };
             basePrompt = Prompt;
@@ -243,14 +243,14 @@ namespace ElfWorkshop
             }
             for (int i = 0; i < 2; i++)
             {
-                bool held = at == i && kb != null && kb.eKey.isPressed;
+                bool held = at == i && Controls.Interact.IsPressed();
                 if (held != localHeld[i]) { localHeld[i] = held; ConsoleHeld?.Invoke(i, held); }
                 if (localHeld[i] || remoteHeld[i]) lastHeld[i] = Time.time;
             }
             bool both = Time.time - lastHeld[0] <= TwinGrace && Time.time - lastHeld[1] <= TwinGrace;
             twinTime = both ? twinTime + Time.deltaTime : 0f;
             if (both) FixProgress = twinTime / TwinSeconds;
-            Prompt = at >= 0 ? $"Hold <b>E</b> here while a teammate holds the {(at == 0 ? "right" : "left")} console (2 s)" : basePrompt;
+            Prompt = at >= 0 ? $"Hold <b>{Controls.Key(Controls.Interact)}</b> here while a teammate holds the {(at == 0 ? "right" : "left")} console (2 s)" : basePrompt;
             if (twinTime >= TwinSeconds)
             {
                 SessionLog.Log("jam_fixed_by_two", "BeltJam", FixSeconds - TimeLeft); // Solved() logs the fix itself
@@ -296,7 +296,7 @@ namespace ElfWorkshop
             if (Active == Kind.None || PanelOpen) return;
 
             var kb = Keyboard.current;
-            bool holding = kb != null && kb.eKey.isPressed;
+            bool holding = Controls.Interact.IsPressed();
             Physics.Raycast(aim, out var hit, reach);
             if (Active == Kind.BeltJam)
             {
@@ -304,7 +304,7 @@ namespace ElfWorkshop
                 bool atStation = hit.collider && fixStation && (hit.collider.transform.IsChildOf(fixStation)
                     || new Vector2(hit.point.x - fixStation.position.x, hit.point.z - fixStation.position.z).magnitude < 1.2f); // big map: panel collider lives elsewhere
                 var panel = useGears ? (MonoBehaviour)gears : rewire;
-                if (atStation && panel && kb != null && kb.eKey.wasPressedThisFrame)
+                if (atStation && panel && Controls.Interact.WasPressedThisFrame())
                 {
                     PanelOpen = true;
                     if (useGears) gears.Open(); else rewire.Open();

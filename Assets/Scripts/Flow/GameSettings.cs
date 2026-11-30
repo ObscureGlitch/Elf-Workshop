@@ -36,6 +36,7 @@ namespace ElfWorkshop
             public float crosshairSize = 1f;
             public float screenShake = 1f;
             public bool holdToToggle, subtitles, colourblind;
+            public string bindings = "";      // Controls overrides (Input System JSON), see Controls.cs
             public int guide = 1;              // guide arrow: 0 always on, 1 auto-fade, 2 off (Spec-Onboarding 4)
         }
 
