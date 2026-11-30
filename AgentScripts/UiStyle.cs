@@ -119,6 +119,51 @@ public static class UiStyle
         return string.Join("\n", log);
     }
 
+    // Prefab-instance overrides that still point at LiberationSans (font or its material) beat the prefab's new font,
+    // and a Fredoka font with a LiberationSans material garbles. Remove just those overrides, in nested prefabs and scenes.
+    //   --entry UiStyle.StripOldFontOverrides
+    public static string StripOldFontOverrides()
+    {
+        var log = new List<string>();
+        foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Art", "Assets/Prefabs" }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                int n = 0;
+                foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                    if (t.gameObject != root && PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject)) n += Strip(t.gameObject);
+                if (n > 0) { PrefabUtility.SaveAsPrefabAsset(root, path); log.Add($"{path}: {n} overrides removed"); }
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+        foreach (var guid in AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes" }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            int n = 0;
+            foreach (var go in scene.GetRootGameObjects())
+                foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                    if (PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject)) n += Strip(t.gameObject);
+            if (n > 0) { EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene); }
+            log.Add($"{path}: {n} overrides removed");
+        }
+        return string.Join("\n", log);
+    }
+
+    static int Strip(GameObject instanceRoot)
+    {
+        var mods = PrefabUtility.GetPropertyModifications(instanceRoot);
+        if (mods == null) return 0;
+        var keep = new List<PropertyModification>();
+        foreach (var m in mods)
+            if (!(m.objectReference && AssetDatabase.GetAssetPath(m.objectReference).Contains("LiberationSans"))) keep.Add(m);
+        int removed = mods.Length - keep.Count;
+        if (removed > 0) PrefabUtility.SetPropertyModifications(instanceRoot, keep.ToArray());
+        return removed;
+    }
+
     struct Fonts3 { public TMP_FontAsset display, body; public Material displayOutline, bodyOutline; }
 
     static Fonts3 Load()
@@ -165,6 +210,9 @@ public static class UiStyle
         return string.Join("\n", log);
     }
 
+    public static string ShotsHud() => string.Join("\n", Shot("UI_HUD", 1920, 1080), Shot("UI_Pause", 1920, 1080), Shot("UI_Settings", 1920, 1080),
+        Shot("UI_HUD", 1920, 1200), Shot("UI_Settings", 3840, 2160));
+
     public static string Shot(string prefab, int w, int h)
     {
         var scene = EditorSceneManager.NewPreviewScene();
@@ -189,6 +237,12 @@ public static class UiStyle
             scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 0.5f;
             var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Art/Prefabs/UI/{prefab}.prefab"));
             go.transform.SetParent(canvasGo.transform, false);
+            if (go.GetComponent<Canvas>()) // overlay-canvas prefabs are saved at scale 0 / size 0; Unity sizes them at runtime
+            {
+                var r = (RectTransform)go.transform;
+                r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.sizeDelta = Vector2.zero; r.anchoredPosition = Vector2.zero; r.localScale = Vector3.one;
+            }
+            if (prefab == "UI_HUD") SampleHud(go.transform); // preview copy only, never saved
             // ScaleWithScreenSize reads Screen size, not the RT: size the canvas rect by hand for this shot.
             float s = Mathf.Pow(2, Mathf.Lerp(Mathf.Log(w / 1920f, 2), Mathf.Log(h / 1080f, 2), 0.5f));
             canvas.scaleFactor = s; scaler.enabled = false;
@@ -204,6 +258,15 @@ public static class UiStyle
             return path;
         }
         finally { cam_cleanup(rt); EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Mid-round sample state for HUD shots, strings from vault/Design/UI Text.md.
+    static void SampleHud(Transform hud)
+    {
+        void Set(string path, string text) { var t = hud.Find(path); if (t) t.GetComponent<TMP_Text>().text = text; }
+        Set("RoundText", "Round 2 of 5"); Set("TimerText", "48s"); Set("ScoresText", "Gold Elf  120\nRed Elf  90");
+        Set("HintText", "Parts glow. Follow the light beams!");
+        foreach (var n in new[] { "UI_Crosshair", "UI_Inventory", "UI_QuotaBar" }) { var t = hud.Find(n); if (t) t.gameObject.SetActive(true); }
     }
 
     static void cam_cleanup(RenderTexture rt) { RenderTexture.active = null; rt.Release(); Object.DestroyImmediate(rt); }

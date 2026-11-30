@@ -411,7 +411,9 @@ public static class Imports
         TMPro.TextMeshProUGUI T(string n, Transform parent, string text, float size, Vector2 box, Vector2 pos, Color c)
         {
             var t = R(n, parent, box, pos).gameObject.AddComponent<TMPro.TextMeshProUGUI>();
-            t.text = text; t.fontSize = size; t.color = c; t.fontStyle = TMPro.FontStyles.Bold;
+            t.font = TMPro.TMP_Settings.defaultFontAsset;   // Fredoka (UI.md); its own material, so re-exports keep the UI font
+            t.fontSharedMaterial = t.font ? t.font.material : t.fontSharedMaterial;
+            t.text = text; t.fontSize = size; t.color = c; t.fontStyle = TMPro.FontStyles.Normal;   // Fredoka is already bold
             t.alignment = TMPro.TextAlignmentOptions.Center; t.raycastTarget = false;
             t.outlineWidth = 0.25f; t.outlineColor = new Color32(0x16, 0x20, 0x2E, 255);
             return t;

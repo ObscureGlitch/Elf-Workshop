@@ -19,7 +19,15 @@ namespace ElfWorkshop
 
         public static Data Current { get; private set; } = Load();
 
-        static string FilePath => Path.Combine(Application.persistentDataPath, "save.json");
+        // "-savePath <file>" (Netcode's two-process tests) keeps test runs away from the real player save.
+        internal static string FilePath => ArgAfter("-savePath") ?? Path.Combine(Application.persistentDataPath, "save.json");
+
+        internal static string ArgAfter(string flag) // also used by SessionLog
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, flag);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
 
         static Data Load()
         {
