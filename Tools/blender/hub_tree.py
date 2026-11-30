@@ -40,6 +40,7 @@ def G(n):
 
 PINE = "2E7D3E"          # Palette.ElfPrimary: the tree reads as "the elves' colour"
 PINE_DARK = "1F5A2C"
+PINE_LIGHT = "4A9E58"
 GOLD, RED, CREAM, BLUE, WHITE = "F5C542", "D2393D", "F1E3C8", "5AA0FF", "FFF4D8"
 BULB_COLS = [GOLD, RED, "3CB05A", BLUE]
 
@@ -62,6 +63,10 @@ for k in range(TIERS):
             a = math.atan2(v.co.y, v.co.x)
             f = 1 + 0.16 * math.sin(a * (10 - k // 3))
             v.co.x *= f; v.co.y *= f; v.co.z -= 0.22 * (0.5 + 0.5 * math.sin(a * (10 - k // 3)))
+    o.data.materials.append(mat(PINE_LIGHT))   # v2.1 value separation: upper ~45% of each tier is a lighter, sunlit green
+    for poly in o.data.polygons:
+        if poly.center.z > hgt * 0.05:
+            poly.material_index = 1
     ring(f"Tier Shade {k}", rad * 0.93, 0.16 * (1 - t) + 0.08, (0, 0, z + 0.05), mat(PINE_DARK), seg=32, parent=G("Tree_Body"))
     tiers.append((z, hgt, rad))
     z += hgt * 0.62
@@ -70,39 +75,50 @@ TOP = z + 0.6
 # ---------------------------------------------------------------- bulbs on every skirt, banded by height (10 bands)
 BANDS = 10
 for k, (tz, th, tr) in enumerate(tiers):
-    n = max(8, int(tr * 6.5))
-    for j in range(n):
-        a = j / n * math.tau + k * 0.37
-        p = (math.cos(a) * tr * 0.97, math.sin(a) * tr * 0.97, tz - 0.02)
-        band = min(BANDS - 1, int(p[2] / TREE_H * BANDS))
-        c = BULB_COLS[(j + k) % 4]
-        ball("Bulb", 0.16 if k < 4 else 0.13, p, mat(c, glow=6.0), scale=(1, 1, 1.25), seg=8, parent=G(f"Bulbs_B{band}"))
-        ball("Bulb", 0.16 if k < 4 else 0.13, p, mat(c), scale=(1, 1, 1.25), seg=8, parent=G(f"BulbsDim_B{band}"))
+    clusters = max(4, int(tr * 1.6))   # v2.1: bulbs come in little clusters of 3 (varied size), not an even sprinkle
+    for j in range(clusters):
+        a0 = j / clusters * math.tau + k * 0.9 + random.uniform(-0.2, 0.2)
+        for q, (da, dz, s) in enumerate(((0, 0, 0.18), (0.09, -0.12, 0.13), (-0.08, -0.1, 0.11))):
+            a = a0 + da
+            p = (math.cos(a) * tr * 0.97, math.sin(a) * tr * 0.97, tz - 0.02 + dz)
+            band = min(BANDS - 1, int(p[2] / TREE_H * BANDS))
+            c = BULB_COLS[(j + k + q) % 4]
+            sz = s * (1.0 if k < 4 else 0.8)
+            ball("Bulb", sz, p, mat(c, glow=6.0), scale=(1, 1, 1.25), seg=8, parent=G(f"Bulbs_B{band}"))
+            ball("Bulb", sz, p, mat(c), scale=(1, 1, 1.25), seg=8, parent=G(f"BulbsDim_B{band}"))
 
 # ---------------------------------------------------------------- spiral garland (dark + lit copies)
 pts, rads = [], []
-turns, steps = 4.5, 120
+turns, steps = 3.5, 140
 for i in range(steps + 1):
     t = i / steps
     zz = 2.2 + t * (TOP - 3.4)
     # radius follows the cone surface at that height
-    rr = 4.25 * (1 - (zz - 1.75) / (TOP - 1.75)) + 0.45
+    rr = 4.25 * (1 - (zz - 1.75) / (TOP - 1.75)) + 0.15   # hugs the tiers so it reads wrapped, not a coil around them
     a = t * turns * math.tau
+    zz -= 0.35 * abs(math.sin(a * 2.5))   # swags between tie points
     pts.append((math.cos(a) * rr, math.sin(a) * rr, zz))
-    rads.append(0.07)
-kit.tube("Garland", pts, rads, mat("C9A227"), parent=G("Tree_Garland"), res=6, sides=6)
-kit.tube("Garland", pts, rads, mat(GOLD, glow=1.6), parent=G("Tree_GarlandLit"), res=6, sides=6)
+    rads.append(0.05)
+# v2.1: a soft felt garland rope (always there), gold beads along it, and warm bulbs ON it that light up at 100%
+kit.tube("Garland", pts, rads, mat(RED, tex="Felt"), parent=G("Tree_GarlandRope"), res=6, sides=8)
+for i in range(0, len(pts), 3):
+    ball("Garland Bead", 0.075, pts[i], mat(GOLD, gloss=True), seg=8, parent=G("Tree_GarlandRope"))
+for i in range(1, len(pts), 6):
+    ball("Garland Bulb", 0.09, pts[i], mat("FFE6A8"), seg=8, parent=G("Tree_Garland"))
+    ball("Garland Bulb", 0.09, pts[i], mat("FFE6A8", glow=6.0), seg=8, parent=G("Tree_GarlandLit"))
 
 # ---------------------------------------------------------------- baubles (plain + glowing copies) and the earned-ornament slots
-for i in range(36):
-    zz = random.uniform(2.4, TOP - 1.6)
+for i in range(6):   # v2.1: 6 clusters of 3 bigger baubles (odd groups, varied size), not an even sprinkle
+    zz = 2.8 + i / 5 * (TOP - 5.0)
     rr = 4.2 * (1 - (zz - 1.75) / (TOP - 1.75)) + 0.5
-    a = random.uniform(0, math.tau)
-    p = (math.cos(a) * rr * 0.92, math.sin(a) * rr * 0.92, zz - 0.4)
-    c = random.choice([RED, GOLD, CREAM, BLUE])
-    s = random.uniform(0.22, 0.32)
-    ball("Bauble", s, p, mat(c, gloss=True), seg=10, parent=G("Tree_Ornaments"))
-    ball("Bauble", s, p, mat(c, glow=2.5), seg=10, parent=G("Tree_OrnamentsLit"))
+    a0 = i * 2.2 + random.uniform(-0.3, 0.3)
+    c = [RED, GOLD, CREAM, BLUE, RED, GOLD][i]
+    for q, (da, dz, s) in enumerate(((0, 0, 0.38), (0.12, -0.32, 0.27), (-0.1, -0.28, 0.22))):
+        a = a0 + da
+        p = (math.cos(a) * rr * 0.92, math.sin(a) * rr * 0.92, zz - 0.4 + dz)
+        cc = c if q == 0 else random.choice([RED, GOLD, CREAM])
+        ball("Bauble", s, p, mat(cc, gloss=True), seg=12, parent=G("Tree_Ornaments"))
+        ball("Bauble", s, p, mat(cc, glow=2.5), seg=12, parent=G("Tree_OrnamentsLit"))
 for i in range(30):   # spread evenly up the tree, low first: the tree "fills up" over a run
     t = (i + 0.5) / 30
     zz = 2.3 + t * (TOP - 4.2)
