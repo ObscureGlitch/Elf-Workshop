@@ -541,7 +541,7 @@ namespace ElfWorkshop
             }
             bannerText.text = scavenging ? "<b>Find the parts!</b>" : $"New order: <b>{Nice(prefab.name)}</b>!"; // the TV shows the wanted toy
             if ((round == 3 || round == 5) && ProjectedCoins(0, DoneRounds) < quota * 0.9f) // Spec-Rounds-M1 6
-            { bannerText.text += "\n<color=#F5A623><b>Quota in danger!</b></color>"; if (tv) tv.Flash("Quota in danger!"); }
+            { bannerText.text += "\n<color=#F5A623><b>Quota in danger!</b></color>"; if (tv) tv.Flash("Quota in danger!"); SessionLog.Log("quota_danger", $"round {round}", TeamCoins()); }
             yield return new WaitForSeconds(1.5f);
             bannerText.text = "";
 
@@ -818,6 +818,7 @@ namespace ElfWorkshop
         // Co-op hand-off hooks (vault/Tech/Net-Coop-M1.md, Job 1 Big Order): GiftReady fires when the elf lifts the
         // wrapped gift; Netcode may then freeze the local copy and drive it with the host's pose until it's sent.
         public event System.Action<Transform> GiftReady;
+        public bool IsBigOrder { get; private set; }   // the current gift is a two-carrier Big Order (set by the Big Order round; none yet)
         bool giftRemote, remoteSend;
 
         // ---- Stage clocks, soft fails, closing bell (vault/Design/Spec-Rounds-M1.md) ----------------------------
