@@ -54,20 +54,80 @@ namespace ElfWorkshop
             if (clock > earned * popGap + popSeconds) clock = -1f;
         }
 
-        // Finale payoff: each star lands with a confetti puff over its side of the view; the last one gets the big
-        // burst and a gold shine (all three stars: bigger still). World-space, behind the UI. Switch: Juice.ScoreFx.
+        // Finale payoff (Game art review of PR #16): flat paper cards, not cubes. Each star's landing drops a flurry from
+        // above the view on its side (the centre star splits left and right), so the stars stay clear; the last earned
+        // star adds a sideways fan from behind the star row (bigger for 3 stars) and a gold shine. Mostly cream and gold,
+        // red and pine green as accents. World-space, behind the overlay UI. Switch: Juice.ScoreFx.
+        static ParticleSystem cards;
+        static readonly Color[] CardColours = { Palette.Walls, Palette.Walls, Palette.Walls, Palette.Accent, Palette.Accent, Palette.Accent, Palette.Props, Palette.ElfPrimary };
+        static readonly Vector3 CardSize = new Vector3(0.03f, 0.048f, 0.0015f);   // 1:1.6 paper card, about crosshair size at 2.5 m
+
         void Celebrate(int star)
         {
             if (!Juice.ScoreFx) return;
             var cam = ViewCamera();
-            if (!cam) return;
+            var ps = Cards();
+            if (!cam || !ps) return;
             var t = cam.transform;
-            var above = t.position + t.forward * 2.2f + t.up * 0.9f;
-            bool last = star == earned - 1;
-            var fx = FxPool.Play("FX_Confetti", above + t.right * (star - 1) * 0.7f);
-            if (!last || !fx) return;
-            fx.Emit(FxQuality.Count(earned == 3 ? 160 : 80));
-            FxPool.Play("FX_StarShine", above);
+            float side = star - 1;   // -1, 0, 1: which star of the row
+            var top = t.position + t.forward * 2.6f + t.up * 1.9f;   // just above the top of the view
+            int n = FxQuality.Count(26);
+            for (int k = 0; k < n; k++)
+            {
+                float s = side != 0f ? side : (k % 2 == 0 ? -1f : 1f);   // the middle star's flurry falls either side of it
+                var at = top + t.right * (s * Random.Range(0.6f, 1.6f)) + t.forward * Random.Range(-0.3f, 0.6f);
+                Card(ps, at, t.right * (s * Random.Range(0.05f, 0.35f)) - t.up * Random.Range(0.1f, 0.35f));
+            }
+            if (star != earned - 1) return;
+            var behind = t.position + t.forward * 3.8f + t.up * 1.1f;   // behind the star row: fans out sideways
+            int big = FxQuality.Count(earned == 3 ? 130 : 70);
+            for (int k = 0; k < big; k++)
+            {
+                float s = k % 2 == 0 ? -1f : 1f;
+                Card(ps, behind + Random.insideUnitSphere * 0.15f,
+                     t.right * (s * Random.Range(1.6f, 3.2f)) + t.up * Random.Range(0.6f, 1.8f) + t.forward * Random.Range(-0.3f, 0.3f));
+            }
+            FxPool.Play("FX_StarShine", t.position + t.forward * 2.2f + t.up * 0.9f);
+        }
+
+        static void Card(ParticleSystem ps, Vector3 at, Vector3 velocity)
+        {
+            var p = new ParticleSystem.EmitParams
+            {
+                position = at, velocity = velocity,
+                startSize3D = CardSize * Random.Range(0.85f, 1.15f),
+                rotation3D = new Vector3(Random.Range(0f, 360f), Random.Range(0f, 360f), Random.Range(0f, 360f)),
+                startColor = CardColours[Random.Range(0, CardColours.Length)],
+            };
+            ps.Emit(p, 1);
+        }
+
+        // One long-lived copy of FX_Confetti (its mesh and material), retuned to flutter: slow fall, drag, tumble, a little noise.
+        static ParticleSystem Cards()
+        {
+            if (cards) return cards;
+            var prefab = Resources.Load<ParticleSystem>("FX/FX_Confetti");
+            if (!prefab) return null;
+            cards = Instantiate(prefab);
+            cards.name = "Finale Cards";
+            var main = cards.main;
+            main.loop = false; main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = 3.4f; main.gravityModifier = 0.12f;
+            main.startSize3D = true; main.startRotation3D = true;
+            main.maxParticles = FxQuality.Cap(320);
+            var emission = cards.emission; emission.enabled = false;
+            var colour = cards.colorOverLifetime; colour.enabled = false;
+            var size = cards.sizeOverLifetime; size.enabled = false;
+            var spin = cards.rotationOverLifetime;
+            spin.enabled = true; spin.separateAxes = true;
+            spin.x = new ParticleSystem.MinMaxCurve(-7f, 7f); spin.y = new ParticleSystem.MinMaxCurve(-4f, 4f); spin.z = new ParticleSystem.MinMaxCurve(-6f, 6f);
+            var drag = cards.limitVelocityOverLifetime;
+            drag.enabled = true; drag.limit = 50f; drag.drag = 1.4f;   // paper: quick to lose its burst speed, slow terminal fall
+            var noise = cards.noise;
+            noise.enabled = true; noise.strength = 0.35f; noise.frequency = 0.6f; noise.scrollSpeed = 0.4f;
+            noise.quality = ParticleSystemNoiseQuality.Low;
+            return cards;
         }
 
         // Camera.main can be null in first person (the elf camera is untagged): take the top enabled camera.
