@@ -49,9 +49,34 @@ namespace ElfWorkshop
                     Sfx.Play(i == 2 ? "sfx_score_great" : "sfx_pop", null, 0.8f, 0f, 1f + 0.15f * i); // rising pops, a fanfare on 3
                 float x = Mathf.Clamp01((clock - start) / popSeconds);
                 big[i].rectTransform.localScale = clock < start ? Vector3.zero : Vector3.one * Stamp(x);
-                if (before < start + popSeconds * 0.5f && clock >= start + popSeconds * 0.5f) Juice.Kick(0.25f);
+                if (before < start + popSeconds * 0.5f && clock >= start + popSeconds * 0.5f) { Juice.Kick(0.25f); Celebrate(i); }
             }
             if (clock > earned * popGap + popSeconds) clock = -1f;
+        }
+
+        // Finale payoff: each star lands with a confetti puff over its side of the view; the last one gets the big
+        // burst and a gold shine (all three stars: bigger still). World-space, behind the UI. Switch: Juice.ScoreFx.
+        void Celebrate(int star)
+        {
+            if (!Juice.ScoreFx) return;
+            var cam = ViewCamera();
+            if (!cam) return;
+            var t = cam.transform;
+            var above = t.position + t.forward * 2.2f + t.up * 0.9f;
+            bool last = star == earned - 1;
+            var fx = FxPool.Play("FX_Confetti", above + t.right * (star - 1) * 0.7f);
+            if (!last || !fx) return;
+            fx.Emit(FxQuality.Count(earned == 3 ? 160 : 80));
+            FxPool.Play("FX_StarShine", above);
+        }
+
+        // Camera.main can be null in first person (the elf camera is untagged): take the top enabled camera.
+        static Camera ViewCamera()
+        {
+            if (Camera.main) return Camera.main;
+            Camera best = null;
+            foreach (var c in Camera.allCameras) if (!best || c.depth > best.depth) best = c;
+            return best;
         }
 
         void Build()

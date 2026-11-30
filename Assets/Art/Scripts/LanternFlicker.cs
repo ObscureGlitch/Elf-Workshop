@@ -24,6 +24,7 @@ namespace ElfWorkshop
         readonly List<Color> baseGlow = new List<Color>();
         MaterialPropertyBlock block;
         float clock = Seconds;   // >= Seconds: idle
+        bool rescan;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -35,13 +36,19 @@ namespace ElfWorkshop
 
         static void Spawn(Scene scene, LoadSceneMode mode)
         {
-            if (mode == LoadSceneMode.Single || !FindAnyObjectByType<LanternFlicker>())
-                new GameObject("Lantern Flicker").AddComponent<LanternFlicker>();
+            var live = FindAnyObjectByType<LanternFlicker>();
+            if (mode == LoadSceneMode.Additive && live) { live.rescan = true; return; }   // e.g. Env_Hub arriving after us
+            new GameObject("Lantern Flicker").AddComponent<LanternFlicker>();
         }
 
-        void Start()
+        void Start() => Scan();
+
+        // (Re)collects lights and glow meshes; runs again a frame after any additive scene load.
+        void Scan()
         {
-            block = new MaterialPropertyBlock();
+            if (clock < Seconds) { Apply(1f); clock = Seconds; }   // never rescan mid-dip
+            block ??= new MaterialPropertyBlock();
+            lights.Clear(); baseIntensity.Clear(); glows.Clear(); baseGlow.Clear();
             foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude))
                 if (l.type == LightType.Point) { lights.Add(l); baseIntensity.Add(l.intensity); }
             foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
@@ -90,6 +97,7 @@ namespace ElfWorkshop
 
         void Update()
         {
+            if (rescan) { rescan = false; Scan(); }
             if (clock >= Seconds) return;
             clock += Time.deltaTime;
             Apply(clock >= Seconds ? 1f : Level(clock));
