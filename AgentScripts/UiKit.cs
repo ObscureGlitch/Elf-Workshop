@@ -103,6 +103,168 @@ public static class UiKit
         return string.Join("\n", log);
     }
 
+    // ---------- HUD (UI_HUD): corner chips, stage strip, quota markers + tag. HudRefs keeps the same TMP components. ----------
+    //   --entry UiKit.SkinHud
+    public static string SkinHud()
+    {
+        const string path = UiDir + "/UI_HUD.prefab";
+        var display = AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/Art/Fonts/Fredoka-Bold SDF.asset");
+        var body = AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/Art/Fonts/Nunito-ExtraBold SDF.asset");
+        var bodyOutline = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Fonts/Nunito-ExtraBold SDF Outline.mat");
+        var root = PrefabUtility.LoadPrefabContents(path);
+        try
+        {
+            var h = root.GetComponent<ElfWorkshop.HudRefs>();
+            var hud = root.transform;
+
+            // Round: single-line pill, top-left. Ink Fredoka on cream.
+            Chip(hud, "RoundChip", h.roundText, "T_Kit_PillCream", new Vector2(0, 1), new Vector2(32, -32), new RectOffset(28, 28, 10, 10));
+            Style(h.roundText, display, display.material, 32, TMPro.TextAlignmentOptions.Left);
+            // Scores: card, bottom-left. Elf names keep their hat colours; the ink outline keeps gold/red readable on cream.
+            Chip(hud, "ScoresChip", h.scoresText, "T_Kit_Card", new Vector2(0, 0), new Vector2(32, 32), new RectOffset(24, 24, 16, 12));
+            Style(h.scoresText, body, bodyOutline, 28, TMPro.TextAlignmentOptions.BottomLeft);
+
+            // Stage strip top-right, the clock chip (timerText: stage clock, late and bell lines) under it.
+            StageStrip(hud, body);
+            Chip(hud, "TimerChip", h.timerText, "T_Kit_Card", new Vector2(1, 1), new Vector2(-32, -112), new RectOffset(24, 24, 12, 12));
+            Style(h.timerText, body, bodyOutline, 40, TMPro.TextAlignmentOptions.TopRight);
+
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+
+        // UI_QuotaBar is nested in UI_HUD: edit its own prefab (no instance overrides, and children can't be re-parented there).
+        const string qpath = UiDir + "/UI_QuotaBar.prefab";
+        var q = PrefabUtility.LoadPrefabContents(qpath);
+        try { QuotaMarkers(q.GetComponent<ElfWorkshop.QuotaBar>(), body); PrefabUtility.SaveAsPrefabAsset(q, qpath); }
+        finally { PrefabUtility.UnloadPrefabContents(q); }
+        return $"{path}: chips (round, scores, timer) + stage strip\n{qpath}: star markers, label tag, danger sticker";
+    }
+
+    static void Style(TMPro.TMP_Text t, TMPro.TMP_FontAsset font, Material mat, float size, TMPro.TextAlignmentOptions align)
+    {
+        t.font = font; t.fontSharedMaterial = mat; t.fontSize = size; t.enableAutoSizing = false;
+        t.color = Palette.ElfLeather; t.alignment = align; t.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+        t.fontStyle = TMPro.FontStyles.Normal; t.transform.localRotation = Quaternion.identity; // never tilt what's read under pressure
+    }
+
+    // Wraps a HUD text in a gift-tag chip that sizes to the text and hides when the text is empty.
+    static RectTransform Chip(Transform parent, string name, TMPro.TMP_Text text, string sprite, Vector2 corner, Vector2 pos, RectOffset pad)
+    {
+        var existing = Find(parent, name);
+        var chip = existing ? (RectTransform)existing : (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+        if (!existing) { chip.SetParent(parent, false); chip.SetSiblingIndex(text.transform.GetSiblingIndex()); }
+        chip.anchorMin = chip.anchorMax = chip.pivot = corner; chip.anchoredPosition = pos;
+        var img = chip.GetComponent<UnityEngine.UI.Image>(); if (!img) img = chip.gameObject.AddComponent<UnityEngine.UI.Image>();
+        Kit(img, sprite); img.color = Color.white; img.raycastTarget = false;
+        Shadow(chip.gameObject);
+        var hl = chip.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>(); if (!hl) hl = chip.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        hl.padding = pad; hl.childControlWidth = hl.childControlHeight = true; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
+        hl.childAlignment = corner.x > 0.5f ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+        var fit = chip.GetComponent<UnityEngine.UI.ContentSizeFitter>(); if (!fit) fit = chip.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>();
+        fit.horizontalFit = fit.verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+        text.transform.SetParent(chip, false);
+        var tc = chip.GetComponent<ElfWorkshop.TextChip>(); if (!tc) tc = chip.gameObject.AddComponent<ElfWorkshop.TextChip>();
+        var so = new SerializedObject(tc);
+        so.FindProperty("text").objectReferenceValue = text;
+        var b = so.FindProperty("backing"); b.arraySize = 1; b.GetArrayElementAtIndex(0).objectReferenceValue = img;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return chip;
+    }
+
+    static void StageStrip(Transform hud, TMPro.TMP_FontAsset body)
+    {
+        string[] names = { "Hunt", "Build", "Wrap", "Send" };
+        var old = Find(hud, "StageStrip");
+        if (old) UnityEngine.Object.DestroyImmediate(old.gameObject); // rebuilt fresh each run
+        var rt = (RectTransform)new GameObject("StageStrip", typeof(RectTransform)).transform;
+        rt.SetParent(hud, false);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1); rt.anchoredPosition = new Vector2(-32, -32);
+        var hl = rt.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>(); hl.spacing = 8;
+        hl.childControlWidth = hl.childControlHeight = false; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
+        var fit = rt.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>(); fit.horizontalFit = fit.verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+        var pills = new UnityEngine.UI.Image[4]; var labels = new TMPro.TMP_Text[4]; var checks = new GameObject[4]; var glasses = new GameObject[4];
+        var glass = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/T_Hourglass.png");
+        for (int i = 0; i < 4; i++)
+        {
+            var p = (RectTransform)new GameObject("Stage_" + names[i], typeof(RectTransform)).transform;
+            p.SetParent(rt, false); p.sizeDelta = new Vector2(136, 64);
+            var img = p.gameObject.AddComponent<UnityEngine.UI.Image>(); Kit(img, "T_Kit_PillCream"); img.raycastTarget = false;
+            Shadow(p.gameObject);
+            var lt = (RectTransform)new GameObject("Label", typeof(RectTransform)).transform; lt.SetParent(p, false);
+            lt.anchorMin = Vector2.zero; lt.anchorMax = Vector2.one; lt.offsetMin = new Vector2(16, 0); lt.offsetMax = new Vector2(-16, 0);
+            var t = lt.gameObject.AddComponent<TMPro.TextMeshProUGUI>(); t.text = names[i]; t.raycastTarget = false;
+            Style(t, body, body.material, 26, TMPro.TextAlignmentOptions.Center);
+            checks[i] = Badge(p, "Done", Get("T_Kit_Check"));
+            glasses[i] = Badge(p, "Late", glass);
+            pills[i] = img; labels[i] = t;
+        }
+        var ss = rt.gameObject.AddComponent<ElfWorkshop.StageStrip>();
+        var so = new SerializedObject(ss);
+        void Arr(string n, UnityEngine.Object[] v) { var a = so.FindProperty(n); a.arraySize = v.Length; for (int i = 0; i < v.Length; i++) a.GetArrayElementAtIndex(i).objectReferenceValue = v[i]; }
+        Arr("pills", pills); Arr("labels", labels); Arr("checks", checks); Arr("hourglasses", glasses);
+        so.FindProperty("idle").objectReferenceValue = Get("T_Kit_PillCream");
+        so.FindProperty("current").objectReferenceValue = Get("T_Kit_PillGreen");
+        so.FindProperty("late").objectReferenceValue = Get("T_Kit_PillRed");
+        so.FindProperty("inkText").colorValue = Palette.ElfLeather;
+        so.FindProperty("creamText").colorValue = Palette.Walls;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // Small round sticker on a pill's top-right corner (check = done, hourglass = over par). Hidden by default.
+    static GameObject Badge(Transform pill, string name, Sprite sprite)
+    {
+        var b = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+        b.SetParent(pill, false);
+        b.anchorMin = b.anchorMax = new Vector2(1, 1); b.pivot = new Vector2(0.5f, 0.5f); b.anchoredPosition = new Vector2(-8, -8); b.sizeDelta = new Vector2(36, 36);
+        var bg = b.gameObject.AddComponent<UnityEngine.UI.Image>(); bg.sprite = Get("T_Kit_Knob"); bg.raycastTarget = false;
+        var ic = (RectTransform)new GameObject("Icon", typeof(RectTransform)).transform; ic.SetParent(b, false);
+        ic.anchorMin = Vector2.zero; ic.anchorMax = Vector2.one; ic.offsetMin = new Vector2(5, 5); ic.offsetMax = new Vector2(-5, -5);
+        var img = ic.gameObject.AddComponent<UnityEngine.UI.Image>(); img.sprite = sprite; img.preserveAspect = true; img.raycastTarget = false;
+        b.gameObject.SetActive(false);
+        return b.gameObject;
+    }
+
+    // Star markers at 100/125/150% of quota (the fill spans 0..150%), and the label moved onto a tag hanging under the bar.
+    static void QuotaMarkers(ElfWorkshop.QuotaBar bar, TMPro.TMP_FontAsset body)
+    {
+        var t = bar.transform;
+        var fill = (RectTransform)t.Find("Fill");
+        var old = t.Find("Markers"); if (old) UnityEngine.Object.DestroyImmediate(old.gameObject);
+        var markers = (RectTransform)new GameObject("Markers", typeof(RectTransform)).transform;
+        markers.SetParent(t, false); markers.SetSiblingIndex(fill.GetSiblingIndex() + 1);
+        markers.anchorMin = fill.anchorMin; markers.anchorMax = fill.anchorMax; markers.pivot = fill.pivot;
+        markers.anchoredPosition = fill.anchoredPosition; markers.sizeDelta = fill.sizeDelta;
+        var star = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/T_Star.png");
+        float[] at = { 1f / ElfWorkshop.QuotaBar.Range, 1.25f / ElfWorkshop.QuotaBar.Range, 1f };
+        for (int i = 0; i < at.Length; i++)
+        {
+            var m = (RectTransform)new GameObject($"Star{i + 1}", typeof(RectTransform)).transform; m.SetParent(markers, false);
+            m.anchorMin = m.anchorMax = new Vector2(at[i], 0.5f); m.pivot = new Vector2(0.5f, 0.5f); m.sizeDelta = new Vector2(6, fill.sizeDelta.y);
+            m.anchoredPosition = new Vector2(i == 2 ? -3 : 0, 0);
+            var tick = m.gameObject.AddComponent<UnityEngine.UI.Image>(); tick.color = Palette.ElfLeather; tick.raycastTarget = false;
+            for (int s = 0; s <= i; s++) // 1, 2, 3 small stars under the tick: a count, not a colour
+            {
+                var st = (RectTransform)new GameObject("Star", typeof(RectTransform)).transform; st.SetParent(m, false);
+                st.anchorMin = st.anchorMax = new Vector2(0.5f, 0f); st.sizeDelta = new Vector2(24, 24);
+                st.anchoredPosition = new Vector2((s - i * 0.5f) * 20f, -16f);
+                var si = st.gameObject.AddComponent<UnityEngine.UI.Image>(); si.sprite = star; si.preserveAspect = true; si.raycastTarget = false;
+            }
+        }
+        // Label tag hangs under the bar (the bar sits at the top edge, so "above" would be off screen).
+        var labelT = t.Find("Label"); if (!labelT) labelT = Find(t, "Label");
+        var label = labelT.GetComponent<TMPro.TMP_Text>();
+        var tag = Chip(t, "LabelTag", label, "T_Kit_PillCream", new Vector2(0.5f, 0f), Vector2.zero, new RectOffset(24, 24, 8, 8));
+        tag.pivot = new Vector2(0.5f, 1f); tag.anchoredPosition = new Vector2(0, -40);
+        tag.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+        Style(label, body, body.material, 26, TMPro.TextAlignmentOptions.Center);
+        // Danger sticker (broken bauble) on the bar's right end; QuotaBar shows it at projected 0 stars.
+        var dOld = t.Find("Danger"); if (dOld) UnityEngine.Object.DestroyImmediate(dOld.gameObject);
+        var d = Badge(t, "Danger", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/T_BrokenBauble.png"));
+        var drt = (RectTransform)d.transform; drt.anchorMin = drt.anchorMax = new Vector2(1, 0.5f); drt.anchoredPosition = new Vector2(8, 0); drt.sizeDelta = new Vector2(56, 56);
+        var so = new SerializedObject(bar); so.FindProperty("danger").objectReferenceValue = d; so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
     static void SettingsLayout(Transform root, TMPro.TMP_FontAsset display, TMPro.TMP_FontAsset body)
     {
         var panel = Find(root, "panel");
