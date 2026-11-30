@@ -280,7 +280,11 @@ namespace ElfWorkshop
         }
 
         // Back to the title without reloading the scene (a reload trips URP keyword-space errors in the Editor).
-        void LeaveNight()
+        void LeaveNight() => ReturnToTitle();
+
+        // Back to the title in place (no scene reload: that trips URP keyword-space errors in the Editor).
+        // Netcode's host-left path calls this with leaveSession = false (the session is already gone).
+        public void ReturnToTitle(bool leaveSession = true)
         {
             SetPaused(false);
             StopAllCoroutines();                         // the night, the turn and any belt ride
@@ -289,10 +293,10 @@ namespace ElfWorkshop
             if (wrapStation) wrapStation.End();
             if (carrier) carrier.Drop();
             if (currentToy) { Destroy(currentToy.gameObject); currentToy = null; }
-            carryingGift = false; bag.Clear();
+            carryingGift = giftRemote = remoteSend = false; bag.Clear();
             if (shopUI) shopUI.SetActive(false);
             if (cancelledUI) cancelledUI.SetActive(false);
-            if (Online) StartCoroutine(Await(online.Leave()));
+            if (Online && leaveSession) StartCoroutine(Await(online.Leave()));
             SessionLog.Log("leave_night", $"night {night}");
             StartCoroutine(Loop());                     // Title clears the HUD, podium and stars
         }
