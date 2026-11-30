@@ -44,10 +44,11 @@ FAMILIES = {
     "Felt":    {"roughness": 0.95, "metallic": 0.0},
     "Wood":    {"roughness": 0.70, "metallic": 0.0},
     "Paint":   {"roughness": 0.70, "metallic": 0.0},
+    "Stone":   {"roughness": 0.85, "metallic": 0.0},
     "Lacquer": {"roughness": 0.45, "metallic": 0.0},
     "Metal":   {"roughness": 0.35, "metallic": 0.8},
 }
-FAMILY_NAMES = {"Felt": "MT_Felt_{}", "Wood": "MT_Wood_{}", "Paint": "M_{}", "Lacquer": "M_{}_Gloss", "Metal": "M_{}"}
+FAMILY_NAMES = {"Felt": "MT_Felt_{}", "Wood": "MT_Wood_{}", "Stone": "MT_Stone_{}", "Paint": "M_{}", "Lacquer": "M_{}_Gloss", "Metal": "M_{}"}
 
 def palette():
     """Ordered [(name, (r, g, b))] from Assets/Scripts/Palette.cs; arrays become Name0..NameN."""

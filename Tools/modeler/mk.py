@@ -172,6 +172,55 @@ def ball(name, radius, color="Walls", family="Felt", at=(0, 0, 0), squash=(1, 1,
     return paint(o, color, family)
 
 
+def extrude(name, outline, depth, color="Walls", family="Paint", at=(0, 0, 0), hero=False, bevel=True, glow=0.0):
+    """Extrude a closed 2D outline [(x, z), ...] (counter-clockwise, seen from the front) back along +Y by depth.
+    The front face sits at y = 0 and faces -Y... rotate or place as needed. Bevelled by rule like box()."""
+    bm = bmesh.new()
+    front = [bm.verts.new((x, 0.0, z)) for x, z in outline]
+    face = bm.faces.new(front)
+    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
+    bmesh.ops.translate(bm, verts=[e for e in ext["geom"] if isinstance(e, bmesh.types.BMVert)], vec=(0, depth, 0))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = _obj(name, me); o.location = at
+    xs = [x for x, _ in outline]; zs = [z for _, z in outline]
+    _finish(o, (max(xs) - min(xs), depth, max(zs) - min(zs)), hero, bevel=bevel)
+    return paint(o, color, family, glow)
+
+
+def arch_outline(w, h, segs=10):
+    """A door/oven-mouth outline: straight sides up to h - w/2, then a half-circle top. Width w, total height h."""
+    r = w / 2; hs = h - r
+    pts = [(-r, 0.0), (r, 0.0), (r, hs)]
+    pts += [(r * math.cos(math.pi * i / segs), hs + r * math.sin(math.pi * i / segs)) for i in range(1, segs)]
+    pts += [(-r, hs)]
+    return pts
+
+
+def ribbon(name, path_xz, width, thickness, color="ElfPrimary", family="Felt", at=(0, 0, 0)):
+    """A soft strip (a tea towel, a cloth, a strap) following a path in the XZ plane, width along Y, given thickness."""
+    bm = bmesh.new()
+    rows = []
+    for x, z in path_xz:
+        rows.append([bm.verts.new((x, -width / 2, z)), bm.verts.new((x, width / 2, z))])
+    for a, b in zip(rows, rows[1:]):
+        bm.faces.new((a[0], b[0], b[1], a[1]))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = _obj(name, me); o.location = at
+    so = o.modifiers.new("MK_Thick", "SOLIDIFY"); so.thickness = thickness; so.offset = 1.0
+    _finish(o, (width, width, thickness * 4), bevel=False)
+    return paint(o, color, family)
+
+
+def empty(name, at=(0, 0, 0)):
+    """A named empty: LIGHT_<hex>_<intensity>_<range> becomes a real light in Unity (Imports.cs), others are anchors."""
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.location = at
+    e.empty_display_size = 0.1
+    return e
+
+
 def group(name, children, at=(0, 0, 0)):
     """An empty parent (a named pivot), e.g. a lid hinge or an arm at the shoulder."""
     e = bpy.data.objects.new(name, None)
@@ -236,3 +285,40 @@ def export(root_name, objs, fbx_path, cls=None):
                              use_custom_props=False, bake_space_transform=False, object_types={"EMPTY", "MESH"},
                              add_leaf_bones=False, path_mode="STRIP")
     return note
+
+
+def review_render(path, elf_ref=True, size=(1920, 820), back=6.0):
+    """Orthographic review shot of everything in the scene on a warm ground, optionally beside the 1.30 m elf base
+    (ART_DIRECTION v2 §11: every asset is screenshotted beside the elf before import)."""
+    sc = bpy.context.scene
+    if elf_ref and not bpy.data.objects.get("KIT_ElfBase"):
+        kit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kit", "StyleKit.blend")
+        with bpy.data.libraries.load(kit, link=False) as (src, dst):
+            dst.collections = [c for c in src.collections if c == "ElfBase"]
+        for c in dst.collections:
+            sc.collection.children.link(c)
+        lo, hi = bounds([o for o in sc.objects if o.type == "MESH" and not o.users_collection[0].name.startswith("ElfBase")])
+        ref = bpy.data.objects["KIT_ElfBase"]
+        ref.location = (lo.x - 0.6, 0, 0)
+        bpy.context.view_layer.update()
+    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
+    sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
+    sc.render.resolution_x, sc.render.resolution_y = size
+    sc.view_settings.view_transform = "Standard"
+    world = bpy.data.worlds.new("W"); sc.world = world; world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.94, 0.89, 0.78, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.9
+    fl = bpy.data.meshes.new("Floor"); fl.from_pydata([(-30, -30, 0), (30, -30, 0), (30, 30, 0), (-30, 30, 0)], [], [(0, 1, 2, 3)])
+    fo = bpy.data.objects.new("ReviewFloor", fl); sc.collection.objects.link(fo)
+    fm = bpy.data.materials.new("ReviewFloor"); fm.diffuse_color = (0.47, 0.30, 0.20, 1); fo.data.materials.append(fm)
+    sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN")); sc.collection.objects.link(sun)
+    sun.data.energy = 3.0; sun.rotation_euler = (math.radians(50), math.radians(10), math.radians(35))
+    cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam")); sc.collection.objects.link(cam); sc.camera = cam
+    every = [o for o in sc.objects if o.type == "MESH" and o is not fo]
+    lo, hi = bounds(every)
+    c = (lo + hi) / 2
+    cam.data.type = "ORTHO"; cam.data.ortho_scale = max(hi.x - lo.x, (hi.z - lo.z) * size[0] / size[1]) * 1.1
+    cam.location = (c.x + back * 0.35, hi.y + back, c.z + back * 0.3)   # fronts face Blender +Y (= Unity +Z)
+    cam.rotation_euler = (Vector((c.x, c.y, c.z)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
