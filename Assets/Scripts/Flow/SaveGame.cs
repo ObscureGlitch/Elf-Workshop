@@ -15,6 +15,9 @@ namespace ElfWorkshop
             public string shop = "";     // ShopState.Serialize()
             public int bestNight;
             public int bestStars;
+            public bool tutorialDone;    // Spec-Onboarding: guided first round done or skipped
+            public int shownPrompts;     // one-time prompts already shown (bitset)
+            public int cleanGifts;       // gifts finished inside par: fades the guide arrow
         }
 
         public static Data Current { get; private set; } = Load();

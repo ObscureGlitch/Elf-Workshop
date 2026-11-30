@@ -13,7 +13,7 @@ namespace ElfWorkshop
     // Each round Santa posts one toy. Every elf, in turn, builds it from parts on the bench, wraps it
     // in first person, and hands it in; then it is scored on the spot.
     // shortcut: hot-seat turns with one elf body and one mouse (split screen is cut).
-    public class NightFlow : MonoBehaviour
+    public partial class NightFlow : MonoBehaviour
     {
         [Header("Game")]
         [SerializeField] RoundManager rounds;
@@ -165,6 +165,7 @@ namespace ElfWorkshop
         // During an emergency the festive loop fades out and the emergency loop fades in (about half a second), then back.
         void LateUpdate()
         {
+            if (guided && InRound && !Paused) TutTick(); // after the round coroutines wrote their hints
             if (!emergencyMusic || !festiveMusic) return;
             bool alarm = events && events.Blocking;
             float step = Time.unscaledDeltaTime * MusicVolume * 2f;
@@ -247,11 +248,12 @@ namespace ElfWorkshop
                 pause.Invite += () => InviteFriends?.Invoke();
                 pause.Leave += LeaveNight;
                 pause.Quit += Application.Quit;
+                pause.SkipTutorial += SkipTutorial;
             }
             if (settingsPrefab)
             {
                 settings = Instantiate(settingsPrefab, canvas); settings.gameObject.SetActive(false);
-                settings.Closed += () => { if (Paused && pause) pause.Show(Online, CanInvite); };
+                settings.Closed += () => { if (Paused && pause) pause.Show(Online, CanInvite, guided && InRound); };
             }
         }
 
@@ -272,7 +274,7 @@ namespace ElfWorkshop
             Paused = on;
             Time.timeScale = on && !Online ? 0f : 1f;   // solo stops time; online keeps going for the others
             elf.CanMove = !on;
-            if (on) { ElfController.SetPointerLocked(false); if (pause) pause.Show(Online, CanInvite); }
+            if (on) { ElfController.SetPointerLocked(false); if (pause) pause.Show(Online, CanInvite, guided && InRound); }
             else { if (pause) pause.Hide(); if (settings && settings.gameObject.activeSelf) settings.Close(); }
             SessionLog.Log(on ? "pause" : "resume", Online ? "online" : "solo");
         }
@@ -293,6 +295,7 @@ namespace ElfWorkshop
             if (currentToy) { Destroy(currentToy.gameObject); currentToy = null; }
             carryingGift = giftRemote = remoteSend = false; bag.Clear();
             heldHandle = -1; IsBigOrder = false; if (elf) elf.SpeedScale = 1f;
+            guided = tutSkip = false; tutStep = -1; if (hintText) hintText.transform.localScale = Vector3.one;
             if (shopUI) shopUI.SetActive(false);
             if (cancelledUI) cancelledUI.SetActive(false);
             if (Online && leaveSession) StartCoroutine(Await(online.Leave()));
@@ -394,6 +397,7 @@ namespace ElfWorkshop
             TakeConfirm();
             typingCode = false; code = "";
             bool soloClicked = false;
+            UnityEngine.UI.Button skipBtn = null;
             TMPro.TMP_InputField codeField = null;
             var menuButtons = new List<UnityEngine.UI.Button>();
             if (titleMenu)
@@ -404,6 +408,8 @@ namespace ElfWorkshop
                 var solo = Btn("Btn_Solo"); if (solo) { solo.onClick.AddListener(() => soloClicked = true); menuButtons.Add(solo); }
                 var host = Btn("Btn_Host"); if (host) { host.onClick.AddListener(() => { if (!busy && online) StartCoroutine(Await(online.Host())); }); menuButtons.Add(host); }
                 var cog = Btn("btn_settings"); if (cog) { cog.onClick.AddListener(OpenSettings); menuButtons.Add(cog); }
+                skipBtn = Btn("btn_skip_tutorial");
+                if (skipBtn) { skipBtn.gameObject.SetActive(!SaveGame.Current.tutorialDone); skipBtn.onClick.AddListener(() => { SkipTutorial(); skipBtn.gameObject.SetActive(false); }); menuButtons.Add(skipBtn); }
                 var join = Btn("Btn_Join");
                 if (join)
                 {
@@ -443,7 +449,9 @@ namespace ElfWorkshop
                     bannerText.text = "";
                     var elfCount = titleMenu.transform.Find("ElfCount");
                     if (elfCount) elfCount.GetComponent<TMP_Text>().text = (players == 1 ? "1 elf" : $"{players} elves") + "  <size=70%>(keys 1-4)</size>";
-                    hintText.text = (elfCount ? "" : $"Elves on this computer: <b>{players}</b> (keys 1-4)") + (busy ? "Connecting..." : "") + error;
+                    hintText.text = (elfCount ? "" : $"Elves on this computer: <b>{players}</b> (keys 1-4)") + (busy ? "Connecting..." : "") + error
+                                  + (!skipBtn && !SaveGame.Current.tutorialDone ? "\n<size=80%><b>K</b>: skip the tutorial</size>" : "");
+                    if (!skipBtn && !SaveGame.Current.tutorialDone && kb != null && kb.kKey.wasPressedThisFrame) SkipTutorial();
                     bool typing = codeField && (codeField.isFocused || codeField.text.Trim().Length >= 4); // TMP drops focus on Enter before we look
                     if (typing && TakeConfirm() && !busy && online && codeField.text.Trim().Length >= 4) StartCoroutine(Await(online.Join(codeField.text.Trim().ToUpperInvariant())));
                     else if (!typing && !busy && online && kb != null && kb.hKey.wasPressedThisFrame) StartCoroutine(Await(online.Host()));
@@ -526,7 +534,8 @@ namespace ElfWorkshop
             turnRound = round;
             demoEnd = demoHandIn = false;
             unfixedEmergency = false;
-            clocks = !(night == 1 && round == 1); // the guided first round has no clocks (Spec-Onboarding)
+            guided = GuidedRound(round); tutSkip = false; stageOverPar = false;
+            clocks = !guided; // the guided first round has no clocks (Spec-Onboarding)
             curPlayer = Mathf.Clamp(player, 0, 3);
             wrapStation.SheetScale = shop.SheetScale(); wrapStation.MaxTape = shop.MaxTapeLength();
             wrapStation.MaxStrips = shop.TapeStripCap(); wrapStation.ShowWeakSpots = shop.ShowWeakSpots();
@@ -546,6 +555,8 @@ namespace ElfWorkshop
             bannerText.text = scavenging ? "<b>Find the parts!</b>" : $"New order: <b>{Nice(prefab.name)}</b>!"; // the TV shows the wanted toy
             if ((round == 3 || round == 5) && ProjectedCoins(0, DoneRounds) < quota * 0.9f) // Spec-Rounds-M1 6
             { bannerText.text += "\n<color=#F5A623><b>Quota in danger!</b></color>"; if (tv) tv.Flash("Quota in danger!"); SessionLog.Log("quota_danger", $"round {round}", TeamCoins()); }
+            if (clocks && Once(PromptClocks))
+                bannerText.text += (night == 1 && round == 2 ? "\n<size=70%>Now it gets real. Round 2 of 5.</size>" : "") + "\n<size=60%>These are your stage clocks. Par is the target time.</size>";
             if (IsBigOrder)
             {
                 bannerText.text = $"<color=#F5C542><b>BIG ORDER!</b></color> A giant <b>{Nice(prefab.name)}</b>, worth ×{BigPay}\n<size=70%>"
@@ -568,10 +579,12 @@ namespace ElfWorkshop
             bool autoSent = false;                    // the cap, the closing bell or "time's up": the gift goes as it is
             if (events) events.BeginRound(round, nightSeed);
             SetStage(scavenging ? Stage.Hunt : Stage.Build);
+            stageOverPar = false;
+            if (guided) TutBegin();
             while (!currentToy.Complete)
             {
                 if (Paused) { yield return null; continue; }
-                if (ClockTick() || demoEnd) { autoSent = true; break; }
+                if (ClockTick() || demoEnd || tutSkip) { autoSent = true; break; }
                 if (scavenging)
                 {
                     bool was = events && events.Blocking;
@@ -627,7 +640,7 @@ namespace ElfWorkshop
             while (!autoSent)
             {
                 if (Paused) { yield return null; continue; }
-                if (ClockTick() || demoEnd) { autoSent = true; break; }
+                if (ClockTick() || demoEnd || tutSkip) { autoSent = true; break; }
                 bool was = events && events.Blocking;
                 if (events) events.Tick(elf.AimRay);
                 string glue = HotGlue();
@@ -682,11 +695,11 @@ namespace ElfWorkshop
             // Soft fails (Spec-Rounds-M1 5): the payout multiplier rides on the score, so coins scale the same way.
             bool doubled = finalRoundDouble && round == rounds.RoundsPerNight;
             int springy = Mathf.Min(3, wrapStation.PinnedSpringy);
-            float bonus = (IsBigOrder ? BigPay : 1f) * (1f + 0.1f * springy); // Spec-Coop-M1: Big Order x2.5, +10% per pinned springy flap
+            float bonus = (IsBigOrder ? BigPay : 1f) * (1f + 0.1f * springy) * (tutSkip ? 0f : 1f); // a skipped guided round pays 0 // Spec-Coop-M1: Big Order x2.5, +10% per pinned springy flap
             int parts = currentToy.Required;
             bool late = clocks && elapsed > Tuning.RoundPar(parts) + Tuning.RoundGrace;
             float pay = Tuning.Payout(clocks ? elapsed : 0f, parts, autoSent, unfixed);
-            string why = autoSent ? (BellOut ? "Closing bell" : "Out of time: sent as it was") : late ? "Late" : "";
+            string why = autoSent ? (tutSkip ? "Tutorial skipped" : BellOut ? "Closing bell" : "Out of time: sent as it was") : late ? "Late" : "";
             if (unfixed) why += (why.Length > 0 ? " + " : "") + "Emergency not fixed";
             scoreNotes = (pay < 1f ? $"   ·   {why} ×{pay:0.00}" : "") + (IsBigOrder ? $"   ·   BIG ORDER ×{BigPay}" : "")
                        + (springy > 0 ? $"   ·   Springy flaps pinned +{springy * 10}%" : "") + (doubled ? "   ·   FINAL ROUND ×2" : "");
@@ -701,6 +714,8 @@ namespace ElfWorkshop
             detailText.text += $"\n<size=170%><color=#F5C542><b>+{earned} coins</b></color></size>"; // what you just earned
             if (tv) tv.Flash($"Santa says: {lastScore}!");
             if (!Online) UpdateQuotaBar(earned, 1);
+            CountCleanGift(autoSent);
+            StartCoroutine(TutFinish(earned));
             if (!Online) Juice.CoinsEarned(Coins(turnRound - 1, lastScore), judge.Toy ? judge.Toy.transform.position : judge.transform.position); // VFX: "+N" flies into the coin bar
             yield return new WaitForSeconds(revealSeconds);
             scoreText.text = detailText.text = "";
@@ -793,6 +808,8 @@ namespace ElfWorkshop
             // Round 1 stays the easy toy; rounds 2-3 and 4-5 swap at random so nights differ.
             nightToys.Clear();
             nightToys.AddRange(toyPrefabs);
+            int easy = nightToys.FindIndex(t => t && t.name == "Toy_BlockTower"); // round 1 = the guided round's toy (Spec-Onboarding), same for everyone
+            if (easy > 0) (nightToys[0], nightToys[easy]) = (nightToys[easy], nightToys[0]);
             for (int i = 1; i + 1 < nightToys.Count; i += 2)
                 if (Random.value < 0.5f) (nightToys[i], nightToys[i + 1]) = (nightToys[i + 1], nightToys[i]);
         }
@@ -919,6 +936,7 @@ namespace ElfWorkshop
 
         void SetStage(Stage st)
         {
+            if (currentToy && elapsed - stageStart > Tuning.Par(CurrentStage, currentToy.Required)) stageOverPar = true; // for the arrow fade
             CurrentStage = st; stageStart = elapsed; clockSecond = shownSecond = -1;
             SessionLog.Log("stage", $"round {turnRound} {st}", elapsed);
             StageChanged?.Invoke(curPlayer, st);
@@ -1094,6 +1112,7 @@ namespace ElfWorkshop
             var nextBtn = Get<UnityEngine.UI.Button>(ui, "Btn_NextNight");
             if (nextBtn) { nextBtn.onClick.AddListener(() => next = true); buttons.Add(nextBtn); }
             var overflowText = Get<TMP_Text>(ui, "Overflow");
+            if (Once(PromptShop)) StartCoroutine(Flash("Spend your leftover coins at the shop!"));
             if (overflowText) overflowText.text = overflow > 0 ? $"+{overflow} coins left over from the quota!" : "";
             bannerText.text = "";
             shopUI.SetActive(true);
@@ -1253,8 +1272,12 @@ namespace ElfWorkshop
                 if (d < bestD) { bestD = d; target = t; label = t.name; }
             }
             if (!target && bag.Count > 0) { target = toySpot; bestD = Vector3.Distance(elf.transform.position, toySpot.position); label = "Bench"; }
-            bool show = target && bestD > 2f;
+            if (!target && CurrentStage == Stage.Send && outBelt) { target = outBelt.transform; bestD = Vector3.Distance(elf.transform.position, target.position); label = "Your belt"; }
+            TrackProgress();
+            float alpha = events && events.Blocking ? 1f : GuideAlpha(); // the guide fades as the player gets good (Spec-Onboarding 4)
+            bool show = target && bestD > 2f && alpha > 0f;
             partArrow.gameObject.SetActive(show); partArrowLabel.gameObject.SetActive(show);
+            partArrow.GetComponent<UnityEngine.UI.Image>().color = new Color(1f, 1f, 1f, alpha); partArrowLabel.alpha = alpha;
             if (!show) return;
 
             var cam = elf.Eye;
@@ -1277,6 +1300,8 @@ namespace ElfWorkshop
         void UpdateEmergencyFx()
         {
             bool on = events && events.Blocking && events.Target;
+            if (on && Once(events.Active == EventDirector.Kind.BeltJam ? PromptEmergency : PromptPileUp)) // one-time prompts (Spec-Onboarding 3)
+                StartCoroutine(Flash(events.Active == EventDirector.Kind.BeltJam ? "Something broke! Run to the Fix panel (repair corner) + E" : "Boxes in the way! Hold E on each box"));
             if (on && !emergencyBeacon && partBeam)
             {
                 emergencyBeacon = Instantiate(partBeam, events.Target.position, Quaternion.identity);
