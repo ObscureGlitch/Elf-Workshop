@@ -13,6 +13,12 @@ namespace ElfWorkshop
         [SerializeField] Image fill;
         [SerializeField] RectTransform coin;
         [SerializeField] TMP_Text label;
+        [SerializeField] GameObject danger;   // broken-bauble icon: "quota in danger" is never colour alone
+
+        // The fill runs to 150% of quota, so the 1/2/3-star markers sit at 100/125/150% (Economy.Stars).
+        public const float Range = 1.5f;
+        NightFlow flow;
+        bool met;
 
         static QuotaBar instance;
         float shown, target, bounce = 1f;
@@ -32,15 +38,37 @@ namespace ElfWorkshop
         float flash = 1f;
         Color fillBase;
 
-        void Awake() { if (fill) fillBase = fill.color; }
+        void Awake() { if (fill) fillBase = fillGold = fill.color; }
+        Color fillGold;
+
+        void Start()
+        {
+            flow = FindAnyObjectByType<NightFlow>();
+            if (flow) flow.QuotaChanged += OnQuota;
+            if (danger) danger.SetActive(false);
+        }
+
+        void OnDestroy() { if (flow) flow.QuotaChanged -= OnQuota; }
+
+        // stars = projected stars, -1 before round 3. Projected 0 = "Quota in danger!": amber fill + bauble icon.
+        void OnQuota(int coins, int quota, int stars)
+        {
+            bool atRisk = stars == 0;
+            fillBase = atRisk ? Color.Lerp(Palette.Accent, Palette.Props, 0.45f) : fillGold;
+            if (fill && flash >= 1f) fill.color = fillBase;
+            if (danger) danger.SetActive(atRisk);
+        }
         void OnEnable() => instance = this;
         void OnDisable() { if (instance == this) instance = null; if (flyer) flyer.gameObject.SetActive(false); flyT = -1f; }
 
         public void Set(int coins, int quota, string text = null)
         {
-            float t = quota > 0 ? Mathf.Clamp01(coins / (float)quota) : 0f;
+            float t = quota > 0 ? Mathf.Clamp01(coins / (quota * Range)) : 0f;
             if (t > target) { bounce = 0f; Sfx.Play("sfx_pop", null, 0.4f, 0.05f, 1.3f); }
             target = t;
+            // Plain words for the danger case: "on pace for 0★" reads like a bug (Game art, PR #14). The amber fill and
+            // the bauble sticker carry the alarm. NightFlow builds the text; only called when the bar changes.
+            if (text != null && text.EndsWith("on pace for 0★")) text = text.Substring(0, text.Length - "on pace for 0★".Length) + "short of quota";
             if (text != null && (text != lastText || coins != lastCoins))
             {
                 string n = coins.ToString();
@@ -54,7 +82,9 @@ namespace ElfWorkshop
                 else { countT = 1f; label.text = text; }
                 lastText = text; lastCoins = coins;
             }
-            if (t >= 1f && shown < 1f) Sfx.Play("sfx_score_great", null, 0.8f);
+            bool nowMet = quota > 0 && coins >= quota;
+            if (nowMet && !met) Sfx.Play("sfx_score_great", null, 0.8f);
+            met = nowMet;
         }
 
         public static void Earned(int coins, Vector3 world)

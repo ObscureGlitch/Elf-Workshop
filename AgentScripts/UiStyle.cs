@@ -197,6 +197,46 @@ public static class UiStyle
         return true;
     }
 
+    // "★" (U+2605) isn't in Fredoka or Nunito, so "on pace for 2★" lost its star. TMP falls back to the default sprite
+    // asset for missing characters: a one-glyph sprite asset maps U+2605 to our own star art (T_Star). The old default
+    // (TMP's emoji sheet) stays as its fallback.  --entry UiStyle.StarGlyph
+    public static string StarGlyph()
+    {
+        const string path = Dir + "/Glyphs SDF Sprites.asset";
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/UI/T_Star.png");
+        var settings = AssetDatabase.LoadAssetAtPath<TMP_Settings>("Assets/TextMesh Pro/Resources/TMP Settings.asset");
+        var so = new SerializedObject(settings);
+        var def = so.FindProperty("m_defaultSpriteAsset");
+        var old = def.objectReferenceValue as TMP_SpriteAsset;
+        var sa = AssetDatabase.LoadAssetAtPath<TMP_SpriteAsset>(path);
+        if (!sa)
+        {
+            sa = ScriptableObject.CreateInstance<TMP_SpriteAsset>();
+            sa.name = "Glyphs SDF Sprites";
+            sa.spriteSheet = tex;
+            sa.fallbackSpriteAssets = new List<TMP_SpriteAsset>();
+            var glyph = new TMP_SpriteGlyph { index = 0, glyphRect = new UnityEngine.TextCore.GlyphRect(0, 0, tex.width, tex.height),
+                metrics = new UnityEngine.TextCore.GlyphMetrics(tex.width, tex.height, 0, tex.height * 0.86f, tex.width * 1.05f), scale = 1f };
+            sa.spriteGlyphTable.Add(glyph);
+            sa.spriteCharacterTable.Add(new TMP_SpriteCharacter(0x2605, glyph) { name = "star", scale = 1f });
+            var mat = new Material(Shader.Find("TextMeshPro/Sprite")) { name = "Glyphs Material" };
+            mat.SetTexture(ShaderUtilities.ID_MainTex, tex);
+            sa.material = mat;
+            AssetDatabase.CreateAsset(sa, path);
+            AssetDatabase.AddObjectToAsset(mat, sa);
+        }
+        if (sa.fallbackSpriteAssets == null) sa.fallbackSpriteAssets = new List<TMP_SpriteAsset>();
+        if (old && old != sa && !sa.fallbackSpriteAssets.Contains(old)) sa.fallbackSpriteAssets.Add(old);
+        var sso = new SerializedObject(sa); var ver = sso.FindProperty("m_Version");
+        if (ver != null && ver.stringValue != "1.1.0") { ver.stringValue = "1.1.0"; sso.ApplyModifiedPropertiesWithoutUndo(); } // else TMP "upgrades" it as legacy
+        sa.UpdateLookupTables();
+        EditorUtility.SetDirty(sa);
+        def.objectReferenceValue = sa;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssets();
+        return $"{path}: U+2605 -> T_Star; TMP default sprite asset (fallback: {(old ? old.name : "none")})";
+    }
+
     // Review shots at any size (Game art gate: 1080p, a 4K crop, 16:10): UI prefabs over the workshop backdrop.
     //   --entry UiStyle.Shots   -> Screenshots/ui_review/<prefab>_<w>x<h>.png
     public static string Shots()
@@ -250,7 +290,7 @@ public static class UiStyle
             cam.Render();
             RenderTexture.active = rt;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
-            RenderTexture.active = null;
+            RenderTexture.active = null; cam.targetTexture = null; // release the RT only after the camera lets go
             System.IO.Directory.CreateDirectory("Screenshots/ui_review");
             string path = $"Screenshots/ui_review/{prefab}_{w}x{h}.png";
             System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
@@ -263,10 +303,12 @@ public static class UiStyle
     // Mid-round sample state for HUD shots, strings from vault/Design/UI Text.md.
     static void SampleHud(Transform hud)
     {
-        void Set(string path, string text) { var t = hud.Find(path); if (t) t.GetComponent<TMP_Text>().text = text; }
-        Set("RoundText", "Round 2 of 5"); Set("TimerText", "48s"); Set("ScoresText", "Gold Elf  120\nRed Elf  90");
+        void Set(string n, string text) { foreach (var t in hud.GetComponentsInChildren<TMP_Text>(true)) if (t.name == n) t.text = text; } // texts may sit inside chips
+        Set("RoundText", "Round 2 of 5"); Set("ScoresText", "Gold Elf  120\nRed Elf  90");
         Set("HintText", "Parts glow. Follow the light beams!");
+        Set("TimerText", "0:12<size=60%>  par 0:30</size>");
         foreach (var n in new[] { "UI_Crosshair", "UI_Inventory", "UI_QuotaBar" }) { var t = hud.Find(n); if (t) t.gameObject.SetActive(true); }
+        var strip = hud.Find("StageStrip"); if (strip) strip.gameObject.SetActive(true); // shows on the first stage in play
     }
 
     static void cam_cleanup(RenderTexture rt) { RenderTexture.active = null; rt.Release(); Object.DestroyImmediate(rt); }
