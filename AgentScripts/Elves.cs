@@ -25,7 +25,8 @@ public static class Elves
             imp.globalScale = 1f; imp.useFileScale = true; imp.bakeAxisConversion = true;
             imp.importAnimation = false; imp.animationType = ModelImporterAnimationType.None; imp.addCollider = false;
             imp.SaveAndReimport();
-            imp.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);   // M_<hex> -> the project's palette materials
+            EnsureMaterials(AssetDatabase.LoadAssetAtPath<GameObject>(modelPath));   // felt/wood/paint/face materials the remap can find
+            imp.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);   // -> the project's palette materials
             imp.SaveAndReimport();
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
 
@@ -105,25 +106,37 @@ public static class Elves
         return string.Join("\n", log);
     }
 
-    // Coal Elf soot: three big near-black smudges on both cheeks and the forehead, sitting on the head's surface and
-    // facing out, so the loser reads from the podium camera. Smoke puffs float above the head.
+    // Coal Elf soot: three big near-black smudges on both cheeks and the tummy, sitting on the surface and facing out,
+    // so the loser reads from the podium camera. The eyes (face decal) stay clean. Smoke puffs float above the head.
     static void FitCoal(Transform coal, Bounds head, Bounds body)
     {
         var soot = SootMaterial();
-        var spots = new[] { new Vector2(0.52f, -0.22f), new Vector2(-0.55f, -0.18f), new Vector2(0.1f, 0.24f) };   // (x, y) on the face, in head half-extents
+        // (x, y) in head half-extents: the decal's eyes sit at about (+-0.29, -0.08), so the cheeks go low and wide.
+        var cheeks = new[] { new Vector2(-0.6f, -0.42f), new Vector2(0.62f, -0.36f) };
         int s = 0, m = 0;
         foreach (Transform c in coal)
         {
             if (c.name == "Soot")
             {
-                if (s >= spots.Length) { c.gameObject.SetActive(false); s++; continue; }
-                var q = spots[s++];
-                var e = head.extents;
-                float zz = Mathf.Sqrt(Mathf.Max(0.05f, 1f - q.x * q.x - q.y * q.y));   // on the head ellipsoid's front
-                var n = new Vector3(q.x / e.x, q.y / e.y, zz / e.z).normalized;          // ellipsoid normal there
-                c.position = head.center + new Vector3(q.x * e.x, q.y * e.y, zz * e.z) - n * 0.004f;
+                Vector3 pos, n; float d;
+                if (s < cheeks.Length)
+                {
+                    var q = cheeks[s]; var e = head.extents;
+                    float zz = Mathf.Sqrt(Mathf.Max(0.05f, 1f - q.x * q.x - q.y * q.y));   // on the head ellipsoid's front
+                    n = new Vector3(q.x / e.x, q.y / e.y, zz / e.z).normalized;             // ellipsoid normal there
+                    pos = head.center + new Vector3(q.x * e.x, q.y * e.y, zz * e.z) + n * 0.006f;   // just proud of the face decal
+                    d = 0.12f;
+                }
+                else if (s == cheeks.Length)
+                {
+                    n = Vector3.forward;
+                    pos = new Vector3(body.center.x - body.extents.x * 0.25f, body.center.y + body.extents.y * 0.1f, body.max.z - 0.01f);
+                    d = 0.14f;
+                }
+                else { c.gameObject.SetActive(false); s++; continue; }
+                s++;
+                c.position = pos;
                 c.rotation = Quaternion.LookRotation(n) * Quaternion.Euler(90f, 0f, 0f) * Quaternion.Euler(0f, s * 70f, 0f);
-                float d = s == 3 ? 0.11f : 0.13f;                                         // forehead a touch smaller
                 var mf = c.GetComponent<MeshFilter>();
                 var size = mf && mf.sharedMesh ? mf.sharedMesh.bounds.size : Vector3.one * 0.09f;
                 c.localScale = new Vector3(d / Mathf.Max(size.x, 1e-3f), 0.012f / Mathf.Max(size.y, 1e-3f), d * 0.8f / Mathf.Max(size.z, 1e-3f));
@@ -136,6 +149,60 @@ public static class Elves
                 m++;
             }
         }
+    }
+
+    // Every material the elf FBX names gets an asset in Assets/Art/Materials before the remap, following the project's
+    // naming (same rules as Imports.cs / MaterialPass.cs): MT_<Tex>_<hex> tints T_<Tex>.png (felt 0.05, wood 0.30),
+    // M_<hex> plain paint (0.30; gold metal), M_<hex>_Gloss lacquer (0.55), M_ElfFace the face decal atlas.
+    const string MatDir = "Assets/Art/Materials";
+    static void EnsureMaterials(GameObject model)
+    {
+        var names = new HashSet<string>();
+        foreach (var r in model.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) if (m) names.Add(m.name);
+        var lit = Shader.Find("Universal Render Pipeline/Lit");
+        foreach (var n in names)
+        {
+            string path = $"{MatDir}/{n}.mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(path)) continue;
+            var mat = new Material(lit) { name = n };
+            if (n == "M_ElfFace") FaceMaterial(mat);
+            else
+            {
+                var parts = n.Split('_');
+                bool textured = n.StartsWith("MT_");
+                string hex = textured ? parts[2] : parts[1];
+                ColorUtility.TryParseHtmlString("#" + hex, out var col);
+                mat.SetColor("_BaseColor", col);
+                if (textured)
+                {
+                    mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Art/Textures/T_{parts[1]}.png"));
+                    mat.SetFloat("_Smoothness", parts[1] == "Wood" ? 0.30f : 0.05f);
+                }
+                else
+                {
+                    bool gloss = n.EndsWith("_Gloss"), gold = hex == "F5C542";
+                    mat.SetFloat("_Smoothness", gold ? 0.70f : gloss ? 0.55f : 0.30f);
+                    mat.SetFloat("_Metallic", gold ? 1f : 0f);
+                }
+            }
+            AssetDatabase.CreateAsset(mat, path);
+        }
+    }
+
+    // Face decal: alpha-clipped atlas, matte. Pick a state with the base map offset (Tools/modeler/make_face_atlas.py):
+    // tiling (0.25, 0.25), offset (col * 0.25, 0.75 - row * 0.25); 0 idle, 1 blink, 2 happy, 3 oops, 4 focused, 5/6 talk.
+    static void FaceMaterial(Material mat)
+    {
+        const string tex = "Assets/Art/Textures/T_ElfFace.png";
+        var ti = (TextureImporter)AssetImporter.GetAtPath(tex);
+        if (ti) { ti.alphaIsTransparency = true; ti.sRGBTexture = true; ti.wrapMode = TextureWrapMode.Clamp; ti.mipmapEnabled = true; ti.SaveAndReimport(); }
+        mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(tex));
+        mat.SetTextureScale("_BaseMap", new Vector2(0.25f, 0.25f));
+        mat.SetTextureOffset("_BaseMap", new Vector2(0f, 0.75f));
+        mat.SetColor("_BaseColor", Color.white);
+        mat.SetFloat("_AlphaClip", 1f); mat.SetFloat("_Cutoff", 0.5f); mat.EnableKeyword("_ALPHATEST_ON");
+        mat.SetFloat("_Smoothness", 0.05f);
+        mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
     }
 
     // Near-black soot (~85% dark), its own material so the shared M_<hex> palette materials stay untouched.
