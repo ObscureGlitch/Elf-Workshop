@@ -55,6 +55,7 @@ namespace ElfWorkshop
                 var prefab = Resources.Load<ParticleSystem>("FX/" + name);
                 if (!prefab) { Debug.LogWarning($"FxPool: no Resources/FX/{name}"); return null; }
                 var ps = Object.Instantiate(prefab, root);
+                FxQuality.Scale(ps);   // the one Effects quality setting (VFX.md)
                 list.Add(ps);
                 return ps;
             }
