@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace ElfWorkshop
 {
-    // Hanging decor (baubles, wreaths, hanging lamps, the hall star) swings on a damped spring when an elf
+    // Hanging decor (baubles, wreaths, hanging lamps, the hall star, the hero lanterns) swings on a damped spring when an elf
     // walks under or past it (ART_DIRECTION v2 §9). Visual only, no physics, no scene edits: it creates itself
     // after each scene load. Idle cost: one distance check per group every 0.1 s; only swinging groups move.
     // Pieces that hang together (lamp cord, cap, drum, base) swing as one around the highest point.
@@ -17,6 +17,9 @@ namespace ElfWorkshop
         public static int GroupCount, SkippedBatched;   // what it found, for checks
 
         static readonly Regex Hanging = new Regex("^(Bauble|Big Bauble|Wreath|Lamp (Drum|Cap|Base|Cord)|Star (Cord|Point))$");
+        // Game art's hero lanterns: one root per lantern (glass, body and its warm light as children). The whole
+        // root swings, so the light pool swings with it.
+        static readonly Regex LanternRoot = new Regex(@"^Lantern \d+$");
         const float ClusterXZ = 0.5f;     // pieces this close (horizontally) hang from one point
         const float Reach = 0.7f;         // an elf this close (horizontally) sets it swinging
         const float KickDegrees = 9f;
@@ -75,6 +78,16 @@ namespace ElfWorkshop
             }
             foreach (var g in batched) groups.Remove(g);
             SkippedBatched = batched.Count;
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
+            {
+                if (!LanternRoot.IsMatch(t.name) || t.gameObject.isStatic) continue;
+                var rs = t.GetComponentsInChildren<Renderer>();
+                if (rs.Length == 0) continue;
+                var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                var g = new Group { xz = new Vector2(b.center.x, b.center.z), pivot = new Vector3(b.center.x, b.max.y, b.center.z) };
+                g.parts.Add(t);
+                groups.Add(g);
+            }
             foreach (var g in groups)
             {
                 g.pos = new Vector3[g.parts.Count]; g.rot = new Quaternion[g.parts.Count];
