@@ -19,7 +19,7 @@ public static class ArtReview
         string[] toys = { "Toy_BlockTower", "Toy_Train", "Toy_Teddy", "Toy_Rocket", "Toy_Robot" };
         for (int i = 0; i < toys.Length; i++) Spawn(scene, toys[i], new Vector3(-3.6f + i * 1.8f, 0, -1f));
 
-        var fxSrc = AssetDatabase.LoadAssetAtPath<ParticleSystem>("Assets/Art/Prefabs/FX_Confetti.prefab");
+        var fxSrc = AssetDatabase.LoadAssetAtPath<ParticleSystem>("Assets/Art/Resources/FX/FX_Confetti.prefab");
         if (fxSrc)
         {
             var fx = Add(scene, Object.Instantiate(fxSrc.gameObject)).GetComponent<ParticleSystem>();
@@ -79,7 +79,7 @@ public static class ArtReview
         var p3 = Spawn(scene, "Elf_P3", new Vector3(-0.55f, 0, 2.75f));   p3.transform.rotation = Quaternion.Euler(0, 165, 0);
         var p4 = Spawn(scene, "Elf_P4", new Vector3(0.65f, 0, 2.8f));    p4.transform.rotation = Quaternion.Euler(0, 200, 0);
 
-        var fxSrc = AssetDatabase.LoadAssetAtPath<ParticleSystem>("Assets/Art/Prefabs/FX_Confetti.prefab");
+        var fxSrc = AssetDatabase.LoadAssetAtPath<ParticleSystem>("Assets/Art/Resources/FX/FX_Confetti.prefab");
         if (fxSrc)
         {
             var fx = Add(scene, Object.Instantiate(fxSrc.gameObject)).GetComponent<ParticleSystem>();
