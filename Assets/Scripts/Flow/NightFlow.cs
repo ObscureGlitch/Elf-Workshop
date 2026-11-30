@@ -1239,7 +1239,7 @@ namespace ElfWorkshop
             if (!podium || elfPrefabs == null || elfPrefabs.Length == 0) return;
             for (int i = 0; i < count; i++)
             {
-                var pos = podium.position + podium.right * ((i - (count - 1) * 0.5f) * 0.9f);
+                var pos = podium.position + podium.right * ((i - (count - 1) * 0.5f) * 1.05f); // room for the new elves' bigger hats
                 if (i == golden) pos += Vector3.up * 0.35f;
                 var rot = podium.rotation * (i == coal && coal != golden ? Quaternion.Euler(0f, 0f, 25f) : Quaternion.identity);
                 var elf = Instantiate(elfPrefabs[i % elfPrefabs.Length], pos, rot);
