@@ -66,6 +66,9 @@ namespace ElfWorkshop
             float t = quota > 0 ? Mathf.Clamp01(coins / (quota * Range)) : 0f;
             if (t > target) { bounce = 0f; Sfx.Play("sfx_pop", null, 0.4f, 0.05f, 1.3f); }
             target = t;
+            // Plain words for the danger case: "on pace for 0★" reads like a bug (Game art, PR #14). The amber fill and
+            // the bauble sticker carry the alarm. NightFlow builds the text; only called when the bar changes.
+            if (text != null && text.EndsWith("on pace for 0★")) text = text.Substring(0, text.Length - "on pace for 0★".Length) + "short of quota";
             if (text != null && (text != lastText || coins != lastCoins))
             {
                 string n = coins.ToString();
