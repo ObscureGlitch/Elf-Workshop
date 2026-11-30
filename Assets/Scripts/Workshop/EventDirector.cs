@@ -26,7 +26,6 @@ namespace ElfWorkshop
         [SerializeField] float boxHoldSeconds = 0.4f;
         [SerializeField] int pileBoxes = 6;
         [SerializeField] float reach = 3f;
-        public const float UnfixedMultiplier = 0.85f;
 
         public Kind Active { get; private set; }
         public bool Blocking => Active != Kind.None;
@@ -73,16 +72,25 @@ namespace ElfWorkshop
             if (pile) pileDrop = pile;
         }
 
-        // Called at the start of each round.
+        // Called at the start of each round. Rounds 2-5 get one emergency (seeded, same on every device); NightFlow
+        // starts it with Arm(): 8-14 s into the Wrap stage, or at 40 s if the elf is still hunting (Spec-Rounds-M1 4).
         public void BeginRound(int round, int seed)
         {
             EndRound();
             this.round = round; // netcode hook
             if (round < 2) return;
-            var kind = (((seed & 1) + round) & 1) == 0 ? Kind.BeltJam : Kind.PileUp;
-            float start = 40 + new System.Random(seed * 31 + round).Next(0, 16); // seconds into the round (one round timer)
+            pendingKind = (((seed & 1) + round) & 1) == 0 ? Kind.BeltJam : Kind.PileUp;
+            WrapDelay = new System.Random(seed * 31 + round).Next(0, 1000) / 1000f; // 0..1, NightFlow maps it onto 8-14 s
             useGears = ((seed >> 1) + round) % 2 == 0;
-            schedule = StartCoroutine(Trigger(kind, start));
+        }
+
+        Kind pendingKind;                                 // this round's emergency, not started yet
+        public float WrapDelay { get; private set; }
+        public bool Pending => pendingKind != Kind.None;
+        public void Arm(float delay)
+        {
+            if (!Pending || schedule != null) return;
+            schedule = StartCoroutine(Trigger(pendingKind, delay));
         }
 
         // Called when the wrap phase ends (handed in or timed out): clear everything up.
@@ -90,6 +98,7 @@ namespace ElfWorkshop
         {
             if (Active != Kind.None && !Expired) SessionLog.Log("emergency_unresolved", Active.ToString(), TimeLeft);
             Expired = false;
+            pendingKind = Kind.None;
             if (schedule != null) StopCoroutine(schedule);
             schedule = null;
             ClosePanels();
@@ -102,7 +111,7 @@ namespace ElfWorkshop
         IEnumerator Trigger(Kind kind, float delay)
         {
             yield return new WaitForSeconds(delay);
-            schedule = null; // netcode hook: started, so a remote start won't start it twice
+            schedule = null; pendingKind = Kind.None; // netcode hook: started, so a remote start won't start it twice
             SetActive(kind);
             if (kind == Kind.BeltJam && fixStation) FxPool.Play("FX_Sparks", fixStation.position + Vector3.up * 0.8f);
             Changed?.Invoke(round, kind); // netcode hook
@@ -142,12 +151,13 @@ namespace ElfWorkshop
             if (remoteRound != round) return;
             if (kind != Kind.None)
             {
-                if (schedule == null || Active != Kind.None) return; // already started (or fixed) here
-                StopCoroutine(schedule);
+                if (!Pending || Active != Kind.None) return; // already started (or fixed) here
+                if (schedule != null) StopCoroutine(schedule);
                 schedule = StartCoroutine(Trigger(kind, 0f));
                 return;
             }
             if (schedule != null) { StopCoroutine(schedule); schedule = null; } // fixed before it reached us
+            pendingKind = Kind.None;
             if (Active == Kind.None) return;
             ClosePanels();
             foreach (var b in boxes) if (b) Destroy(b);
@@ -161,10 +171,16 @@ namespace ElfWorkshop
         public void DemoTrigger(Kind k) { if (Active == Kind.None) StartCoroutine(Trigger(k, 0f)); }
 
         // Hot Glue (shop): fix whatever is going on right now, instantly.
-        public void ForceFix()
+        public void ForceFix() => Clear("emergency_fixed", " (hot glue/demo)");
+
+        // Soft fail (Spec-Rounds-M1 5): the countdown ran out, so the round pays x0.5 and the emergency clears itself.
+        public void AutoClear() => Clear("emergency_autocleared", "");
+
+        void Clear(string evt, string note)
         {
             if (Active == Kind.None) return;
-            SessionLog.Log("emergency_fixed", Active + " (hot glue/demo)", FixSeconds - TimeLeft);
+            SessionLog.Log(evt, Active + note, FixSeconds - TimeLeft);
+            Expired = false;
             if (fixStation) FxPool.Play("FX_StarShine", fixStation.position + Vector3.up * 1f);
             ClosePanels();
             foreach (var b in boxes) if (b) Destroy(b);

@@ -51,6 +51,14 @@ namespace ElfWorkshop
             foreach (var id in stale) { if (remotes[id]) Destroy(remotes[id].gameObject); remotes.Remove(id); }
         }
 
+        // A player's lobby seat (0-3) from their pose stream, or -1 if we haven't heard from them yet.
+        public int SeatOf(ulong clientId)
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm && clientId == nm.LocalClientId) return Mathf.Clamp(lobby ? lobby.LocalIndex : 0, 0, 3);
+            return remotes.TryGetValue(clientId, out var e) && e ? e.Seat : -1;
+        }
+
         void SendLocal(NetworkManager nm)
         {
             if (!local) { local = FindAnyObjectByType<ElfController>(); localBody = local ? local.GetComponent<CharacterController>() : null; }
