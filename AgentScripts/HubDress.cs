@@ -50,6 +50,22 @@ public static class HubDress
         var ph = Find("BLOCKOUT_TreePlaceholder");
         if (ph) foreach (var r in ph.GetComponentsInChildren<Renderer>(true)) r.enabled = false;   // keep its trunk/pot collider
 
+        // --- pass 2: window frames/sills/snow, wall vignettes, garland swags (Tools/blender/hub_dress.py, built in world coords)
+        const string DressFbx = "Assets/Art/Models/Env_HubDress.fbx";
+        var dimp = (ModelImporter)AssetImporter.GetAtPath(DressFbx);
+        if (!dimp.bakeAxisConversion)
+        {
+            dimp.bakeAxisConversion = true; dimp.importAnimation = false; dimp.animationType = ModelImporterAnimationType.None;
+            dimp.SaveAndReimport();
+            dimp.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);
+            dimp.SaveAndReimport();
+        }
+        var dsrc = AssetDatabase.LoadAssetAtPath<GameObject>(DressFbx);
+        var set = (GameObject)PrefabUtility.InstantiatePrefab(dsrc, dress);
+        set.name = "HUB_DressSet";
+        set.transform.SetPositionAndRotation(Vector3.zero, dsrc.transform.rotation);
+        foreach (var r in set.GetComponentsInChildren<Renderer>(true)) { r.gameObject.isStatic = true; r.shadowCastingMode = ShadowCastingMode.Off; }
+
         // --- practical lights on Level design's anchors
         void Lamp(string a, string hex, float i, float range, bool shadow, bool flicker = false)
         {
@@ -61,13 +77,23 @@ public static class HubDress
             if (flicker) go.AddComponent<ElfWorkshop.FlickerLight>();
             lights++;
         }
-        Lamp("HUB_Light_Fire", "#FF8A2A", 7f, 10f, true, true);
-        Lamp("HUB_Light_Counter", "#FFC27A", 4f, 6.5f, false);
-        Lamp("HUB_Light_Fireside", "#FFC27A", 3f, 5f, false);
-        Lamp("HUB_Light_Board", "#FFD9A0", 3.5f, 6f, false);
-        Lamp("HUB_Light_DressUp", "#FFC27A", 3f, 5f, false);
-        Lamp("HUB_Light_Lounge_W", "#FFC27A", 5f, 9f, false);
-        Lamp("HUB_Light_Lounge_E", "#FFC27A", 5f, 9f, false);
+        // pass 2: the same punch as the hall's light-warmth pass (x1.6, a touch more range)
+        Lamp("HUB_Light_Fire", "#FF8A2A", 11f, 11f, true, true);
+        Lamp("HUB_Light_Counter", "#FFC27A", 6.5f, 7.5f, false);
+        Lamp("HUB_Light_Fireside", "#FFC27A", 5f, 6f, false);
+        Lamp("HUB_Light_Board", "#FFD9A0", 5.5f, 7f, false);
+        Lamp("HUB_Light_DressUp", "#FFC27A", 5f, 6f, false);
+        Lamp("HUB_Light_Lounge_W", "#FFC27A", 8f, 10f, false);
+        Lamp("HUB_Light_Lounge_E", "#FFC27A", 8f, 10f, false);
+        // tree fill: warm light from the star's side onto the lower tiers so they don't drop to near-black
+        void Fill(string n, Vector3 at, float i, float range)
+        {
+            var go = new GameObject(n); go.transform.SetParent(dress, false); go.transform.position = at;
+            var l = go.AddComponent<Light>(); l.type = LightType.Point; l.color = Hex("#FFD9A0"); l.intensity = i; l.range = range; l.shadows = LightShadows.None;
+            go.AddComponent<UniversalAdditionalLightData>(); lights++;
+        }
+        Fill("Light Tree Fill S", anchor.position + new Vector3(0f, 4.5f, -5.5f), 6f, 10f);
+        Fill("Light Tree Fill N", anchor.position + new Vector3(0f, 6.5f, 5.5f), 5f, 10f);
 
         // --- blockout materials -> palette families (the meshes stay Level design's)
         void Mat(string bo, string hex, float smooth, string tex = null, Vector2? tiling = null, Color? emit = null, float metal = 0f)
@@ -94,7 +120,9 @@ public static class HubDress
         Mat("BO_Gift", "#D2393D", 0.55f);
         Mat("BO_Interact", "#D2393D", 0.30f);
         Mat("BO_Star", "#F5C542", 0.70f, null, null, Hex("#F5C542") * 3f, 1f);
-        Mat("BO_Window", "#22305A", 0.60f, null, null, Hex("#4A5F9E") * 1.3f);   // moonlit night glass: cool, softly glowing
+        Mat("BO_Window", "#FFFFFF", 0.60f, "NightSky", null, Color.white * 0.9f);   // pass 2: moon + stars + snowy hills
+        var win = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/Blockout/BO_Window.mat");
+        win.SetTexture("_EmissionMap", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Textures/T_NightSky.png"));   // moonlit night glass: cool, softly glowing
 
         AssetDatabase.SaveAssets();
         EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);

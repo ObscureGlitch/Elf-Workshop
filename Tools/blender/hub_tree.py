@@ -14,6 +14,7 @@ Exports <out_dir>/Env_HubTree.fbx with objects named for Unity:
 """
 import math, os, random, sys
 import bpy
+import bmesh
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -64,10 +65,13 @@ for k in range(TIERS):
             f = 1 + 0.16 * math.sin(a * (10 - k // 3))
             v.co.x *= f; v.co.y *= f; v.co.z -= 0.22 * (0.5 + 0.5 * math.sin(a * (10 - k // 3)))
     o.data.materials.append(mat(PINE_LIGHT))   # v2.1 value separation: upper ~45% of each tier is a lighter, sunlit green
+    bm = bmesh.new(); bm.from_mesh(o.data)       # the side faces span the whole tier: cut them so the top part can be light
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, hgt * 0.05), plane_no=(0, 0, 1))
+    bm.to_mesh(o.data); bm.free()
     for poly in o.data.polygons:
         if poly.center.z > hgt * 0.05:
             poly.material_index = 1
-    ring(f"Tier Shade {k}", rad * 0.93, 0.16 * (1 - t) + 0.08, (0, 0, z + 0.05), mat(PINE_DARK), seg=32, parent=G("Tree_Body"))
+    # v2.2: no dark "Tier Shade" ring any more: it read as hard black bands from the floor
     tiers.append((z, hgt, rad))
     z += hgt * 0.62
 TOP = z + 0.6
