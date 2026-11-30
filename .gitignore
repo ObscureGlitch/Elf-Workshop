@@ -140,3 +140,10 @@ crashlytics-build.properties
 # Burst output left by WebGL builds
 /Data/
 __pycache__/
+
+# Elf Workshop: review renders stay local; the store art below is kept
+/Screenshots/*
+!/Screenshots/icon_*.png
+!/Screenshots/itch_cover*.png
+!/Screenshots/favicon.ico
+__pycache__/
