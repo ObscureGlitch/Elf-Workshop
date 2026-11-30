@@ -100,7 +100,7 @@ def _finish(o, dims, hero=False, ratio=style.BEVEL_RATIO, bevel=True):
     return o
 
 
-def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, taper=0.0, round_top=False, glow=0.0):
+def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, taper=0.0, round_top=False, glow=0.0, bevel=True):
     """A bevelled box, origin at its bottom centre. taper: top shrink fraction (0.03 ~ a 2-5 degree lean on tall things).
     round_top: domes the top face slightly (one of the "toy features")."""
     w, d, h = size
@@ -115,7 +115,7 @@ def box(name, size, color="Walls", family="Wood", at=(0, 0, 0), hero=False, tape
         bmesh.ops.inset_region(bm, faces=top, thickness=min(w, d) * 0.12, depth=min(w, d, h) * 0.06)
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = _obj(name, me); o.location = at
-    _finish(o, size, hero)
+    _finish(o, size, hero, bevel=bevel)   # bevel=False only for slivers (clock hands, rods) where it just adds triangles
     return paint(o, color, family, glow)
 
 
@@ -135,8 +135,9 @@ def cyl(name, radius, height, color="Walls", family="Wood", at=(0, 0, 0), sides=
     return paint(o, color, family)
 
 
-def lathe(name, profile, color="Walls", family="Lacquer", at=(0, 0, 0), sides=None, bevel=False):
-    """Spin a (radius, z) profile listed bottom -> top. Profiles carry their own roundness, so no extra bevel by default."""
+def lathe(name, profile, color="Walls", family="Lacquer", at=(0, 0, 0), sides=None, bevel=False, closed=False):
+    """Spin a (radius, z) profile listed bottom -> top. Profiles carry their own roundness, so no extra bevel by default.
+    closed: the profile is a loop (a ring, a track): join the last point back to the first instead of capping the ends."""
     rmax = max(r for r, _ in profile)
     sides = sides or max(10, min(32, int(2 * math.pi * rmax / 0.025)))
     bm = bmesh.new()
@@ -144,11 +145,11 @@ def lathe(name, profile, color="Walls", family="Lacquer", at=(0, 0, 0), sides=No
     for r, z in profile:
         ring = [bm.verts.new((r * math.cos(a), r * math.sin(a), z)) for a in (2 * math.pi * i / sides for i in range(sides))]
         rings.append(ring)
-    for a, b in zip(rings, rings[1:]):
+    for a, b in zip(rings, rings[1:] + (rings[:1] if closed else [])):
         for i in range(sides):
             j = (i + 1) % sides
             bm.faces.new((a[i], a[j], b[j], b[i]))
-    for ring, flip in ((rings[0], True), (rings[-1], False)):
+    for ring, flip in (() if closed else ((rings[0], True), (rings[-1], False))):
         if ring[0].co.xy.length > 1e-5:
             bm.faces.new(ring[::-1] if flip else ring)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)

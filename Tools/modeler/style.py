@@ -30,11 +30,11 @@ CLASS_BY_PREFIX = [("Elf_", "elf"), ("Toy_", "toy"), ("Hide_", "furniture"), ("S
                    ("Conveyor", "furniture"), ("ChristmasTree", "landmark"), ("HubTree", "landmark"), ("Santa", "landmark"), ("KIT_Elf", "elf"), ("Kitchen_", "furniture"), ("Lantern", "decor"), ("Belt_", "modular"),
                    ("Station_", "furniture"), ("Hatch_", "furniture"),
                    ("Coop_Console", "toy"), ("Coop_Clamp", "toy"), ("Coop_Handcart", "furniture"),
-                   ("Hub_CoffeeTable", "decor"), ("Hub_", "furniture")]   # co-op + hub furniture briefs
+                   ("Hub_CoffeeTable", "decor"), ("Hub_WallClock", "decor"), ("Hub_SleepyCat", "toy"), ("Hub_", "furniture")]   # co-op + hub furniture briefs
 # Wall-hung or ceiling-hung pieces keep their mount point as the origin, not the bottom centre.
 ORIGIN_EXEMPT = ("Clock", "Bunting", "Lantern_Hanging", "Lantern_Wall", "Belt_", "Hatch_", "Station_",
                  "Coop_Handcart",   # the handcart pivots at its axle (brief)
-                 "Hub_ShopCounter", "Hub_Wardrobe")   # blockout pivots: the awning overhangs the front, the peg rail one side
+                 "Hub_ShopCounter", "Hub_Wardrobe", "Hub_WallClock")   # blockout pivots: the awning overhangs the front, the peg rail one side
 
 # ---- Detail density: at 2 m, at most one secondary feature per 30 cm; background props get half.
 DETAIL_SPACING = 0.30

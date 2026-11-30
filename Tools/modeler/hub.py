@@ -139,6 +139,94 @@ def podium():
     return p
 
 
+# ------------------------------------------------------------------ AR6 "alive" props (brief addendum; VFX AmbientLife drives them by name)
+GREEN, GINGER, PINK, BROWN = "ElfPrimary", "Hair0", "ElfNose", "Hair1"
+
+
+def wheels(pre, xs, ys, z, r, col):
+    return [mk.cyl(f"{pre}_Wheel{i}{j}", r, 0.03, col, "Lacquer", axis="X", at=(x - 0.015, y, z), sides=8, bevel=False)
+            for i, x in enumerate(xs) for j, y in enumerate(ys)]
+
+
+def train():
+    """A wind-up toy train on a loop track. AmbientLife spins the "HUB_TrainLoop" empty about world up, counter-clockwise
+    from above, so at +X the cars head +Y. The engine is the first mesh, so the run radius comes from its bounds."""
+    R, a0, H = 1.9, 0.0, 0.04                    # loop radius; rail top height
+
+    def place(objs, ang):                        # objs authored at the origin heading +Y -> onto the loop, tangent CCW
+        g = mk.group(f"{objs[0].name}_Pose", objs)
+        g.rotation_euler = (0, 0, ang); g.location = (R * math.cos(ang), R * math.sin(ang), H)
+        return g
+    eng = [mk.box("Engine", (0.24, 0.48, 0.06), RED, "Lacquer", at=(0, 0, 0.03)),
+           mk.cyl("Engine_Boiler", 0.1, 0.3, GREEN, "Lacquer", axis="Y", at=(0, -0.06, 0.19), sides=14),
+           mk.box("Engine_Cab", (0.24, 0.16, 0.2), RED, "Lacquer", at=(0, -0.15, 0.09)),
+           mk.box("Engine_Roof", (0.28, 0.2, 0.035), DARK, "Wood", at=(0, -0.15, 0.29), round_top=True),
+           mk.cyl("Engine_Chimney", 0.04, 0.1, DARK, "Paint", at=(0, 0.17, 0.27), sides=10, taper=-0.35),
+           mk.cyl("Engine_Lamp", 0.035, 0.02, YELLOW, "Lacquer", axis="Y", at=(0, 0.24, 0.19), sides=10, bevel=False)]
+    eng += wheels("Engine", (-0.13, 0.13), (-0.14, 0.14), 0.05, 0.055, YELLOW)
+    parts = [place(eng, a0)]
+    for k, (body, gift) in enumerate(((BLUE, RED), (CREAM, GREEN))):
+        car = [mk.box(f"Car{k}_Body", (0.24, 0.32, 0.12), body, "Lacquer", at=(0, 0, 0.03), round_top=True),
+               mk.box(f"Car{k}_Gift", (0.15, 0.15, 0.13), gift, "Paint", at=(0, 0, 0.14)),
+               mk.box(f"Car{k}_Ribbon", (0.16, 0.035, 0.135), YELLOW, "Felt", at=(0, 0, 0.14), bevel=False)]
+        car += wheels(f"Car{k}", (-0.13, 0.13), (-0.09, 0.09), 0.05, 0.045, DARK)
+        parts.append(place(car, a0 - (0.30 + k * 0.215)))      # trailing clockwise behind the engine
+    w = 0.13                                     # the track: one lathe ring (bed + two raised rails), 40 sides
+    prof = [(R - w, 0.0), (R - w, 0.02), (R - 0.06, H), (R + 0.06, H), (R + w, 0.02), (R + w, 0.0)]   # sloped bed, rails read from the top tone
+    parts.append(mk.lathe("Track", prof, WALNUT, "Wood", sides=36, closed=True))
+    return [mk.group("HUB_TrainLoop", parts)]
+
+
+def wall_clock():
+    """Wall-hung: origin on the wall at the bottom of the case. The face looks along +Y (Unity +Z): AmbientLife swings
+    "Pendulum" about its parent's forward, pivoting at the top of the pendulum's mesh."""
+    p = [mk.box("Clock_Back", (0.36, 0.03, 0.95), DARK, "Wood", at=(0, 0.015, 0.0), bevel=False),
+         mk.box("Clock_Bottom", (0.42, 0.14, 0.06), WALNUT, "Wood", at=(0, 0.07, 0.0)),
+         mk.box("Clock_Head", (0.42, 0.14, 0.42), WALNUT, "Wood", at=(0, 0.07, 0.56))]
+    for s in (-1, 1):
+        p.append(mk.box(f"Clock_Side{'R' if s > 0 else 'L'}", (0.05, 0.14, 0.5), WALNUT, "Wood", at=(s * 0.185, 0.07, 0.06)))
+    p.append(mk.extrude("Clock_Crest", mk.arch_outline(0.3, 0.16, segs=5), 0.1, RED, "Lacquer", at=(0, 0.02, 0.98), bevel=False))
+    p.append(mk.cyl("Clock_Face", 0.16, 0.02, CREAM, "Paint", axis="Y", at=(0, 0.14, 0.77), sides=16, bevel=False))
+    for nm, sz, ang in (("Clock_HandH", (0.022, 0.012, 0.09), -60), ("Clock_HandM", (0.016, 0.012, 0.13), 20)):
+        h = mk.box(nm, sz, DARK, "Paint", at=(0, 0.165, 0.77), bevel=False); h.rotation_euler = (0, math.radians(ang), 0); p.append(h)
+    rod = mk.box("Pendulum", (0.02, 0.012, 0.36), YELLOW, "Lacquer", at=(0, 0.08, 0.17), bevel=False)
+    bob = mk.cyl("Pendulum_Bob", 0.06, 0.025, YELLOW, "Lacquer", axis="Y", at=(0, 0.07, 0.17), sides=12, bevel=False)
+    bpy.ops.object.select_all(action="DESELECT")
+    rod.select_set(True); bob.select_set(True); bpy.context.view_layer.objects.active = rod
+    bpy.ops.object.join()                        # one mesh named "Pendulum": AmbientLife pivots on its bounds top
+    p.append(rod)
+    return p
+
+
+def low_ball(name, r, col, at, scale=(1, 1, 1)):
+    """A cheap sphere: mk.ball picks segments from the radius, so build it small and scale the object."""
+    b = mk.ball(name, 0.05, col, "Felt", at=at)
+    b.scale = tuple(s * r / 0.05 for s in scale)
+    return b
+
+
+def cat():
+    """A sleepy cat curled on a felt cushion. "Cat Head" is its own pivot (at the neck) for the ear-flick idle."""
+    p = [mk.box("Cat_Cushion", (0.56, 0.5, 0.1), RED, "Felt", at=(0, 0, 0), round_top=True),
+         low_ball("Cat_Body", 0.17, GINGER, (0.03, -0.02, 0.09), (1.25, 1.0, 0.62)),
+         mk.tube("Cat_Tail", [(0.22, -0.02, 0.12), (0.2, 0.14, 0.12), (0.04, 0.22, 0.11), (-0.08, 0.2, 0.11)], 0.035, GINGER, "Felt", res=6),
+         low_ball("Cat_TailTip", 0.04, CREAM, (-0.11, 0.2, 0.08))]
+    hx, hy, hz = -0.15, 0.08, 0.2                # head resting forward on the paws, facing +Y
+    head = [low_ball("Cat_Skull", 0.1, GINGER, (hx, hy, hz - 0.085), (1.05, 0.95, 0.85)),
+            low_ball("Cat_Muzzle", 0.04, CREAM, (hx, hy + 0.07, hz - 0.06), (1.2, 0.8, 0.75)),
+            low_ball("Cat_Nose", 0.014, PINK, (hx, hy + 0.1, hz - 0.01), (1.2, 0.8, 0.8))]
+    for s in (-1, 1):
+        e = mk.lathe(f"Cat_Ear{'R' if s > 0 else 'L'}", [(0.0, 0.0), (0.045, 0.0), (0.0, 0.07)], GINGER, "Felt", sides=4)
+        e.location = (hx + s * 0.055, hy - 0.01, hz + 0.05); e.rotation_euler = (0, math.radians(s * 22), math.radians(45))
+        head.append(e)
+        eye = mk.box(f"Cat_Eye{'R' if s > 0 else 'L'}", (0.035, 0.01, 0.008), BROWN, "Paint", at=(hx + s * 0.035, hy + 0.088, hz + 0.01))
+        eye.rotation_euler = (0, math.radians(-s * 12), 0); head.append(eye)
+    p.append(mk.group("Cat Head", head, at=(hx, hy - 0.05, hz - 0.08)))
+    for s in (-1, 1):
+        p.append(low_ball(f"Cat_Paw{'R' if s > 0 else 'L'}", 0.035, CREAM, (hx + s * 0.06, hy + 0.11, 0.09), (1.0, 1.4, 0.7)))
+    return p
+
+
 def build(name, parts, out, review):
     line = mk.export(name, parts, os.path.join(out, name + ".fbx"), recenter=False)
     if review:
@@ -150,9 +238,13 @@ def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     out = args[0] if args else os.path.join(style.PROJECT, "Assets", "Art", "Models", "Modeler")
     review = args[1] if len(args) > 1 else None
+    only = os.environ.get("HUB_ONLY")          # e.g. HUB_ONLY=Hub_SleepyCat rebuilds one model
     lines = []
     for name, fn in (("Hub_Sofa_3Seat", sofa), ("Hub_Armchair", armchair), ("Hub_ShopCounter", counter),
-                     ("Hub_Wardrobe", wardrobe), ("Hub_CoffeeTable", coffee_table), ("Hub_Podium", podium)):
+                     ("Hub_Wardrobe", wardrobe), ("Hub_CoffeeTable", coffee_table), ("Hub_Podium", podium),
+                     ("Hub_TrainLoop", train), ("Hub_WallClock", wall_clock), ("Hub_SleepyCat", cat)):
+        if only and name not in only.split(","):
+            continue
         mk.reset(); lines.append(build(name, fn(), out, review))
     print("HUB\n" + "\n".join(lines))
 
