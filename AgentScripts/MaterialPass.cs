@@ -30,6 +30,8 @@ public static class MaterialPass
                 string tex = name.Split('_')[1];
                 tm.SetFloat("_Smoothness", tex is "Wood" or "Planks" ? 0.30f : tex is "Stone" or "Tiles" ? 0.15f : tex == "Plaster" ? 0.12f : 0.05f);
                 tm.SetFloat("_Metallic", 0f);
+                var nrm = AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Art/Textures/T_{tex}_N.png");   // AR6: less flat
+                if (nrm) { tm.SetTexture("_BumpMap", nrm); tm.SetFloat("_BumpScale", tex == "Plaster" ? 0.4f : 0.7f); tm.EnableKeyword("_NORMALMAP"); }
                 EditorUtility.SetDirty(tm); painted++;
                 continue;
             }

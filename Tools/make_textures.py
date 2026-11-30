@@ -171,9 +171,107 @@ def nightsky():
     return img.filter(ImageFilter.GaussianBlur(0.6))
 
 
+# ---------------------------------------------------------------- AR6 texture set (Art-Pass-Fuller.md section 3)
+def brick():
+    """Rounded bricks (25 x 7.5 cm at 1 tile/m: 4 x 13 courses), light mortar, per-brick tint, chipped corners."""
+    img = Image.new("L", (N, N), 232)            # mortar
+    d = ImageDraw.Draw(img)
+    rows, cols = 13, 4
+    bh, bw = N / rows, N / cols
+    for r in range(rows):
+        off = (bw / 2) * (r % 2)
+        for c in range(-1, cols + 1):
+            x0, y0 = c * bw + off + 3, r * bh + 3
+            v = int(rng.uniform(178, 214))
+            for dx in (-N, 0, N):                 # wrap horizontally
+                d.rounded_rectangle([x0 + dx, y0, x0 + dx + bw - 6, y0 + bh - 6], radius=6, fill=v)
+    img = blend(img, tile_noise(N, 20, 51), 0.9, 1.0)
+    return img.filter(ImageFilter.GaussianBlur(0.7))
+
+
+def knit():
+    """V-stitch knit: columns of little chevrons, reads as wool from 2 m (stockings, hats, cushions)."""
+    img = Image.new("L", (N, N), 200)
+    d = ImageDraw.Draw(img)
+    cw, rh = N // 32, N // 24
+    for c in range(32):
+        for r in range(25):
+            x, y = c * cw, r * rh - rh // 2
+            d.ellipse([x + 1, y, x + cw // 2 + 2, y + rh + 2], fill=250)
+            d.ellipse([x + cw // 2 - 2, y, x + cw - 1, y + rh + 2], fill=250)
+    img = blend(img, tile_noise(N, 48, 52), 0.9, 1.0)
+    return img.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def wall_stripe():
+    """Kitchen / living-room wallpaper: soft wide cream stripes with a thin red pinstripe. RGB (tint white)."""
+    img = Image.new("RGB", (N, N), (246, 234, 210))
+    d = ImageDraw.Draw(img)
+    for i in range(8):
+        x = i * N // 8
+        d.rectangle([x, 0, x + N // 16, N], fill=(238, 222, 194))
+        d.line([(x + N // 32, 0), (x + N // 32, N)], fill=(196, 84, 72), width=2)
+    return img.filter(ImageFilter.GaussianBlur(0.5))
+
+
+def wall_holly():
+    """Hub / postal wallpaper: small holly sprigs (two leaves + three berries) on cream, half-drop repeat. RGB."""
+    img = Image.new("RGB", (N, N), (246, 234, 210))
+    d = ImageDraw.Draw(img)
+    step = N // 4
+    for gx in range(4):
+        for gy in range(5):
+            cx = gx * step + step // 2
+            cy = gy * step + (step // 2 if gx % 2 else 0)
+            for dx in (-N, 0, N):
+                for dy in (-N, 0, N):
+                    x, y = cx + dx, cy + dy
+                    d.ellipse([x - 22, y - 7, x - 2, y + 5], fill=(78, 140, 90))
+                    d.ellipse([x + 2, y - 7, x + 22, y + 5], fill=(66, 124, 80))
+                    for bx, by in ((-4, 6), (4, 6), (0, 11)):
+                        d.ellipse([x + bx - 4, y + by - 4, x + bx + 4, y + by + 4], fill=(200, 58, 60))
+    img = Image.blend(img, Image.new("RGB", (N, N), (246, 234, 210)), 0.35)   # soft, low contrast: it's a wall, not a prop
+    return img.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def rug_border():
+    """Patterned rug: a stepped border band and a small diamond field (greyscale, tinted by the rug colour)."""
+    img = Image.new("L", (N, N), 236)
+    d = ImageDraw.Draw(img)
+    for i in range(0, N, 24):
+        for j in range(0, N, 24):
+            d.polygon([(i + 12, j + 3), (i + 21, j + 12), (i + 12, j + 21), (i + 3, j + 12)], fill=212)
+    for k, v in ((0, 170), (14, 250), (22, 190)):
+        d.rectangle([0, k, N, k + 8], fill=v); d.rectangle([0, N - k - 8, N, N - k], fill=v)
+    return blend(img, tile_noise(N, 48, 53), 0.9, 1.0)
+
+
+def normal_from(img, strength=2.0):
+    """Tangent-space normal map from a greyscale height (wraps, so it stays seamless)."""
+    g = img.convert("L").filter(ImageFilter.GaussianBlur(1.0))
+    hp = g.load()
+    out = Image.new("RGB", (N, N))
+    op = out.load()
+    for y in range(N):
+        for x in range(N):
+            dx = (hp[(x + 1) % N, y] - hp[(x - 1) % N, y]) / 255 * strength
+            dy = (hp[x, (y + 1) % N] - hp[x, (y - 1) % N]) / 255 * strength
+            l = math.sqrt(dx * dx + dy * dy + 1)
+            op[x, y] = (int((-dx / l * 0.5 + 0.5) * 255), int((dy / l * 0.5 + 0.5) * 255), int((1 / l * 0.5 + 0.5) * 255))
+    return out
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug), ("Planks", planks), ("Tiles", tiles), ("NightSky", nightsky)):
-        im = make().convert("RGB")
-        im.save(os.path.join(OUT, f"T_{name}.png"))
+    only = sys.argv[2].split(",") if len(sys.argv) > 2 else None   # e.g. "Brick,Knit" to (re)make just those
+    BUMP = {"Wood": 2.0, "Planks": 3.0, "Stone": 3.0, "Felt": 1.5, "Rug": 2.0, "Tiles": 3.0, "Brick": 4.0, "Knit": 3.0, "RugBorder": 2.0, "Plaster": 1.0}
+    for name, make in (("Wood", wood), ("Plaster", plaster), ("Stone", stone), ("Felt", felt), ("Rug", rug), ("Planks", planks), ("Tiles", tiles), ("NightSky", nightsky),
+                       ("Brick", brick), ("Knit", knit), ("WallStripe", wall_stripe), ("WallHolly", wall_holly), ("RugBorder", rug_border)):
+        if only and name not in only:
+            continue
+        im = make()
+        im.convert("RGB").save(os.path.join(OUT, f"T_{name}.png"))
         print(f"T_{name}.png")
+        if name in BUMP:   # AR6: matching normal map (MaterialPass binds T_<name>_N to _BumpMap)
+            normal_from(im, BUMP[name]).save(os.path.join(OUT, f"T_{name}_N.png"))
+            print(f"T_{name}_N.png")

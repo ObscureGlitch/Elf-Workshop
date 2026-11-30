@@ -60,6 +60,9 @@ public static class Props
                 var f = r.GetComponent<MeshFilter>(); if (f && f.sharedMesh) tris += f.sharedMesh.triangles.Length / 3;
             }
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.isStatic = true;
+            foreach (var t in go.GetComponentsInChildren<Transform>(true))   // AmbientLife swings pendulums: keep them out of static batching
+                for (var q = t; q && q != go.transform; q = q.parent)
+                    if (q.name.StartsWith("Pendulum")) { GameObjectUtility.SetStaticEditorFlags(t.gameObject, GameObjectUtility.GetStaticEditorFlags(t.gameObject) & ~StaticEditorFlags.BatchingStatic); break; }
             if (col)
             {
                 var bc = go.AddComponent<BoxCollider>();

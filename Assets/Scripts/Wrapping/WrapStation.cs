@@ -111,6 +111,7 @@ namespace ElfWorkshop
             if (drawing) Destroy(drawing.gameObject);
             drawing = null;
             SetTaping(false);
+            foreach (var f in flaps) if (f) Sticker(f, false);   // carried or handed off: Tint() stops, so don't leave a frozen sticker
         }
 
         void SetTaping(bool on)

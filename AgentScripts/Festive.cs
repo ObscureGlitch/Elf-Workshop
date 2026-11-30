@@ -21,13 +21,13 @@ public static class Festive
         foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
             if (l.type == LightType.Directional)
             {
-                l.color = Hex("#8FA0D0"); l.intensity = 0.6f; l.shadows = LightShadows.Soft; l.shadowStrength = 0.8f;
+                l.color = Hex("#8FA0D0"); l.intensity = 0.75f;   // AR6: brighter l.shadows = LightShadows.Soft; l.shadowStrength = 0.8f;
                 l.transform.rotation = Quaternion.Euler(38f, 160f, 0f);   // through the south windows, low and long
             }
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = Hex("#5A6A8E");
-        RenderSettings.ambientEquatorColor = Hex("#A88A70");
-        RenderSettings.ambientGroundColor = Hex("#8A5E44");
+        RenderSettings.ambientSkyColor = Hex("#7A8AB0");   // AR6 (Art-Pass-Fuller.md 1): ambient x1.35, "a bit too dark"
+        RenderSettings.ambientEquatorColor = Hex("#C9A882");
+        RenderSettings.ambientGroundColor = Hex("#A8785A");
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogStartDistance = 18f; RenderSettings.fogEndDistance = 70f;   // the 12 m hub greyed out at 10 m
@@ -39,7 +39,7 @@ public static class Festive
         var bloom = Get<Bloom>(); bloom.active = true;
         bloom.threshold.Override(0.9f); bloom.intensity.Override(0.4f); bloom.scatter.Override(0.6f); bloom.tint.Override(Color.white);
         var color = Get<ColorAdjustments>(); color.active = true;
-        color.postExposure.Override(0.45f); color.saturation.Override(16f); color.contrast.Override(6f); color.colorFilter.Override(Color.white);
+        color.postExposure.Override(0.65f);   // AR6: was 0.45 (0.8 washed the kitchen out) color.saturation.Override(16f); color.contrast.Override(6f); color.colorFilter.Override(Color.white);
         if (profile.TryGet(out WhiteBalance wb)) { wb.temperature.Override(0f); wb.tint.Override(0f); wb.active = false; }
         var smh = Get<ShadowsMidtonesHighlights>(); smh.active = true;
         smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.12f, 0f));      // shadows toward blue
@@ -245,6 +245,8 @@ public static class Festive
 
     public static string BoardBefore() => BoardShots("before");
     public static string BoardAfter() => BoardShots("after");
+    public static string BoardAR6Before() => BoardShots("ar6_before");
+    public static string BoardAR6After() => BoardShots("ar6_after");
 
     static string BoardShots(string tag)
     {

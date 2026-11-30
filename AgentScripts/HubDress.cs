@@ -102,10 +102,13 @@ public static class HubDress
             m.SetColor("_BaseColor", Hex(hex)); m.SetFloat("_Smoothness", smooth); m.SetFloat("_Metallic", metal);
             m.SetTexture("_BaseMap", tex == null ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Art/Textures/T_{tex}.png"));
             m.SetTextureScale("_BaseMap", tiling ?? Vector2.one);
+            var nrm = tex == null ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Art/Textures/T_{tex}_N.png");   // AR6
+            m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", 0.7f);
+            if (nrm) m.EnableKeyword("_NORMALMAP"); else m.DisableKeyword("_NORMALMAP");
             if (emit.HasValue) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", emit.Value); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None; }
             EditorUtility.SetDirty(m);
         }
-        Mat("BO_Wall", "#F1E3C8", 0.12f, "Plaster");
+        Mat("BO_Wall", "#FFFFFF", 0.12f, "WallHolly", new Vector2(8f, 7f));   // AR6: holly wallpaper (RGB, white tint); blockout UVs are 0-1 per face, ~2 m repeat on the 15 m walls
         Mat("BO_Floor", "#9A6844", 0.30f, "Planks", new Vector2(22, 22));
         Mat("BO_Ceiling", "#5E3A24", 0.25f, "Wood", new Vector2(6, 6));
         Mat("BO_Structure", "#86563A", 0.30f, "Wood", new Vector2(2, 2));
@@ -114,7 +117,7 @@ public static class HubDress
         Mat("BO_Door", "#6B3E26", 0.30f, "Wood");
         Mat("BO_Sofa", "#2E6A8E", 0.05f, "Felt");
         Mat("BO_Rug", "#C8423F", 0.05f, "Rug", new Vector2(4, 4));
-        Mat("BO_Stone", "#CDBBA2", 0.15f, "Stone", new Vector2(2, 2));
+        Mat("BO_Stone", "#C9805E", 0.15f, "Brick", new Vector2(3, 4));   // AR6: the fireplace is brick
         Mat("BO_Board", "#232B42", 0.20f);
         Mat("BO_Slide", "#FFE15A", 0.55f);
         Mat("BO_Gift", "#D2393D", 0.55f);
